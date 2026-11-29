@@ -9,6 +9,8 @@ import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.config.MAX_NEW_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MAX_TOTAL_MOVES_PER_DAY_SETTING
+import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
+import proj.memorchess.axl.core.config.MoveAnimationSpeed
 import proj.memorchess.axl.core.config.REDUCE_MOTION_SETTING
 import proj.memorchess.axl.core.config.TRAINING_MOVE_DELAY_SETTING
 import proj.memorchess.axl.core.data.DataNode
@@ -46,6 +48,18 @@ class TestSettings : TestWithKoin() {
     assertTrue { TRAINING_MOVE_DELAY_SETTING.getValue() > 2.seconds }
     slideToLeft(TRAINING_MOVE_DELAY_SETTING.name)
     assertTrue { TRAINING_MOVE_DELAY_SETTING.getValue() < 2.seconds }
+  }
+
+  @Test
+  fun testMoveAnimationSpeedPickerStoresEachOption() = runTestFromSetup {
+    val picker = assertNodeWithTagExists(MOVE_ANIMATION_SPEED_SETTING.name)
+
+    // Reversed so every tap changes the value: test setup already starts at NONE.
+    MoveAnimationSpeed.entries.withIndex().reversed().forEach { (index, speed) ->
+      picker.onChildAt(index).performClick()
+
+      assertEquals(speed, MOVE_ANIMATION_SPEED_SETTING.getValue())
+    }
   }
 
   @Test

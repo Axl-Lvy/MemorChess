@@ -1,7 +1,6 @@
 package proj.memorchess.axl.core.config
 
 import com.russhwolf.settings.Settings
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import proj.memorchess.axl.ui.theme.AppThemeSetting
@@ -10,8 +9,9 @@ import proj.memorchess.axl.ui.theme.ChessBoardColorScheme
 /** Delay after each move in training mode before the next move loads. */
 val TRAINING_MOVE_DELAY_SETTING = DurationBasedConfigItem("trainingMoveDelay", 1.seconds)
 
-val MOVE_ANIMATION_DURATION_SETTING =
-  DurationBasedConfigItem("moveAnimationDuration", 500.milliseconds)
+/** Speed of the piece slide animation played on the board after each move. */
+val MOVE_ANIMATION_SPEED_SETTING =
+  EnumBasedAppConfigItem.from("moveAnimationSpeed", MoveAnimationSpeed.NORMAL)
 
 val APP_THEME_SETTING = EnumBasedAppConfigItem.from("appTheme", AppThemeSetting.SYSTEM)
 
@@ -62,7 +62,7 @@ val PUBLISHED_REPERTOIRES_SETTING = StringBasedConfig("publishedRepertoireSlugs"
 val ALL_SETTINGS_ITEMS =
   listOf(
     TRAINING_MOVE_DELAY_SETTING,
-    MOVE_ANIMATION_DURATION_SETTING,
+    MOVE_ANIMATION_SPEED_SETTING,
     APP_THEME_SETTING,
     CHESS_BOARD_COLOR_SETTING,
     REDUCE_MOTION_SETTING,

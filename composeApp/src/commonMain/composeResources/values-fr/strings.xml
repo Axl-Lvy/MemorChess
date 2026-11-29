@@ -44,6 +44,9 @@
 
   <!-- Settings: controls -->
   <string name="settings_move_animation">Animation des coups</string>
+  <string name="settings_move_animation_none">Aucune</string>
+  <string name="settings_move_animation_fast">Rapide</string>
+  <string name="settings_move_animation_normal">Normale</string>
   <string name="settings_reduce_motion">Réduire les animations</string>
   <string name="settings_eval_bar">Barre d'évaluation</string>
   <string name="settings_best_move_arrow">Flèche du meilleur coup</string>
@@ -53,10 +56,7 @@
   <string name="settings_fuzz">Disperser les intervalles de révision (fuzz)</string>
   <string name="settings_max_new_moves_per_day">Nouveaux coups par jour</string>
   <string name="settings_max_total_moves_per_day">Coups totaux par jour</string>
-  <string name="settings_unit_ms">ms</string>
   <string name="settings_unit_seconds">s</string>
-  <string name="settings_slider_zero">0</string>
-  <string name="settings_move_animation_max">2000 ms</string>
   <string name="settings_engine_depth_min">5</string>
   <string name="settings_engine_depth_infinite">∞</string>
   <string name="settings_auto_advance_min">0 s</string>

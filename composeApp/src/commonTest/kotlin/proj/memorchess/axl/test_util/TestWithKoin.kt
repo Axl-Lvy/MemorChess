@@ -9,7 +9,6 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
-import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
@@ -29,7 +28,8 @@ import proj.memorchess.axl.core.auth.LichessSignInController
 import proj.memorchess.axl.core.auth.OAuthLauncher
 import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.config.ALL_SETTINGS_ITEMS
-import proj.memorchess.axl.core.config.MOVE_ANIMATION_DURATION_SETTING
+import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
+import proj.memorchess.axl.core.config.MoveAnimationSpeed
 import proj.memorchess.axl.core.data.DailyActivityStore
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.explorer.CachedExplorer
@@ -76,7 +76,7 @@ abstract class TestWithKoin : KoinComponent {
   protected fun koinSetUp() {
     stopKoin()
     startKoin { modules(*initKoinModules(), initTestModule()) }
-    MOVE_ANIMATION_DURATION_SETTING.setValue(Duration.ZERO)
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NONE)
     ToastRendererForTests.clear()
     navigator.lastRoute = null
   }
