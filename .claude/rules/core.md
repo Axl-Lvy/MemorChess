@@ -1,3 +1,8 @@
+---
+paths:
+  - "composeApp/src/*/kotlin/proj/memorchess/axl/core/**"
+---
+
 # Core layer
 
 - Every node/edge write is a soft delete or upsert stamped with `isDeleted`, `updatedAt`, `originDevice`, `deviceSeq`, and queues its outbox entry in the same transaction as the row. `eraseAll` is the only hard wipe.
@@ -7,5 +12,5 @@
   - Saving in `LinesExplorer` holds the whole path; `TreeStore.install` adds install holds only.
   - `TreeStore.uninstall` and a replacing `install` remove a repertoire's holds and delete what `HolderCleanup` plans: unheld moves, then the cascade from positions left with no incoming move. An unheld move is deleted locally and never pushed; deleted positions are pushed.
   - `SyncApplier` locally deletes a position that a pulled holder change leaves with no live move.
-- Most of `engine/` and the PGN parser live in `:shared` under the same package names, so `:server` can reuse them. `engine/evaluation/` stays here because it is the only user of `stockfish-multiplatform`.
+- `engine/evaluation/` stays in `composeApp` rather than `:shared` because it is the only user of `stockfish-multiplatform`.
 - `StreakTracker` is deliberately local-only; streaks do not sync.
