@@ -11,7 +11,7 @@ The project roadmap can be found on [Notion](https://www.notion.so/MemorChess-20
   ```sh
   ./gradlew ktfmtCheck
   ```
-- Our pre-commit hook will automatically check formatting and run tests on the `master` branch.
+- CI runs `ktfmtCheck` on every pull request and fails on unformatted code; `./gradlew ktfmtFormat` fixes it.
 - Sonar is used to ensure code quality.
 
 ## 🤝 Pull Requests
@@ -25,7 +25,7 @@ The project roadmap can be found on [Notion](https://www.notion.so/MemorChess-20
 
 - Run both desktop and Android tests before submitting your PR:
   ```sh
-  ./gradlew desktopTest :androidApp:connectedCheck
+  ./gradlew jvmTest :androidApp:connectedCheck
   ```
 
 ## 🔐 Credentials
