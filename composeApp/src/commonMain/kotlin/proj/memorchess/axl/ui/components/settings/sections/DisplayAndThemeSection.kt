@@ -94,8 +94,8 @@ private fun MoveAnimationSpeedPicker(
   val labels =
     mapOf(
       MoveAnimationSpeed.NONE to stringResource(Res.string.settings_move_animation_none),
-      MoveAnimationSpeed.FAST to stringResource(Res.string.settings_move_animation_fast),
       MoveAnimationSpeed.NORMAL to stringResource(Res.string.settings_move_animation_normal),
+      MoveAnimationSpeed.FAST to stringResource(Res.string.settings_move_animation_fast),
     )
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,6 +118,6 @@ private val MoveAnimationSpeed.icon: ImageVector
   get() =
     when (this) {
       MoveAnimationSpeed.NONE -> FeatherIcons.SkipForward
-      MoveAnimationSpeed.FAST -> FeatherIcons.FastForward
       MoveAnimationSpeed.NORMAL -> FeatherIcons.Play
+      MoveAnimationSpeed.FAST -> FeatherIcons.FastForward
     }
