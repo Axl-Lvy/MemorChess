@@ -13,24 +13,10 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * Speaks OAuth 2.0 + PKCE with `https://lichess.org`.
- *
- * Handles the two HTTP calls the client owns: the access token exchange after Lichess redirects
- * back with an authorization code, and the `/api/account` request used to resolve the signed in
- * user's username for display.
- *
- * The browser side of the flow (showing `lichess.org/oauth?...` and reading the redirect) is
- * platform specific and lives behind [OAuthLauncher].
- */
+/** Lichess OAuth client: the token exchange and the `/api/account` username lookup. */
 class LichessOAuthClient(private val httpClient: HttpClient) {
 
-  /**
-   * Builds the authorization URL the user must visit to grant access.
-   *
-   * Lichess accepts the `scope` parameter empty for read only explorer access; we still pass it so
-   * the URL is unambiguous.
-   */
+  /** Builds the URL the user visits to grant access. The scope is left empty. */
   fun buildAuthorizationUrl(
     clientId: String,
     redirectUri: String,
@@ -45,7 +31,7 @@ class LichessOAuthClient(private val httpClient: HttpClient) {
       "&scope=" +
       "&state=${state.encode()}"
 
-  /** Exchanges [code] (received from the redirect URI) for an access token via PKCE. */
+  /** Exchanges the authorization [code] for an access token. */
   suspend fun exchangeCode(
     clientId: String,
     redirectUri: String,
@@ -107,7 +93,7 @@ class LichessOAuthClient(private val httpClient: HttpClient) {
 
 /** Outcome of [LichessOAuthClient.exchangeCode]. */
 sealed class TokenExchangeResult {
-  /** Exchange succeeded; contains the access token. */
+  /** The exchange succeeded. */
   data class Ok(val accessToken: LichessToken) : TokenExchangeResult()
 
   /** Any failure with a human readable [message]. */
@@ -137,12 +123,7 @@ private data class TokenResponse(
 
 private val LOGGER = Logger.withTag("LichessOAuthClient")
 
-/**
- * Minimal RFC 3986 percent encoder for query string components.
- *
- * Ktor's URL builder would do this, but here we are concatenating into a URL we hand to the OS
- * browser, which would not run any further normalization.
- */
+/** Percent-encodes a query component per RFC 3986, for a URL handed straight to the browser. */
 internal fun encodeURLComponent(value: String): String = buildString {
   for (b in value.encodeToByteArray()) {
     val c = b.toInt() and 0xff

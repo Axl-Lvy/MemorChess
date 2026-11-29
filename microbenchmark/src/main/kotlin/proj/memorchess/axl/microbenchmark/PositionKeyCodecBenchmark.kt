@@ -9,10 +9,8 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
 
 /**
- * Measures packing position keys into their binary storage form and back.
- *
- * Every database read and write of a position runs these conversions, so their cost adds directly
- * to each node fetch on top of the SQL itself.
+ * Measures packing position keys into their binary storage form and back, which every database read
+ * and write runs.
  */
 @State(Scope.Benchmark)
 class PositionKeyCodecBenchmark {

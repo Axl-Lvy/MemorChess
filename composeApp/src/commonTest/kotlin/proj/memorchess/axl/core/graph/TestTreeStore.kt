@@ -29,12 +29,7 @@ import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.test_util.wideRepertoireMoves
 
-/**
- * Tests for the derived projection columns [DataNode.hasGoodOutgoing] and [DataNode.createdAt], and
- * for the repertoire registry, edge tagging, and `NodeRepertoireTrainable` maintenance, maintained
- * by [TreeStore] on every write. Assertions read the persisted [DataNode] back through the public
- * [proj.memorchess.axl.core.data.DatabaseQueryManager.getPosition] API.
- */
+/** Projection columns, the repertoire registry, edge tagging and trainable-row maintenance. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestTreeStore {
 
@@ -125,10 +120,7 @@ class TestTreeStore {
 
   @Test
   fun nodeCreatedAtIsEarliestIncomingEdgeCreatedAt() = runTest {
-    // posB has two good incoming edges with distinct createdAt; the persisted createdAt must be the
-    // earlier one. Seed via insertNodes so the edge createdAt values are controlled, then a write
-    // to
-    // posB re-persists it through Node.toDataNode() (which resolves posB on demand).
+    // posB has two good incoming edges with distinct createdAt; the persisted one is the earlier.
     val viaA = move(posA, "Nc3", posB, t2)
     val viaC = move(posC, "Nf3", posB, t1)
     val database = TestDatabases.empty()
@@ -165,8 +157,6 @@ class TestTreeStore {
       "root createdAt must fall back to ~now when there are no incoming edges",
     )
   }
-
-  // --- Trainable projection maintenance on the delete paths ---------------------------------
 
   @Test
   fun deletingTheLastTaggedGoodEdgeClearsTheOriginsTrainableMembership() = runTest {

@@ -12,21 +12,17 @@ import proj.memorchess.axl.core.graph.effectiveMarking
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
 /**
- * Applies rows pulled from `/v1/sync` to local storage, after resolving each against its local
- * copy.
+ * Applies rows pulled from `/v1/sync` to local storage, resolving each against its local copy.
  *
- * A remote win is written through the `applyRemote*` path, which queues no outbox entry, and the
- * touched positions are invalidated so the next resolve reads the applied row. The invalidation
- * follows the write, which is what stops a load already in flight from putting the pre sync row
- * back.
+ * Remote wins are written through the `applyRemote*` path, which queues no outbox entry. Pulled
+ * holds and tags re-derive each move's marking and existence from its holders (see
+ * [effectiveMarking]).
  *
- * A pulled manual hold or tag changes who holds a move, so both re-derive the move's effective
- * marking and existence from its holders (see [effectiveMarking]). A tag can arrive before its
- * endpoint positions (a later review re-pushes a position at a later revision): it is stored
- * without creating its move, and the position's arrival re-derives the moves its tags hold. A move
- * a holder keeps revives a deleted endpoint position with a fresh review state, and an endpoint
- * other than the start left with no live move once a move is deleted is deleted too, so a position
- * revived ahead of the tombstones of an uninstall does not stay behind.
+ * Touched positions are invalidated after the write, so a load already in flight cannot put the pre
+ * sync row back. A tag can arrive before its endpoint positions: it is stored without creating its
+ * move, and the position's arrival re-derives the moves its tags hold. A move a holder keeps
+ * revives a deleted endpoint with a fresh review state, and a non start endpoint left with no live
+ * move is deleted, so a position revived ahead of an uninstall's tombstones does not stay behind.
  *
  * @param database The persistence backend.
  * @param cache Cache the applied positions are invalidated in.
@@ -38,12 +34,7 @@ class SyncApplier(
   private val trainable: TrainableProjection,
 ) {
 
-  /**
-   * Applies a node pulled from `/v1/sync`, after resolving it against the local copy via [resolve].
-   * Returns which side won. On [ResolutionSource.REMOTE] the row is written through
-   * [DatabaseQueryManager.applyRemoteNode] (no outbox entry, per its own doc) and the position is
-   * invalidated so the next resolve reloads it. On [ResolutionSource.LOCAL] nothing is written.
-   */
+  /** Applies a pulled node if it wins [resolve], then invalidates it so it reloads. */
   suspend fun applyNode(remote: NodeSyncRow): ResolutionSource {
     val local = database.getPositionIncludingDeleted(PositionKey(remote.positionKey))
     val resolution = resolve(local?.toNodeSyncRow(), remote)
@@ -64,10 +55,8 @@ class SyncApplier(
   }
 
   /**
-   * Applies a manual hold pulled from `/v1/sync`, after resolving it the same way [applyNode] does;
-   * a move this device never held manually counts as absent. On [ResolutionSource.REMOTE] the hold
-   * is written through [DatabaseQueryManager.applyRemoteMove] and the move's holders are
-   * re-derived.
+   * Applies a pulled manual hold if it wins [resolve], then re-derives the move's holders. A move
+   * this device never held manually counts as absent.
    */
   suspend fun applyMove(remote: EdgeSyncRow): ResolutionSource {
     val originKey = PositionKey(remote.origin)
@@ -90,11 +79,7 @@ class SyncApplier(
     return resolution.source
   }
 
-  /**
-   * Applies a repertoire registry row pulled from `/v1/sync`, after resolving it against the local
-   * copy via [resolve]. No edge changes, so unlike [applyTag] there is nothing to recompute in
-   * `NodeRepertoireTrainable`.
-   */
+  /** Applies a pulled repertoire registry row if it wins [resolve]. */
   suspend fun applyRepertoire(remote: RepertoireSyncRow): ResolutionSource {
     val local = database.getRepertoireIncludingDeleted(remote.id)
     val resolution = resolve(local?.toRepertoireSyncRow(), remote)
@@ -105,10 +90,8 @@ class SyncApplier(
   }
 
   /**
-   * Applies an edge to repertoire tag pulled from `/v1/sync`, after resolving it the same way. On
-   * [ResolutionSource.REMOTE] the tag is written through [DatabaseQueryManager.applyRemoteTag] and
-   * the move's holders are re-derived, creating the move from the tag when it is the move's first
-   * holder on this device.
+   * Applies a pulled repertoire tag if it wins [resolve], then re-derives the move's holders,
+   * creating the move when the tag is its first holder on this device.
    */
   suspend fun applyTag(remote: EdgeRepertoireTagSyncRow): ResolutionSource {
     val originKey = PositionKey(remote.origin)
@@ -123,8 +106,8 @@ class SyncApplier(
   }
 
   /**
-   * Re-derives every move touching the just applied [node]: the ones its marked tags hold, and, for
-   * a tombstone, its live moves, so a position a holder still reaches comes back.
+   * Re-derives the moves touching the just applied [node]: those its marked tags hold, and, for a
+   * tombstone, its live moves, so a position a holder still reaches comes back.
    */
   private suspend fun rederiveHoldersAround(node: DataNode) {
     for (tag in database.getTagsTouching(node.positionKey)) {
@@ -153,9 +136,9 @@ class SyncApplier(
       ?.firstOrNull { it.destination == destination }
 
   /**
-   * Re-derives the effective marking and existence of the move from [origin] to [destination] from
-   * its manual hold and its live tags, without an outbox entry, keeping the manual hold's stamps. A
-   * move with no stored row is created as [move] when it has a holder and both endpoints exist.
+   * Re-derives a move's marking and existence from its holders, without an outbox entry, keeping
+   * the manual hold's stamps. A move with no stored row is created when it has a holder and both
+   * endpoints exist.
    */
   private suspend fun recomputeHolders(
     origin: PositionKey,
@@ -201,10 +184,7 @@ class SyncApplier(
     trainable.recompute(origin)
   }
 
-  /**
-   * Deletes [position], without an outbox entry, when it is live, is not the start, and has no live
-   * move left.
-   */
+  /** Deletes [position] when it is live, is not the start, and has no live move left. */
   private suspend fun pruneIfOrphaned(position: PositionKey) {
     if (position == PositionKey.START_POSITION) return
     val node = database.getPosition(position) ?: return
@@ -215,9 +195,7 @@ class SyncApplier(
     cache.invalidate(position)
   }
 
-  /**
-   * Brings back the deleted position [position] with a fresh review state, without an outbox entry.
-   */
+  /** Revives the deleted position [position] with a fresh review state. */
   private suspend fun reviveIfDeleted(position: PositionKey) {
     val node = database.getPositionIncludingDeleted(position) ?: return
     if (!node.isDeleted) return
@@ -225,9 +203,8 @@ class SyncApplier(
   }
 
   /**
-   * Lowers [position]'s depth, without an outbox entry, to one more than its shallowest live
-   * parent's (zero for the start), and carries any lowering down its live moves. Depth never
-   * travels, so a pulled position only learns it from the moves that reach it.
+   * Lowers [position]'s depth to one more than its shallowest live parent, propagating downward.
+   * Depth never travels, so a pulled position learns it only from the moves that reach it.
    */
   private suspend fun settleDepth(position: PositionKey) {
     val pending = ArrayDeque(listOf(position))
@@ -254,10 +231,7 @@ class SyncApplier(
       ?.plus(1)
   }
 
-  /**
-   * Re-derives [origin]'s [DataNode.hasGoodOutgoing] from its own move maps and re-persists it,
-   * without an outbox entry, only when the value actually changed.
-   */
+  /** Re-derives and re-persists [origin]'s [DataNode.hasGoodOutgoing] when it changed. */
   private suspend fun refreshHasGoodOutgoingIfChanged(origin: PositionKey) {
     val node = database.getPositionIncludingDeleted(origin) ?: return
     val recomputed =

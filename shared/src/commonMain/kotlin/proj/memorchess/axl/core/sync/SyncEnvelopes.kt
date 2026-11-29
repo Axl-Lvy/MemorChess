@@ -5,11 +5,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * The JSON configuration both sides of the protocol must use.
- *
- * `ignoreUnknownKeys` is the forward compatibility guarantee: a newer peer may add a field, and an
- * already shipped one must keep working. `encodeDefaults` is on so a default valued field is always
- * present on the wire, which keeps a payload readable in a log or a test failure.
+ * The JSON configuration both sides of the protocol must use. Unknown keys are ignored so a newer
+ * peer can add fields, and defaults are encoded so every field is present on the wire.
  */
 val SYNC_JSON: Json = Json {
   ignoreUnknownKeys = true
@@ -23,13 +20,8 @@ val SYNC_JSON: Json = Json {
  *   own skew.
  * @property nextCursor Revision the server withheld rows above, or `null` when no table filled its
  *   page. Diagnostic only: the caller's position is kept server side.
- * @property pageToken Opaque token naming this page. The caller sends it back as `ack` on its next
- *   pull once these rows are written locally, which is how the server learns the page landed.
- * @property nodes Changed positions.
- * @property edges Changed moves.
- * @property settings Changed settings.
- * @property repertoires Changed repertoires.
- * @property tags Changed edge to repertoire tags.
+ * @property pageToken Opaque token the caller sends back as `ack` on its next pull, once these rows
+ *   are written locally.
  */
 @Serializable
 data class SyncPullResponse(
@@ -46,14 +38,8 @@ data class SyncPullResponse(
 /**
  * A batch of locally changed rows, sent in one request.
  *
- * @property nodes Positions to write.
- * @property edges Moves to write.
- * @property settings Settings to write.
- * @property repertoires Repertoires to write.
- * @property tags Edge to repertoire tags to write.
- * @property device The pushing device's origin id. Deliberately without a default, so that no call
- *   site and no wire payload can omit it: a push that names no device is refused, and a defaulted
- *   empty id would turn that refusal into a silent failure to sync at all.
+ * @property device The pushing device's origin id. It has no default, so a push can never omit it
+ *   and silently fail to sync.
  */
 @Serializable
 data class SyncPushRequest(
@@ -66,11 +52,9 @@ data class SyncPushRequest(
 )
 
 /**
- * The outcome of a push.
+ * The outcome of a push. Refused rows are surfaced to the client rather than retried forever.
  *
- * @property serverTime The server's clock at the moment of the response.
  * @property revision Highest revision the server assigned while applying this batch.
- * @property rejected Rows the server refused. A client surfaces these rather than retrying forever.
  */
 @Serializable
 data class SyncPushResponse(
@@ -80,12 +64,10 @@ data class SyncPushResponse(
 )
 
 /**
- * One refused row.
+ * One refused row. Clients branch on [code], never on [reason].
  *
  * @property kind Resource name: `node`, `edge`, `setting`, `repertoire` or `tag`.
- * @property id Identifier of the row within its resource, for the client to match against its own.
- * @property code Machine readable cause, one of [RejectionCode]. Clients branch on this, never on
- *   [reason].
+ * @property code Machine readable cause, one of [RejectionCode].
  * @property reason Human readable explanation, safe to log and to show.
  */
 @Serializable
@@ -97,16 +79,14 @@ data class RejectedRow(
 )
 
 /**
- * Causes a row can be refused for.
- *
- * These are plain strings rather than an enum on purpose: an older client must survive a newer
- * server sending a code it has never heard of, which an enum would turn into a decoding failure.
+ * Causes a row can be refused for. Plain strings rather than an enum, so an older client survives a
+ * code it has never heard of.
  */
 object RejectionCode {
 
   /**
-   * The row's [SyncRow.updatedAt] was further ahead of server time than [SYNC_SKEW_TOLERANCE]
-   * allows. The client re-stamps against the response's `serverTime` and retries.
+   * The row's [SyncRow.updatedAt] is further ahead of server time than [SYNC_SKEW_TOLERANCE]. The
+   * client re-stamps against the response's `serverTime` and retries.
    */
   const val CLOCK_TOO_FAR_AHEAD: String = "clock_too_far_ahead"
 }

@@ -44,22 +44,11 @@ data class KineticSliderLabels(
 )
 
 /**
- * Kinetic slider control. Mirrors `.slider`, `.slider .track`, `.slider .fill`, `.slider .thumb`,
- * `.slider .label-min`, `.slider .label-max`, and `.slider-row .value` from
- * `design-proposals/kinetic-base.css`.
+ * Kinetic slider: a label and value readout above a Material 3 [Slider] skinned with Kinetic
+ * colours, with min and max labels below.
  *
- * Layout is a three-row [Column] with 8.dp spacing:
- * - Row 1: [label] on the left in `body` (`ink2`); formatted value on the right in `displayLg`
- *   (`actionText`). When [unit] is non empty it is appended in `labelSm` (`ink3`).
- * - Row 2: a Material 3 [Slider] with a custom track ([SliderDefaults.Track] re-colored with
- *   Kinetic tokens: `action` for the active fill, `panel3` for the inactive remainder) and a custom
- *   14×14.dp thumb (`ink` fill, 1.dp `action` border).
- * - Row 3: [minLabel] left and [maxLabel] right in `labelSm` (`ink3`).
- *
- * Earlier revisions tried to overlay a transparent Material Slider on top of a hand-painted track;
- * that broke gesture pickup on touch screens because the track lambda returned no composable
- * content for the gesture region to attach to. This implementation lets the M3 Slider own its
- * native gesture handling and skins it via [SliderDefaults.colors] instead.
+ * The M3 slider keeps its own gesture handling, since an overlay on a painted track broke touch
+ * input.
  *
  * @param value current slider value, clamped into [range].
  * @param onValueChange called whenever the user drags the slider.

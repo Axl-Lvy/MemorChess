@@ -11,23 +11,15 @@ import io.github.alluhemanth.chess.core.utils.SanUtils
 import proj.memorchess.axl.core.data.PositionKey
 
 /**
- * Wrapper around [ChessGame] from chess-core-kmp that provides a simpler API for the app.
- *
- * Manages board state, validates moves (SAN and coordinate-based), handles promotions, and produces
- * [PositionKey]s for node storage. SAN strings returned by move methods never include check or
- * checkmate markers (`+`/`#`), for consistency with stored move data.
+ * Wrapper around [ChessGame] that plays moves by SAN or board coordinates. Returned SAN strings
+ * never include check or checkmate markers.
  */
 class GameEngine private constructor(private val game: ChessGame) {
 
   /** Creates a new game from the standard starting position. */
   constructor() : this(ChessGame())
 
-  /**
-   * Creates a new game from the given [PositionKey].
-   *
-   * Accepts cropped FENs (3–5 parts) as stored by [PositionKey]; missing fields (en passant,
-   * half-move clock, full-move number) are filled with defaults.
-   */
+  /** Creates a game from a [PositionKey], filling the omitted FEN fields with defaults. */
   constructor(
     positionKey: PositionKey,
   ) : this(ChessGame().also { it.loadFen(toFullFen(positionKey.value)) })
@@ -39,8 +31,7 @@ class GameEngine private constructor(private val game: ChessGame) {
   /**
    * Plays a move given in Standard Algebraic Notation (e.g. "e4", "Nf3", "O-O").
    *
-   * @return the SAN of the move played as [playCoordinateMove] would spell it, so an
-   *   over-disambiguated input such as "Ngf3" comes back as "Nf3".
+   * @return the canonical SAN of the move, so "Ngf3" comes back as "Nf3".
    * @throws IllegalMoveException if the move is not legal in the current position.
    */
   fun playSanMove(san: String): String {
@@ -54,9 +45,7 @@ class GameEngine private constructor(private val game: ChessGame) {
   }
 
   private fun legalMove(san: String): Move {
-    // chess-core signals some rejections by throwing IllegalArgumentException or
-    // NoSuchElementException (no matching legal move at all, an unavailable castle). Normalize
-    // every case into the one exception the callers promise.
+    // chess-core also throws IllegalArgumentException or NoSuchElementException for illegal moves.
     val parsed =
       try {
         SanUtils.sanToMove(san, game.getBoard(), game.getGameState())
@@ -71,11 +60,10 @@ class GameEngine private constructor(private val game: ChessGame) {
   }
 
   /**
-   * Plays a non-promotion move identified by board coordinates.
+   * Plays a non-promotion move from [from] to [to], as (row, col): row 0 is rank 1, col 0 is file
+   * a.
    *
-   * @param from source square as (row, col) where row 0 = rank 1, col 0 = file a.
-   * @param to destination square in the same coordinate system.
-   * @return the SAN string of the move played (without check/checkmate markers).
+   * @return the SAN of the move, without check or checkmate markers.
    * @throws IllegalMoveException if no legal non-promotion move matches the coordinates.
    */
   fun playCoordinateMove(from: Pair<Int, Int>, to: Pair<Int, Int>): String {
@@ -98,12 +86,9 @@ class GameEngine private constructor(private val game: ChessGame) {
   }
 
   /**
-   * Plays a promotion move identified by board coordinates and the chosen promotion piece.
+   * Plays a promotion move from [from] to [to], both as (row, col), with the [promotion] piece.
    *
-   * @param from source square as (row, col).
-   * @param to destination square as (row, col).
-   * @param promotion the piece kind to promote to (typically QUEEN, ROOK, BISHOP, or KNIGHT).
-   * @return the SAN string of the promotion move played (without check/checkmate markers).
+   * @return the SAN of the move, without check or checkmate markers.
    * @throws IllegalMoveException if no legal promotion move matches the coordinates and piece.
    */
   fun playCoordinateMoveWithPromotion(
@@ -158,20 +143,14 @@ class GameEngine private constructor(private val game: ChessGame) {
   fun toFen(): Fen = Fen(game.getFen())
 
   /**
-   * Builds a [PositionKey] for the current board state.
-   *
-   * The key contains a cropped FEN (board + turn + castling, and en passant only when an adjacent
-   * enemy pawn can actually capture). This ensures that positions which are identical for
-   * repertoire purposes share the same key regardless of move counters.
+   * Builds the [PositionKey] for the current board. Move counters are left out, and en passant is
+   * kept only when it can be captured.
    */
   fun toPositionKey(): PositionKey {
     return PositionKey(toCroppedFenString())
   }
 
-  /**
-   * Produces the cropped FEN used by [toPositionKey]. Includes en passant only when
-   * [isEnPassantRelevant] — i.e. an adjacent pawn of the current player can actually capture.
-   */
+  /** Cropped FEN used by [toPositionKey]. */
   private fun toCroppedFenString(): String {
     val fen = game.getFen()
     val parts = fen.split(" ")
@@ -188,10 +167,7 @@ class GameEngine private constructor(private val game: ChessGame) {
     }
   }
 
-  /**
-   * Checks whether the en passant square in the FEN is actually capturable — i.e. there is an
-   * adjacent pawn of the current player on the correct rank.
-   */
+  /** Whether the en passant square in the FEN can actually be captured. */
   private fun isEnPassantRelevant(fenParts: List<String>): Boolean {
     val enPassantSquare = fenParts[3]
     if (enPassantSquare == "-") return false
@@ -218,10 +194,8 @@ class GameEngine private constructor(private val game: ChessGame) {
   }
 
   companion object {
-    /** Strips check (`+`) and checkmate (`#`) suffixes from a SAN string. */
     private fun String.stripCheckMarkers(): String = trimEnd('+', '#')
 
-    /** Converts (row, col) coordinates to a chess-core [Square]. */
     private fun toSquare(coords: Pair<Int, Int>): Square {
       return Square(File('a' + coords.second), Rank(coords.first + 1))
     }
@@ -252,12 +226,7 @@ class GameEngine private constructor(private val game: ChessGame) {
         PieceColor.BLACK -> Player.BLACK
       }
 
-    /**
-     * Converts a cropped FEN (board + turn + castling [+ en passant]) to a full 6-part FEN by
-     * appending default half-move clock (0) and full-move number (1) if missing.
-     *
-     * A fen with less than 5 parts is invalid
-     */
+    /** Appends the default half-move clock and full-move number to a cropped FEN. */
     private fun toFullFen(fen: String): String {
       val parts = fen.trim().split(" ")
       return when (parts.size) {

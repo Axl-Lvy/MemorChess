@@ -6,12 +6,11 @@ import androidx.compose.ui.Modifier
 /**
  * Contains every component of the explore layout.
  *
- * The Kinetic-era slots are: [movesTrail], [controlBar], [sideInfo], [mobileInfo], [statBadges],
- * and [cornerTagText]. The remaining legacy slots are kept to preserve backwards compatibility with
- * code that has not yet been ported.
+ * Slots for the explore layout: the board, its action buttons, the moves trail, side panels and the
+ * corner tag.
  */
 class ExploreLayoutContent(
-  // BOARD ACTIONS (legacy — used by control bar internals)
+  // BOARD ACTIONS
   var resetButton: @Composable (Modifier) -> Unit,
   var reverseButton: @Composable (Modifier) -> Unit,
   var backButton: @Composable (Modifier) -> Unit,

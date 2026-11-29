@@ -18,9 +18,8 @@ private val HTTP_SCHEMES = setOf("http", "https")
  * @property jwtIssuer Expected `iss` claim, compared exactly.
  * @property jwtAudience Expected `aud` claim, compared exactly.
  * @property jwksUrl Where the issuer publishes its signing keys.
- * @property staticDir Directory holding the compiled wasmJs frontend bundle, served at "/". Null
- *   disables frontend serving (local `:server:run`, tests), since only the Docker image ships a
- *   bundle to serve.
+ * @property staticDir Directory holding the compiled wasmJs frontend bundle, or `null` to not serve
+ *   it.
  */
 internal data class ServerConfig(
   val port: Int,
@@ -34,9 +33,8 @@ internal data class ServerConfig(
 )
 
 /**
- * Builds the configuration, failing before anything binds or connects.
+ * Builds the configuration from the environment, failing before anything binds or connects.
  *
- * @param getenv Environment reader, substituted in tests.
  * @throws IllegalStateException naming the offending variable.
  */
 internal fun serverConfigFromEnv(getenv: (String) -> String? = System::getenv): ServerConfig =

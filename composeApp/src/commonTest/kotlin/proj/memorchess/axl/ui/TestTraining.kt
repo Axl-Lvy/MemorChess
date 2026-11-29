@@ -62,22 +62,17 @@ class TestTraining : TestWithKoin() {
   }
 
   /**
-   * Forces the long-term scheduler for these UI tests. They verify training interaction mechanics
-   * (move play, feedback, promotion, the day counter) where one answer finishes a single-card deck.
-   * With the short-term scheduler on (the production default) a card stays in the session on
-   * sub-day learning steps until it graduates, so it never reaches the "Bravo!" screen after a
-   * single answer. The in-session relearning behavior itself is covered by the scheduler and
-   * algorithm unit tests; here it would only add timing flakiness.
+   * Forces the long-term scheduler so one answer finishes a single-card deck. With the short-term
+   * scheduler a card stays in session until it graduates, and the in-session relearning is covered
+   * by the scheduler unit tests.
    */
   private fun disableShortTermScheduler() {
     SHORT_TERM_ENABLED_SETTING.setValue(false)
   }
 
   suspend fun resetDatabase(cardState: CardState = dueNowFromLastWeek()) {
-    // Delete all existing nodes
     database.eraseAll()
 
-    // Create a test node with e4 as a good move
     val engine = GameEngine()
     val startPos = engine.toPositionKey()
 
@@ -85,27 +80,21 @@ class TestTraining : TestWithKoin() {
     val e4Pos = engine.toPositionKey()
     val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true)
 
-    // Create the node with the move. The good outgoing e4 edge makes it trainable, so the derived
-    // hasGoodOutgoing projection the scheduler filters on must be set.
+    // hasGoodOutgoing makes the card trainable; the scheduler filters on it.
     val testNode =
       DataNode(
         positionKey = startPos,
         PreviousAndNextMoves(listOf(), listOf(e4Move)),
         cardState,
-        // The start position is the root, so its depth is 0. Stated explicitly because the new
-        // card queue orders by ascending depth and this fixture must sort ahead of deeper nodes.
+        // Root node: the new card queue sorts by ascending depth.
         depth = 0,
         hasGoodOutgoing = true,
       )
 
-    // Save the node to the database
     database.insertNodes(testNode)
   }
 
-  /**
-   * Brand new card due immediately. Failure on a new card maps to a one day interval under FSRS 6
-   * with default weights, matching the UI assertions that check the day increment counter.
-   */
+  /** Brand new card, due immediately. */
   private fun dueNowFromLastWeek(): CardState {
     val now = DateUtil.now()
     return CardState(
@@ -119,12 +108,7 @@ class TestTraining : TestWithKoin() {
     )
   }
 
-  /**
-   * Graduated card due in two days, mature enough (high stability) that failing it reschedules it
-   * three days out under FSRS 6 with default weights and fuzz off. Drives the day counter reset
-   * scenario: the card only surfaces when training two days in advance, and a failure there pushes
-   * it beyond the window again, emptying the deck.
-   */
+  /** Graduated card due in two days, mature enough that failing it pushes it beyond the window. */
   private fun matureReviewCardDueInTwoDays(): CardState {
     val now = DateUtil.now()
     return CardState(
@@ -181,7 +165,6 @@ class TestTraining : TestWithKoin() {
     playMove("e2", "e3")
     assertTileContainsPiece("e2", ChessPiece(PieceKind.PAWN, Player.WHITE))
     playMove("e2", "e4")
-    // With only one card, failed then retried, the Bravo screen appears.
     assertNodeWithTextExists(BRAVO_TEXT)
     assertNodeWithTextExists("INCREMENT A DAY").performClick()
     assertNodeWithTextDoesNotExists(BRAVO_TEXT)
@@ -189,12 +172,7 @@ class TestTraining : TestWithKoin() {
     assertNodeWithTextExists("Days in advance: 1")
   }
 
-  /**
-   * Verifies the day counter reset behavior on a failed review: failing a card while training two
-   * days in advance collapses the counter back to one. The card is mature, so the failure
-   * reschedules it beyond the two day window and empties the deck, which is what triggers the
-   * reset.
-   */
+  /** Failing a card while training two days ahead collapses the day counter back to one. */
   @Test
   fun testResetDayOnFail() =
     runTestFromSetup(matureReviewCardDueInTwoDays()) {
@@ -430,26 +408,17 @@ class TestTraining : TestWithKoin() {
   }
 
   /**
-   * Clicks a board tile without [proj.memorchess.axl.ui.clickOnTile]'s wait loop, which polls via
-   * [mainClock]-driven recomposition passes and so cannot make progress once [mainClock] is paused.
-   * Only safe once the board is already known to be settled and the tile already visible.
+   * Clicks a board tile without the wait loop of [proj.memorchess.axl.ui.clickOnTile], which cannot
+   * progress once [mainClock] is paused. Only safe once the board has settled.
    */
   private fun ComposeUiTest.clickSettledTile(tileName: String) {
     onNode(hasClickLabel(getTileDescription(tileName))).performClick()
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Issue #286: board-anchored correct/wrong training motion. PlusOneFloater is composed only
-  // while feedback.playedSquare != null, which the .takeIf { state.isShowing } guard limits to the
-  // window before choseNextNode() runs, gated by TRAINING_MOVE_DELAY_SETTING (default one second).
-  // runComposeUiTest's clock auto-advances through that delay the moment any node lookup calls
-  // waitForIdle, which performClick/onNodeWithTag already do, so the clock must be held still to
-  // observe either side of the transition reliably instead of racing it. The first (selecting)
-  // click settles the board through the normal, clock-driven wait helper. The clock is then
-  // paused before the second (move-completing) click, which uses the non-waiting
-  // clickSettledTile, since clickOnTile's wait loop cannot make progress once autoAdvance is off.
-  // ---------------------------------------------------------------------------------------------
-
+  // The floater is composed only during the TRAINING_MOVE_DELAY_SETTING window after a move, and
+  // the test clock auto-advances through that delay on any waitForIdle (performClick,
+  // onNodeWithTag). So the first click settles the board normally, then the clock is paused before
+  // the second click, which must use the non-waiting clickSettledTile.
   @Test
   fun testPlusOneFloaterAppearsAfterACorrectMove() = runComposeUiTest {
     koinSetUp()
@@ -490,7 +459,7 @@ class TestTraining : TestWithKoin() {
     }
   }
 
-  /** Regression test for issue #286: the floater must sit over the square it celebrates. */
+  /** The floater must sit over the square it celebrates. */
   @Test
   fun testPlusOneFloaterIsAnchoredOverThePlayedSquare() = runComposeUiTest {
     koinSetUp()

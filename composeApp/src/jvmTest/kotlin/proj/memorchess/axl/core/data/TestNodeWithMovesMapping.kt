@@ -7,11 +7,7 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
-/**
- * Verifies that the Room entity mapping round-trips the FSRS [CardState], including the Phase 3
- * [CardPhase] and learning step. This is the persistence consumer of the state machine: a bug in
- * the column mapping would silently reset every card to [CardPhase.NEW] on reload.
- */
+/** Round-trips the FSRS [CardState] through the Room entity mapping, including the step. */
 class TestNodeWithMovesMapping {
 
   private val due = Instant.parse("2026-05-20T10:00:00Z")
@@ -107,10 +103,8 @@ class TestNodeWithMovesMapping {
   }
 
   /**
-   * This is the regression covered by an imported repertoire: [GraphSerializer] never sets
-   * [DataNode.hasGoodOutgoing], relying on its default of `false`, even though the imported node
-   * carries a real good outgoing move. The entity mapping must derive the flag from the moves it
-   * already holds instead of trusting the caller's value verbatim.
+   * Regression: [GraphSerializer] leaves hasGoodOutgoing at its default, so the entity mapping must
+   * derive it from the moves it holds.
    */
   @Test
   fun aGoodNonDeletedNextMoveMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {

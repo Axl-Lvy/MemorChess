@@ -10,18 +10,8 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
 /**
- * Serializes and deserializes an opening tree graph to or from a deterministic tab separated text
- * format.
- *
- * The format has two sections separated by a blank line:
- * - **Node lines**:
- *   `<index>\t<positionKey>\t<depth>\t<dueDate>\t<lastReview>\t<stability>\t<difficulty>\t<reps>\t<lapses>\t<phase>\t<step>\t<updatedAt>\t<firstReview>`
- *   where `<lastReview>` and `<firstReview>` are the literal string `null` for a card that has
- *   never been reviewed and `<phase>` is a [proj.memorchess.axl.core.scheduling.CardPhase] name.
- * - **Edge lines**: `<originIndex>\t<destIndex>\t<move>\t<isGood>\t<updatedAt>\t<createdAt>`
- *
- * Nodes are sorted by [PositionKeyCodec.ORDER] and edges by `(originIndex, destIndex, move)` for
- * determinism.
+ * Serializes an opening graph to a deterministic, tab separated text format and back. The format is
+ * a node section and an edge section separated by a blank line.
  */
 object GraphSerializer {
 
@@ -34,15 +24,11 @@ object GraphSerializer {
   private const val NODE_FIELD_COUNT = 13
   private const val EDGE_FIELD_COUNT = 6
 
-  /** Placeholder identity for a [deserialize]d row before [TreeStore.importNodes] restamps it. */
   private const val PLACEHOLDER_ORIGIN_DEVICE = ""
 
-  /**
-   * Placeholder write sequence for a [deserialize]d row before [TreeStore.importNodes] restamps it.
-   */
   private const val PLACEHOLDER_DEVICE_SEQ = 0L
 
-  /** Serializes nodes to a deterministic text string. Filters out deleted nodes and moves. */
+  /** Serializes the live [nodes] to text. */
   fun serialize(nodes: List<DataNode>): String {
     val liveNodes = nodes.filter { !it.isDeleted }
     val sorted = liveNodes.sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
@@ -61,23 +47,13 @@ object GraphSerializer {
   }
 
   /**
-   * Streams a deterministic serialization without ever holding all rows in memory.
+   * Same output as [serialize], but reads the graph page by page so it never holds every row at
+   * once. The output is byte identical because [PositionKeyCodec.ORDER] matches [serialize]'s sort,
+   * so the page counter assigns the same indices.
    *
-   * Produces the exact same bytes as [serialize] called on the whole store, but sources the rows
-   * through two bounded paginated scans of [pageProducer] instead of one eager list. The first scan
-   * emits every node line page by page while building only a `positionKey -> index` map (keys and
-   * ints, not full rows). The second scan re-pages the store to collect and sort the edges. The two
-   * section (nodes then edges) on disk format is therefore byte stable and the deserializer is
-   * untouched.
-   *
-   * The [PositionKeyCodec.ORDER] ordering of [NodesPage] matches the order [serialize] uses, so
-   * indices assigned by the incrementing page counter are identical to the eager path.
-   *
-   * @param pageSize Maximum rows per page; forwarded as the `limit` to [pageProducer]. Must be
-   *   strictly positive.
+   * @param pageSize Maximum rows per page. Must be strictly positive.
    * @param pageProducer Bounded page source, typically
-   *   [proj.memorchess.axl.core.data.DatabaseQueryManager.getNodesPage]. Called with `null` for the
-   *   first page then the previous page's [NodesPage.nextCursor] until it is `null`.
+   *   [proj.memorchess.axl.core.data.DatabaseQueryManager.getNodesPage].
    * @throws IllegalArgumentException when [pageSize] is not strictly positive.
    */
   suspend fun serializeStreaming(
@@ -110,9 +86,7 @@ object GraphSerializer {
     return nodeLines.toString() + SECTION_SEPARATOR + edgeLines
   }
 
-  /**
-   * Drains every page in order, invoking [block] on each, until [NodesPage.nextCursor] is `null`.
-   */
+  /** Calls [block] on every page, in order. */
   private suspend inline fun forEachPage(
     pageSize: Int,
     pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
@@ -126,7 +100,7 @@ object GraphSerializer {
     } while (cursor != null)
   }
 
-  /** Builds the deterministic node line for [node] at the one based serialization [index]. */
+  /** The text line for [node] at the one based [index]. */
   private fun nodeLine(index: Int, node: DataNode): String {
     val card = node.cardState
     return listOf(
@@ -147,10 +121,7 @@ object GraphSerializer {
       .joinToString(TAB)
   }
 
-  /**
-   * Appends [node]'s non deleted outgoing edges to the receiver, skipping any whose destination is
-   * absent from [indexByKey].
-   */
+  /** Appends the live outgoing edges of [node] whose destinations are serialized. */
   private fun MutableList<Edge>.addEdgesOf(
     node: DataNode,
     originIdx: Int,
@@ -176,13 +147,10 @@ object GraphSerializer {
     edges.sortedWith(compareBy({ it.originIndex }, { it.destIndex }, { it.move }))
 
   /**
-   * Deserializes text back to a list of [DataNode]s. Throws [IllegalArgumentException] on bad
-   * input.
+   * Parses text produced by [serialize]. The result carries placeholder device identities, so it
+   * must be persisted through [TreeStore.importNodes].
    *
-   * The wire format carries no device identity, so every returned [DataNode] and [DataMove] holds
-   * the placeholder `originDevice`/`deviceSeq` ("" and 0L). Callers must persist the result through
-   * [TreeStore.importNodes] rather than [proj.memorchess.axl.core.data.DatabaseQueryManager]
-   * directly, so it is restamped with a real device identity before it reaches disk.
+   * @throws IllegalArgumentException on malformed input.
    */
   fun deserialize(text: String): List<DataNode> {
     val sections = text.split(SECTION_SEPARATOR)

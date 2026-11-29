@@ -1,9 +1,7 @@
 package proj.memorchess.axl.core.auth
 
 /**
- * Builds this platform's [AuthProvider] for the sync/Logto identity flow. Native platforms
- * (Android, iOS, JVM) sign in through a popup via [launcher]; wasmJs uses a full page redirect
- * instead (see the design spec for why the popup technique is not viable there).
+ * Builds the platform's sync [AuthProvider]: popup sign in via [launcher], or a redirect on wasmJs.
  */
 internal expect fun getPlatformSpecificSyncAuthProvider(
   oidcClient: OidcClient,

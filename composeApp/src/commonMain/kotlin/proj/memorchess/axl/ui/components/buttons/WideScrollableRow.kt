@@ -141,7 +141,6 @@ private fun BoxWithConstraintsScope.DrawScrollIndicators(
   scrollState: ScrollState,
 ) {
   if (isScrollable) {
-    // Left gradient
     if (scrollState.canScrollBackward) {
       Box(
         modifier =
@@ -155,7 +154,6 @@ private fun BoxWithConstraintsScope.DrawScrollIndicators(
             ),
       )
     }
-    // Right gradient
     if (scrollState.canScrollForward) {
       Box(
         modifier =

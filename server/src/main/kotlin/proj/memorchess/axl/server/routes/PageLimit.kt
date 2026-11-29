@@ -4,8 +4,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.routing.RoutingContext
 
 /**
- * The caller's `limit` query parameter, [default] when absent and clamped to [max]: page size is a
- * hint, and refusing a large one only makes a client guess.
+ * The caller's `limit` query parameter, or [default] when absent, clamped to [max].
  *
  * @throws BadRequestException when the parameter is not a positive integer.
  */

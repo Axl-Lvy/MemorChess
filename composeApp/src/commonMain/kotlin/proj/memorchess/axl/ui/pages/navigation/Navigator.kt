@@ -20,12 +20,8 @@ interface Navigator {
 }
 
 /**
- * Composition local that exposes the active [Navigator] to descendant composables.
- *
- * Provided once at the root by [proj.memorchess.axl.ui.App] (for production) or by the test
- * harness. Components that need to read or trigger navigation consume this rather than going
- * through the DI container, which keeps composition scoped state out of the process scoped Koin
- * container.
+ * The active [Navigator], provided at the app root. Used instead of Koin so composition-scoped
+ * state stays out of the process-scoped container.
  */
 val LocalNavigator =
   staticCompositionLocalOf<Navigator> { error("No Navigator provided in the composition tree") }

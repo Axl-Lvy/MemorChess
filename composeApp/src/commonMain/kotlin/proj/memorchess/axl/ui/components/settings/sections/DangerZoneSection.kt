@@ -42,16 +42,10 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
- * Danger Zone settings section content. Renders two irreversible actions: reset every persisted
- * preference to its default value, and erase all data on this device and, when signed in, on every
- * device synced to the account.
+ * Danger Zone section: reset every preference, or erase all data on this device and on synced
+ * devices.
  *
- * Each action stacks the description above the action button so long captions ("Cannot be undone")
- * stay readable on narrow screens rather than wrapping into a 50% sub-column next to the button.
- * Buttons span the full width.
- *
- * Each action is gated by a [ConfirmationDialog]; the user must confirm before the underlying call
- * fires. Test tags `resetConfigButton` and `eraseAllDataButton` are preserved.
+ * Each action is gated by a [ConfirmationDialog].
  *
  * @param syncEngine Performs the "erase all data" action; a failed erase shows an error under the
  *   erase row and deletes nothing.
@@ -108,8 +102,7 @@ fun DangerZoneSection(
         dlg.show(eraseConfirm) {
           eraseOutcome = null
           coroutineScope.launch {
-            // Not cancellable: leaving the page mid erase must not strand a server erase that
-            // already succeeded with the local wipe and the streak still in place.
+            // Not cancellable, so leaving the page cannot leave the erase half-applied.
             eraseOutcome =
               withContext(NonCancellable) {
                 syncEngine.eraseEverywhere().also {
@@ -124,11 +117,7 @@ fun DangerZoneSection(
   }
 }
 
-/**
- * One Danger-Zone action: vertical stack of title + description, followed by a full-width Kinetic
- * button. The vertical layout keeps the long "Cannot be undone." caption from being squashed into a
- * narrow column on phones.
- */
+/** One Danger Zone action: a title and description above a full-width button. */
 @Composable
 private fun DangerRow(
   title: String,

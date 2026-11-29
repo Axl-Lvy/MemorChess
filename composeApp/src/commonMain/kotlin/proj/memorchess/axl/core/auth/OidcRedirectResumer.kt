@@ -5,18 +5,14 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-/**
- * Outcome of [decideOidcRedirectExchange]: what the caller's synchronous cleanup step should do.
- */
+/** What the startup cleanup step should do with the current URL. */
 internal sealed class OidcRedirectDecision {
-  /** The current path is not the sync redirect callback at all; ordinary app boot. */
+  /** The current path is not the sync redirect callback. */
   data object NotACallback : OidcRedirectDecision()
 
   /**
-   * The path is the callback. [cleanedUrl] is what the browser's address bar should become, before
-   * Koin/App ever see the callback path. [exchange] is non-null only when a token exchange should
-   * follow; every other case (state mismatch, IdP `error`, no pending record, missing `code`) still
-   * cleans the URL but performs no exchange.
+   * The callback. [cleanedUrl] replaces the address bar in every case; [exchange] is non-null only
+   * when a token exchange should follow.
    */
   data class Callback(val cleanedUrl: String, val exchange: PendingExchange?) :
     OidcRedirectDecision()
@@ -25,11 +21,7 @@ internal sealed class OidcRedirectDecision {
 /** A `code`/`codeVerifier` pair ready to exchange for tokens. */
 internal data class PendingExchange(val code: String, val codeVerifier: String)
 
-/**
- * Pure decision for what to do with [currentPath]/[queryParams] against [redirectPath] and whatever
- * [pending] record was stored before navigating away. No I/O: [queryParams] must already be
- * URL-decoded by the caller.
- */
+/** Decides the redirect handling from the URL and the pending record. [queryParams] is decoded. */
 internal fun decideOidcRedirectExchange(
   currentPath: String,
   redirectPath: String,
@@ -52,11 +44,8 @@ internal fun decideOidcRedirectExchange(
 }
 
 /**
- * Exchanges [exchange]'s code for tokens and persists them via [tokenStore], calling [onSignedIn]
- * on success (wired to [proj.memorchess.axl.core.sync.SyncEngine.syncNow] so a redirect sign in
- * triggers a sync, matching the popup flow's own behavior in `SyncAccountSection`). Logs and does
- * nothing further on failure; the caller has already cleared the pending record regardless of
- * outcome.
+ * Exchanges the code for tokens, saves them, and calls [onSignedIn] on success. Logs failures; the
+ * caller has already cleared the pending record either way.
  */
 internal suspend fun exchangeOidcRedirectCode(
   oidcClient: OidcClient,

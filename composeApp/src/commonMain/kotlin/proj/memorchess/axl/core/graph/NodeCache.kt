@@ -21,9 +21,8 @@ fun interface NodeLoader {
 /**
  * Outcome of a [NodeCache.resolve].
  *
- * @property node The resolved node, or `null` when the position could not be resolved.
  * @property hit `true` when the node was returned without waiting on a load. A caller that joined
- *   someone else's in flight load reports `false`, so neighbour prefetch fans out for it too.
+ *   another's in flight load reports `false`, so neighbour prefetch fans out for it too.
  */
 data class Resolution(val node: Node?, val hit: Boolean)
 
@@ -35,16 +34,9 @@ private enum class Direction {
 private data class TouchedEdge(val direction: Direction, val move: String)
 
 /**
- * What a mutator changed on a key while a load of that key was in flight.
- *
- * One type covers every mutator, because a key can be invalidated and edited within the same load
- * and neither may be dropped. Marks merge as mutators accumulate: [stale] ors, [replacement] takes
- * the later, [edits] union with the later winning per key, [depth] takes the smaller.
- *
- * @property stale The row this load read is superseded on disk.
- * @property replacement A complete node that supersedes the loaded one.
- * @property edits Per move edits, a `null` value being a removal.
- * @property depth A depth a mutator asked for.
+ * Changes a mutator made to a key while a load of it was in flight, so none is lost. Marks merge as
+ * mutators accumulate: [stale] ors, [replacement] takes the later, [edits] union with the later
+ * winning per key, and [depth] takes the smaller.
  */
 private data class RaceMark(
   var stale: Boolean = false,
@@ -56,28 +48,18 @@ private data class RaceMark(
 /**
  * Bounded LRU cache of [Node]s with single flight loading and race reconciliation.
  *
- * Owns the [OpeningTree], the mutex guarding it, the set of in flight load claims, and the marks
- * recording what a mutator changed under a load. Every public method takes the mutex; each is a
- * thin wrapper over a private body that assumes the lock is already held, because finalization
- * marks, clears and inserts in one critical section and [Mutex] is not reentrant.
+ * Every public method takes [mutex]; private bodies assume it is already held.
  *
  * @param loader Point lookup used on a miss.
- * @param loadScope Scope whose [Job] bounds a load's lifetime. Only the job is taken, never the
- *   dispatcher: a load runs [Dispatchers.Unconfined] so a foreground [resolve] miss completes on
- *   the caller's own continuation instead of waiting for this scope to be scheduled. Every load
- *   runs here, misses included and not just background prefetch, so cancelling this scope fails
- *   every miss, which is the intended way to tear a cache down. The cache derives its own
- *   [SupervisorJob] child of the handed [Job], so one failed load never cancels a sibling or the
- *   caller, while a transient cache still dies with whatever owns the scope it was built from. That
- *   derived supervisor is a permanent child, so a caller that joins the handed [Job] would wait
- *   forever: hand a [Job] nobody joins, such as a [SupervisorJob] or a lifecycle scope.
+ * @param loadScope Scope whose [Job] bounds the lifetime of loads. Never joined, since the cache
+ *   adds its own [SupervisorJob] child that lives as long as the cache. Cancelling the scope fails
+ *   every miss, which is how a cache is torn down.
  */
 class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
 
-  // Unconfined last, so it overrides whatever dispatcher the handed scope carries. A load then
-  // runs on the thread that installed or resumed it and never waits on a dispatcher of its own,
-  // which a foreground resolve is blocked on. Under a Compose UI test on wasmJs nothing pumps
-  // Dispatchers.Default, and every miss hung forever when the load needed it.
+  // Unconfined overrides the handed scope's dispatcher: a load must not wait on
+  // Dispatchers.Default,
+  // which Compose UI tests on wasmJs never pump.
   private val scope =
     CoroutineScope(
       loadScope.coroutineContext +
@@ -92,19 +74,13 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
 
   /**
    * Resolves the node at [positionKey], loading it on a miss and deduping concurrent callers onto
-   * one load.
-   *
-   * A mutator's edits always survive a concurrent load, including across the one retry a
-   * superseding write forces, and the node returned is always the one left in the cache. After two
-   * invalidations inside a single load chain the caller can see a row one sync cycle behind.
-   * Nothing corrects that on its own: it survives until eviction, the next invalidation, or the
-   * next mutation of the key.
+   * one load. Mutations made during the load are preserved. After two invalidations within one load
+   * chain the caller can see a row one sync cycle behind, which stays until eviction, the next
+   * invalidation, or the next mutation of the key.
    */
   suspend fun resolve(positionKey: PositionKey): Resolution {
     val claim = mutex.withLock {
-      // The claim check comes before the residency check. A key that is resident with a claim in
-      // flight is a key whose cached row a mutator or a sync apply has just superseded, and the
-      // claim is the read that will replace it.
+      // An in flight claim wins over residency: a resident key with a claim has been superseded.
       val existing = inFlight[positionKey]
       if (existing != null) {
         existing
@@ -124,8 +100,8 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
   suspend fun peek(positionKey: PositionKey): Node? = mutex.withLock { tree[positionKey] }
 
   /**
-   * Drops [positionKey] from the cache and marks any load of it in flight as reading a superseded
-   * row. Call it only after the durable write it reflects, or the retry reads the same row twice.
+   * Drops [positionKey] from the cache and marks any load of it in flight as stale. Call it only
+   * after the durable write it reflects, or the retry reads the same row twice.
    */
   suspend fun invalidate(positionKey: PositionKey) {
     mutex.withLock {
@@ -150,13 +126,11 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
     }
   }
 
-  /**
-   * Adds or replaces [edge], creating either endpoint at [fromDepth] / [fromDepth] + 1 if missing.
-   */
+  /** Adds or replaces [edge], creating either endpoint if missing. */
   suspend fun upsertEdge(edge: Edge, fromDepth: Int) {
     mutex.withLock {
-      // Both endpoints are marked here rather than inside OpeningTree.upsertEdge: a shared helper
-      // that marked only the key it was handed would silently drop the destination.
+      // Both endpoints are marked here: a helper that marked only its own key would drop the
+      // destination.
       markEdgeUnlocked(edge.from, Direction.OUTGOING, edge.move, edge, fromDepth)
       markEdgeUnlocked(edge.to, Direction.INCOMING, edge.move, edge, fromDepth + 1)
       tree.upsertEdge(edge, fromDepth)
@@ -164,22 +138,22 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
   }
 
   /**
-   * Removes the edge [from] + [move] from both resident endpoints.
+   * Removes the edge [from] + [move] from both endpoints.
    *
-   * @param to Destination of the edge, or `null` when the caller does not know it. A known
-   *   destination is marked too, so a load of it in flight cannot resurrect the edge.
+   * @param to Destination of the edge, or `null` when unknown. A known destination is marked too,
+   *   so a load of it in flight cannot resurrect the edge.
    */
   suspend fun removeEdge(from: PositionKey, move: String, to: PositionKey?) {
     mutex.withLock {
-      // Marked before the removal, not after: OpeningTree.removeEdge returns early when the origin
-      // is not resident, and the mark has to be set even when the removal itself was a no op.
+      // Marked before the removal: OpeningTree.removeEdge returns early for a non resident origin,
+      // and the mark must be set even then.
       markEdgeUnlocked(from, Direction.OUTGOING, move, null, null)
       if (to != null) markEdgeUnlocked(to, Direction.INCOMING, move, null, null)
       tree.removeEdge(from, move)
     }
   }
 
-  /** Empties the cache and marks every load in flight as reading a superseded row. */
+  /** Empties the cache and marks every load in flight as stale. */
   suspend fun clear() {
     mutex.withLock {
       for (positionKey in inFlight.keys) raced.getOrPut(positionKey) { RaceMark() }.stale = true
@@ -191,11 +165,11 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
   internal suspend fun residentCount(): Int = mutex.withLock { tree.residentCount() }
 
   /**
-   * Installs a claim for [positionKey] and returns it. The caller must hold [mutex].
+   * Starts a load of [positionKey] and records it in [inFlight]. The caller must hold [mutex].
    *
-   * The `async` body reaches its own finalization only by taking [mutex], which this caller still
-   * holds, so the claim is always recorded in [inFlight] before finalization can remove it. That
-   * holds even on an unconfined dispatcher, where the body starts running inline.
+   * The load body reaches its finalization only by taking [mutex], so the claim is always recorded
+   * before finalization can remove it, even on an unconfined dispatcher that starts the body
+   * inline.
    */
   private fun installClaimUnlocked(
     positionKey: PositionKey,
@@ -209,8 +183,8 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
   }
 
   /**
-   * Loads [positionKey], finalizes it into the cache, and drives the single retry a superseded read
-   * forces. Runs inside the claim's `async` body so a cancelled caller cannot skip either half.
+   * Loads [positionKey], stores the result, and retries once if the read was superseded. Runs
+   * inside the claim's `async` body so a cancelled caller cannot skip either half.
    */
   private suspend fun runLoad(positionKey: PositionKey, attempt: Int): Node? {
     var loaded: Node? = null
@@ -222,15 +196,12 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
       loadedOk = true
     } finally {
       mutex.withLock {
-        // Remove the claim first, then insert, then install the retry. Inserting while the key
-        // still held a claim would have finalization mark itself, and installing the retry before
-        // the insert would have the insert mark the retry.
+        // Release the claim before inserting, or the insert marks itself; install the retry after
+        // the insert, or the insert marks the retry.
         inFlight.remove(positionKey)
         val mark = raced.remove(positionKey)
         if (!loadedOk) {
-          // On a second attempt the tree holds the superseded candidate this load was installed to
-          // replace, so a failure must take it with it. The database is authoritative for the edits
-          // that go too, and the next resolve reads them back.
+          // On attempt 2 the tree holds the superseded candidate, which must go with the failure.
           if (attempt == 2) tree.removeNode(positionKey)
         } else {
           candidate = reconcile(positionKey, loaded, mark)
@@ -246,29 +217,24 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
     return if (pending != null) pending.await() else candidate
   }
 
-  /**
-   * Folds [mark] into [loaded] to produce the node this load leaves resident, or `null` when the
-   * key must be dropped instead.
-   */
+  /** Folds [mark] into [loaded], or returns `null` when the key must be dropped. */
   private fun reconcile(positionKey: PositionKey, loaded: Node?, mark: RaceMark?): Node? {
     if (mark == null) return loaded
     var base = reconcileBase(positionKey, loaded, mark) ?: return null
     if (mark.edits.isNotEmpty()) base = base.withEdits(mark.edits)
     val markedDepth = mark.depth
-    // Never the mark's depth on its own: upsertEdge marks fromDepth and fromDepth + 1, which on a
-    // deep exploration line can exceed the shortest path the loaded row already records.
+    // Only a smaller marked depth wins, since upsertEdge marks depths beyond the shortest path.
     if (markedDepth != null && markedDepth < base.depth) base = base.copy(depth = markedDepth)
     return base
   }
 
   /**
-   * The node [mark]'s edits apply to: its replacement, else the row [loaded], else a fresh empty
-   * node. `null` when nothing shows the position exists.
+   * The node [mark] applies to: its replacement, else [loaded], else a fresh node if the mark adds
+   * evidence the position exists. `null` otherwise.
    *
-   * A fresh node needs positive evidence, an edit that adds an edge or a depth a mutator asked for.
-   * Removals are not evidence, so a mark holding nothing but removals over an absent row leaves the
-   * key dropped rather than resident as an empty shell, which [Node.computeState] would read as the
-   * root.
+   * Only an added edge or a requested depth is evidence: a mark of removals alone over an absent
+   * row leaves the key dropped, since an empty shell would be read as the root by
+   * [Node.computeState].
    */
   private fun reconcileBase(positionKey: PositionKey, loaded: Node?, mark: RaceMark): Node? {
     mark.replacement?.let {
@@ -280,7 +246,7 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
     else null
   }
 
-  /** The mark for [positionKey], creating it, or `null` when no load of that key is in flight. */
+  /** The mark for [positionKey], or `null` when no load of it is in flight. */
   private fun markUnlocked(positionKey: PositionKey): RaceMark? {
     if (positionKey !in inFlight) return null
     return raced.getOrPut(positionKey) { RaceMark() }
@@ -329,11 +295,7 @@ private fun DataMove.toEdge(): Edge =
     ownIsGood = ownIsGood,
   )
 
-/**
- * Builds a fully edged [Node] from a persisted [DataNode]: non deleted incoming and outgoing moves
- * become [Edge]s. A single point lookup returns both directions, so this rebuilds one node
- * completely.
- */
+/** Builds a [Node] from a persisted [DataNode], skipping deleted moves. */
 private fun DataNode.toNode(): Node {
   val outgoing = mutableMapOf<String, Edge>()
   val incoming = mutableMapOf<String, Edge>()

@@ -8,8 +8,8 @@ import proj.memorchess.axl.core.auth.TokenResult
 /** Outcome of [SyncEngine.eraseEverywhere]. */
 sealed interface EraseOutcome {
   /**
-   * Erased on the server and this device follows, or erased on this device only when signed out.
-   * This device may lag until its next pull if its local wipe failed.
+   * Erased on the server and locally, or locally only when signed out. The device may lag until its
+   * next pull if its local wipe failed.
    */
   data object Erased : EraseOutcome
 
@@ -17,16 +17,15 @@ sealed interface EraseOutcome {
   data object SignInRequired : EraseOutcome
 
   /**
-   * The server could not be reached or refused the erase. Nothing was deleted on this device; the
-   * server may still have erased after a timeout.
+   * The server could not be reached or refused the erase. Nothing was deleted locally; after a
+   * timeout the server may still have erased.
    */
   data object Failed : EraseOutcome
 }
 
 /**
- * Erases the user's synced data on the server, then on this device. Signed out, erases this device
- * only and leaves a reset pending in [jobStore] for the next sign in. Deletes nothing locally
- * unless the server erase succeeded.
+ * Erases synced data on the server, then locally. Signed out, it only erases locally and leaves a
+ * reset pending in [jobStore] for the next sign in.
  */
 internal suspend fun runErase(
   authProvider: AuthProvider,
@@ -40,8 +39,7 @@ internal suspend fun runErase(
       is TokenResult.Ok -> result.accessToken
       TokenResult.SignedOut -> {
         applier.eraseAll()
-        // Only once the wipe is done: reporting a reset over rows still present would let them
-        // outlive tombstones the server has already collected.
+        // Set after the wipe, so a reset is never reported while local rows remain.
         jobStore.resetPending = true
         return EraseOutcome.Erased
       }
@@ -50,8 +48,7 @@ internal suspend fun runErase(
     }
 
   val deviceId = deviceIdentity.originDevice
-  // A device asked to resync is refused rather than reported as reset: the erase may still fail,
-  // and the server would then believe a device with live rows had wiped. The next cycle resyncs it.
+  // Registers without reporting a reset, so a device still holding rows is never believed wiped.
   val registered = apiClient.registerDevice(token, deviceId, currentPlatform(), afterReset = false)
   if (registered != SyncRegisterOutcome.Ok) {
     LOGGER.w { "Register before erase failed: $registered" }
@@ -68,7 +65,7 @@ internal suspend fun runErase(
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
-    // The server erase is the truth: this device converges when it pulls its own tombstones.
+    // The server erase is authoritative; this device converges when it pulls the tombstones.
     LOGGER.w(e) { "Local wipe after the server erase failed" }
   }
   return EraseOutcome.Erased

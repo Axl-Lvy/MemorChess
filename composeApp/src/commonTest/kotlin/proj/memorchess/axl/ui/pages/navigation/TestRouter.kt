@@ -12,15 +12,13 @@ internal class TestRouter {
 
   @Test
   fun `two bottom-nav tabs are a tab-to-tab transition`() {
-    // "today", not "training": the Training tab's destination is now Route.TodayRoute.
     isTabToTabTransition("today", "library") shouldBe true
     isTabToTabTransition("explore?position=abc&repertoireId=xyz", "settings") shouldBe true
   }
 
   @Test
   fun `every pair of bottom-nav destinations from the registry is a tab-to-tab transition`() {
-    // Derived from NavigationBarItemContent itself, rather than literal route strings, so a
-    // destination added to that registry (e.g. a future Today tab) is covered here for free.
+    // Derived from the registry, so a new bottom-nav destination is covered automatically.
     val labels = NavigationBarItemContent.entries.map { it.destination.getLabel().lowercase() }
     for (from in labels) {
       for (to in labels) {
@@ -77,8 +75,7 @@ internal class TestRouter {
 
   @Test
   fun `a hash carrying arguments resolves to its tab with the default arguments`() {
-    // The tab's own arguments are dropped rather than reconstructed — still lands on the right
-    // screen instead of always falling back to Today.
+    // Arguments are dropped, but the hash still lands on the right tab.
     routeFromHash("#explore?position=abc&repertoireId=xyz") shouldBe Route.ExploreRoute.DEFAULT
   }
 }

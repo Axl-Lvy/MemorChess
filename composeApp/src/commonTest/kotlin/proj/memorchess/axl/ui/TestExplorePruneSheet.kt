@@ -55,11 +55,7 @@ class TestExplorePruneSheet : TestWithKoin() {
   private fun chainMove(from: Int, to: Int): DataMove =
     DataMove(chainKey(from), chainKey(to), "m$from-$to", isGood = true)
 
-  /**
-   * Builds a linear chain of [length] nodes rooted at [PositionKey.START_POSITION], each with
-   * exactly one child, so a prune from the root removes exactly [length] positions. The first
-   * [reviewed] nodes carry review history.
-   */
+  /** Linear chain of [length] nodes from the start position; the first [reviewed] have history. */
   private fun buildDescendantChain(length: Int, reviewed: Int = 0): List<DataNode> =
     (0 until length).map { index ->
       val incoming = if (index == 0) emptyList() else listOf(chainMove(index - 1, index))
@@ -157,7 +153,7 @@ class TestExplorePruneSheet : TestWithKoin() {
 
   @Test
   fun testTappingSheetBodyDoesNotDismissSheet() = runTestFromSetup {
-    // Regression test: a tap on the panel's text or padding must not fall through to the scrim.
+    // Regression: a tap on the panel must not fall through to the scrim.
     insertChain(1)
     openConfirmStep()
 

@@ -3,37 +3,26 @@ package proj.memorchess.axl.core.auth
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Client identity: sign in and out against the configured OIDC issuer, and hand out access tokens,
- * refreshing them transparently.
+ * Signs in and out against the OIDC issuer and hands out access tokens, refreshing them as needed.
  */
 interface AuthProvider {
 
   /** Currently signed in account, or `null` when signed out. */
   val currentAccount: StateFlow<Account?>
 
-  /**
-   * Runs the full sign in flow. Safe to invoke multiple times; the result reflects the latest. The
-   * wasmJs implementation never returns at all — see its own KDoc.
-   */
+  /** Runs the sign in flow. Safe to call repeatedly. Never returns on wasmJs: the page unloads. */
   suspend fun signIn(): SignInResult
 
   /** Clears the stored session locally. The issuer is not called; there is nothing to revoke. */
   fun signOut()
 
   /**
-   * A valid access token, refreshing it first if it is close to expiry.
-   *
-   * On [TokenResult.Failed.Terminal] the session has already been cleared and [currentAccount] is
-   * now `null`; the caller does not need to call [signOut] itself.
+   * A valid access token, refreshed first if near expiry. A terminal failure clears the session.
    */
   suspend fun accessToken(): TokenResult
 }
 
-/**
- * A signed in account. [sub] is the only stable identifier; [name] is decoded from the id token for
- * display only and is never a join key (see the parent spec, "`sub` is the identity, never the
- * email").
- */
+/** A signed in account. [sub] is the stable identifier; [name] is for display only. */
 data class Account(val sub: String, val name: String?)
 
 /** Outcome of [AuthProvider.accessToken]. */

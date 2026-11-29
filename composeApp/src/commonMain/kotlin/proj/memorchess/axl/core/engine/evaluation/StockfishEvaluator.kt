@@ -19,12 +19,10 @@ import proj.memorchess.axl.core.engine.Fen
 import proj.memorchess.axl.core.engine.Player
 
 /**
- * Wraps the Stockfish engine and exposes position evaluation as a [StateFlow].
+ * Evaluates positions with Stockfish and exposes the results as [StateFlow]s, from White's
+ * perspective.
  *
- * Each call to [evaluate] cancels the previous search and starts a new one. The evaluation is
- * normalized to White's perspective.
- *
- * @param maxDepth Maximum search depth (5–25), or 0 for infinite.
+ * @param maxDepth Maximum search depth, or 0 for infinite.
  */
 class StockfishEvaluator(private val maxDepth: Int = DEFAULT_SEARCH_DEPTH) {
 
@@ -47,7 +45,7 @@ class StockfishEvaluator(private val maxDepth: Int = DEFAULT_SEARCH_DEPTH) {
   /** The engine's recommended best move, or `null` while searching or unavailable. */
   val bestMove: StateFlow<BestMove?> = _bestMove.asStateFlow()
 
-  /** Progress of the engine download, which only the web build performs before its first search. */
+  /** Progress of the engine download. Only the web build downloads it. */
   val download: StateFlow<EngineDownload> = stockfishDownload
 
   init {
@@ -63,15 +61,14 @@ class StockfishEvaluator(private val maxDepth: Int = DEFAULT_SEARCH_DEPTH) {
   }
 
   /**
-   * Evaluates the given FEN position. Cancels any in-progress search.
+   * Evaluates [fen], cancelling any search in progress.
    *
-   * @param fen Full 6-part FEN string.
-   * @param sideToMove The side to move, used to flip the score to White's perspective.
+   * @param sideToMove Used to flip the score to White's perspective.
    */
   suspend fun evaluate(fen: Fen, sideToMove: Player) {
     val currentEngine = awaitEngine() ?: return
 
-    // Cancel previous search and wait for it to fully finish before touching the engine again.
+    // Wait for the previous search to finish before reusing the engine.
     searchJob?.let {
       currentEngine.stop()
       it.join()
@@ -119,12 +116,7 @@ class StockfishEvaluator(private val maxDepth: Int = DEFAULT_SEARCH_DEPTH) {
     private const val TAG = "StockfishEvaluator"
     private const val DEFAULT_SEARCH_DEPTH = 20
 
-    /**
-     * Converts a library [Score] to an [EvaluationScore] from White's perspective.
-     *
-     * The library reports scores from the side-to-move's perspective, so we flip when Black is to
-     * move.
-     */
+    /** Converts a [Score] to White's perspective; the library reports it from the side to move. */
     private fun toEvaluationScore(score: Score, sideToMove: Player): EvaluationScore {
       val flip = if (sideToMove == Player.BLACK) -1 else 1
       return when (score) {

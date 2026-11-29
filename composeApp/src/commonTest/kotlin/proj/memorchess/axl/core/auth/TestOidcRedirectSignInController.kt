@@ -31,11 +31,8 @@ class TestOidcRedirectSignInController {
   @Test
   fun signInPersistsPendingRecordAndNavigatesButNeverReturns() = runTest {
     val pendingStore = PendingOidcRedirectStore(TestSettings())
-    // A CompletableDeferred awaited off the virtual test dispatcher, not advanceUntilIdle(),
-    // because PkceGenerator.generate() suspends on a genuinely async platform primitive (the
-    // browser's crypto.subtle.digest on wasmJs): its completion is never scheduled on the test
-    // scheduler's virtual queue, so neither advancing virtual time nor a virtual-time
-    // withTimeout ever observes it — only real time does.
+    // The PKCE digest is async on wasmJs and never reaches the virtual scheduler, so the wait uses
+    // real time.
     val navigatedTo = CompletableDeferred<String>()
     val delegate =
       OidcSignInController(

@@ -3,19 +3,14 @@ package proj.memorchess.axl.core.sync
 import kotlinx.serialization.Serializable
 
 /**
- * The body of every response the server does not answer with a success payload.
- *
- * @property code Machine readable cause, one of [ApiErrorCode]. Clients branch on this, never on
- *   [message].
- * @property message Human readable explanation, safe to log and to show.
+ * The body of every response the server does not answer with a success payload. Clients branch on
+ * [code], never on [message].
  */
 @Serializable data class ApiError(val code: String, val message: String)
 
 /**
- * Causes a request can fail for.
- *
- * Plain strings for the same reason as [RejectionCode]: an older client must survive a newer server
- * sending a code it has never heard of, which an enum would turn into a decoding failure.
+ * Causes a request can fail for. Plain strings, like [RejectionCode], so an older client survives a
+ * code it has never heard of.
  */
 object ApiErrorCode {
 
@@ -50,8 +45,8 @@ object ApiErrorCode {
   const val RATE_LIMITED: String = "rate_limited"
 
   /**
-   * The calling device was removed and has fallen below what garbage collection already purged. It
-   * must wipe its synced local state and register again reporting the wipe.
+   * The calling device was removed and fell behind garbage collection. It must wipe its synced
+   * local state and register again reporting the wipe.
    */
   const val RESYNC_REQUIRED: String = "resync_required"
 }

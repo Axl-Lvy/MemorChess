@@ -8,10 +8,8 @@ import proj.memorchess.axl.core.sync.SyncPushResponse
 import proj.memorchess.axl.server.auth.UserId
 
 /**
- * How a [TestDevice] reaches the server.
- *
- * The identity is the transport's, never the device's, which mirrors production: the caller cannot
- * name a user, so neither can a test device.
+ * How a [TestDevice] reaches the server. The user identity comes from the transport, not the
+ * device, as in production.
  */
 internal interface SyncTransport {
 

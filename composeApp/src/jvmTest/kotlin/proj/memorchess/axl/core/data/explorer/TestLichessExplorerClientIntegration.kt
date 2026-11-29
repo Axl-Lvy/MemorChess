@@ -14,14 +14,8 @@ import proj.memorchess.axl.core.auth.LichessToken
 import proj.memorchess.axl.core.engine.Fen
 
 /**
- * Live integration test that hits `https://explorer.lichess.ovh` for real.
- *
- * The token comes from the `LICHESS_API_TOKEN` environment variable. CI passes it from the GitHub
- * Actions secret of the same name. Locally, set `LICHESS_API_TOKEN=...` in the JVM run environment;
- * without one the test reports a passing no op so devs can still run the suite.
- *
- * Lichess requires authentication on the explorer endpoints since their February 2026 DDoS
- * mitigation; without a valid token the request returns 401.
+ * Live test against the Lichess explorer. Skips as a no-op without `LICHESS_API_TOKEN`, since the
+ * endpoint requires a token.
  */
 class TestLichessExplorerClientIntegration {
 

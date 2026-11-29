@@ -12,16 +12,7 @@ import memorchess.composeapp.generated.resources.auth_state_mismatch
 import memorchess.composeapp.generated.resources.auth_token_rejected
 import org.jetbrains.compose.resources.StringResource
 
-/**
- * Drives the end to end OAuth sign in:
- *
- * 1. Generate a PKCE pair and a random `state` value.
- * 2. Hand the authorization URL to [OAuthLauncher] and wait for the redirect.
- * 3. Exchange the authorization code for an access token via [LichessOAuthClient].
- * 4. Persist the token, then fetch the username and persist it too.
- *
- * The caller (UI) only sees a [SignInResult] and a token store flow it can observe.
- */
+/** Runs the Lichess OAuth sign in flow, from PKCE generation to the stored username. */
 class LichessSignInController(
   private val launch:
     suspend (
@@ -50,7 +41,7 @@ class LichessSignInController(
     clientId = clientId,
   )
 
-  /** Runs the full sign in flow. Safe to invoke multiple times; the result reflects the latest. */
+  /** Runs the sign in flow. Safe to call repeatedly. */
   suspend fun signIn(): SignInResult {
     val pkce = PkceGenerator.generate()
     val state = generateState()
@@ -99,7 +90,7 @@ class LichessSignInController(
     return SignInResult.Success
   }
 
-  /** Clears the stored token. Lichess does not require a revoke call for personal tokens. */
+  /** Clears the stored token locally. */
   fun signOut() {
     tokenStore.clear()
   }
@@ -129,10 +120,7 @@ sealed class SignInResult {
   /** User dismissed the browser before authorizing. */
   data object Cancelled : SignInResult()
 
-  /**
-   * Sign in failed; [message] is a [StringResource] suitable for display. [arg] is an optional
-   * format argument to be passed to [stringResource] when resolving the message.
-   */
+  /** Sign in failed; [message] is displayable, and [arg] is an optional format argument. */
   data class Failed(val message: StringResource, val arg: String? = null) : SignInResult()
 }
 

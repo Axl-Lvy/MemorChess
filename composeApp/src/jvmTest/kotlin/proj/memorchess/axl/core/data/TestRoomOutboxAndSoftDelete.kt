@@ -15,10 +15,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
-/**
- * Room backed coverage of soft-delete stamping and the sync outbox, mirroring
- * [TestInMemoryDatabaseQueryManager]'s equivalent cases against a real isolated SQLite database.
- */
+/** Room-backed soft-delete and sync outbox coverage, on an isolated SQLite database. */
 class TestRoomOutboxAndSoftDelete {
 
   private val database: CustomDatabase = freshDatabase()
@@ -126,9 +123,7 @@ class TestRoomOutboxAndSoftDelete {
 
   @Test
   fun insertRepertoireThenGetRepertoireRoundTripsThroughRoom() = runTest {
-    // Room's DateConverters store an Instant at second precision, so updatedAt must already be
-    // whole seconds for a byte-identical round trip, exactly like TestSyncStorePush's own
-    // sub-millisecond-precision test documents server side.
+    // Room stores Instant at second precision, so updatedAt must already be whole seconds.
     val repertoire =
       DataRepertoire(
         id = "italian-game",

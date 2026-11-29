@@ -14,13 +14,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/**
- * Speaks OAuth 2.0 + PKCE + OpenID Connect with [issuer].
- *
- * Handles the two token endpoint calls the client owns (the initial code exchange and refresh) plus
- * decoding the id token for display. The browser side of the flow is platform specific and lives
- * behind [OAuthLauncher], reused unchanged from the Lichess flow.
- */
+/** OAuth 2.0 with PKCE and OpenID Connect against [issuer]: code exchange and refresh. */
 class OidcClient(private val httpClient: HttpClient, private val issuer: String = SYNC_ISSUER) {
 
   /** Builds the authorization URL the user must visit to grant access. */
@@ -40,10 +34,7 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
       "&resource=${audience.encode()}" +
       "&state=${state.encode()}"
 
-  /**
-   * Exchanges [code] (received from the redirect URI) for a token set via PKCE, with an access
-   * token scoped to [audience].
-   */
+  /** Exchanges the authorization [code] for a token set, proving possession with [codeVerifier]. */
   suspend fun exchangeCode(
     clientId: String,
     redirectUri: String,
@@ -62,11 +53,7 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
       },
     )
 
-  /**
-   * Exchanges a stored refresh token for a new token set scoped to [audience], like [exchangeCode].
-   * The issuer rotates refresh tokens for public clients: the caller must persist the returned
-   * [OidcTokenExchangeResult.Ok.refreshToken], not reuse [refreshToken].
-   */
+  /** Exchanges [refreshToken] for a new token set. The returned refresh token replaces it. */
   suspend fun refresh(
     clientId: String,
     refreshToken: RefreshToken,
@@ -141,10 +128,8 @@ private data class OidcTokenResponse(
 @Serializable private data class IdTokenPayload(val sub: String, val name: String? = null)
 
 /**
- * Decodes the `sub` and `name` claims out of an id token's payload segment, for display only. The
- * signature is not verified: the token just travelled over TLS straight from the issuer's own token
- * endpoint, so there is nothing to verify against here that the transport did not already
- * guarantee.
+ * Decodes the `sub` and `name` claims of an id token for display. The signature is not checked: the
+ * token came straight from the issuer's token endpoint over TLS.
  */
 @OptIn(ExperimentalEncodingApi::class)
 internal fun decodeIdToken(idToken: String): Account? {

@@ -6,12 +6,9 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
 
 /**
- * Room entity representing an [DataMove].
+ * Room entity for a [DataMove].
  *
- * @property origin [PositionKeyCodec] form of the origin position.
- * @property destination [PositionKeyCodec] form of the destination position.
- * @property move The move string (e.g., "e4").
- * @property isGood Effective marking: whether the move has to be learned.
+ * @property isGood Effective marking, derived locally and never synced.
  * @property ownIsGood The user's own marking, or `null` without a manual hold.
  */
 @Entity(
@@ -32,7 +29,7 @@ data class MoveEntity(
   val isGood: Boolean,
   val ownIsGood: Boolean? = null,
 
-  /** If true, the node is deleted. */
+  /** Soft delete flag. */
   val isDeleted: Boolean = false,
 
   /** The date time at which the move was first added. */

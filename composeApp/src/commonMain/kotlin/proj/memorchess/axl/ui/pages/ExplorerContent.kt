@@ -86,25 +86,14 @@ import proj.memorchess.axl.ui.layout.explore.PortraitExploreLayout
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 
 /**
- * Read-only configuration for [ExplorerContent]. When non-null the explorer becomes a viewer: the
- * Save and Delete controls and the node save-state indicators are hidden because the underlying
- * graph is a throwaway copy that nothing can mutate.
+ * Makes [ExplorerContent] read-only: Save, Delete and save-state indicators are hidden.
  *
- * @property initialInverted Initial board orientation; `true` opens from black's side (used to show
- *   a black repertoire from black's perspective).
- * @property cornerTag Overrides the board shell corner tag, since the node save-state label is not
- *   meaningful in read-only mode (the repertoire name is shown instead).
+ * @property initialInverted `true` opens the board from black's side.
+ * @property cornerTag Replaces the save-state corner label, e.g. with the repertoire name.
  */
 data class ExplorerViewerMode(val initialInverted: Boolean = false, val cornerTag: String? = null)
 
-/**
- * Creates an [ExplorerViewModel] bound to [explorer]: seeds it with the explorer's current FEN and
- * refreshes it on every move. Shared by the free-exploration page and the read-only repertoire
- * viewer, which wire the Lichess explorer panels identically.
- *
- * @param explorer The explorer whose position drives the opening explorer panels.
- * @param cachedExplorer Backing data source for the returned [ExplorerViewModel].
- */
+/** Creates an [ExplorerViewModel] that follows [explorer]'s position, refreshing on every move. */
 @Composable
 internal fun rememberExplorerViewModel(
   explorer: LinesExplorer,
@@ -119,18 +108,10 @@ internal fun rememberExplorerViewModel(
 }
 
 /**
- * Shared explorer content relying on a [LinesExplorer].
+ * Explorer board, moves trail and side panels for [explorer], with save and delete controls.
  *
- * @param explorer The explorer instance.
- * @param explorerViewModel View model driving the Lichess opening explorer panels.
- * @param onSave Invoked when the Kinetic control bar Save button is tapped.
- * @param onDelete Invoked when the Kinetic control bar Delete button is tapped.
- * @param header Optional header content rendered above the layout.
- * @param viewerMode When non-null, renders the read-only viewer variant; see [ExplorerViewerMode].
- * @param myTreeStore When non null, continuations already present as a classified good move the
- *   user owns in this store at the current position are tagged YOURS in the sidebar.
- * @param markedForPruning Whether the branch from the current position is selected for pruning,
- *   which highlights its move in the trail and its continuations in the sidebar.
+ * @param myTreeStore Store whose good moves at the current position are tagged YOURS.
+ * @param markedForPruning Highlights the branch from the current position as selected for pruning.
  */
 @Composable
 fun ExplorerContent(
@@ -146,8 +127,7 @@ fun ExplorerContent(
   val readOnly = viewerMode != null
   var inverted by remember { mutableStateOf(viewerMode?.initialInverted ?: false) }
   val coroutineScope = rememberCoroutineScope()
-  // Demand paged: the next-move list is resolved through a suspend lookup, so it starts empty and
-  // is filled once below and again on every navigation callback.
+  // Filled by a suspend lookup, so it starts empty and is refreshed on every navigation.
   val nextMoves = remember { mutableStateListOf<Continuation>() }
   val yoursBySan = remember { mutableStateMapOf<String, Boolean>() }
   // SAN path from the explorer's root to the current position, for the moves trail.
@@ -194,9 +174,7 @@ fun ExplorerContent(
   var sideToMove by remember { mutableStateOf(explorer.engine.playerTurn) }
   val playedMoves by remember { derivedStateOf { buildMoveDisplays(playedSans, sideToMove) } }
 
-  // Read the live save-state of the current position. `LinesExplorer.state` is
-  // mutableStateOf-backed
-  // so this reactively recomposes when the user navigates, saves, or deletes.
+  // Reads the live save-state, so the labels recompose on navigation, save and delete.
   val palette = LocalKineticPalette.current
   val nodeState = explorer.state
   val cornerTagLabel =
@@ -290,8 +268,7 @@ fun ExplorerContent(
           moves = playedMoves,
           currentIndex = playedMoves.lastIndex,
           onSeek = { index ->
-            // Reads the live depth on each iteration (rather than a step count captured once) so
-            // two quick taps converge on their own targets instead of over-backing past the root.
+            // Re-reads the depth each iteration so quick taps converge instead of over-backing.
             coroutineScope.launch { while (explorer.depth > index + 1) explorer.back() }
           },
           modifier = trailModifier,
@@ -414,11 +391,7 @@ private suspend fun refreshYours(
   yoursBySan.putAll(moves.associateWith { it in mineSans })
 }
 
-/**
- * Maps a [NodeState] to the short uppercase label shown in the board shell's corner tag. Mirrors
- * the wording of the legacy [proj.memorchess.axl.ui.components.board.StateIndicator] but compressed
- * to fit in the small tag: SAVED / PARTIAL / NEW / UNKNOWN MOVE / BAD.
- */
+/** Short uppercase corner-tag label for a [NodeState]. */
 private fun nodeStateLabel(state: NodeState): StringResource =
   when (state) {
     NodeState.FIRST -> Res.string.tag_start
@@ -430,12 +403,7 @@ private fun nodeStateLabel(state: NodeState): StringResource =
     NodeState.BAD_STATE -> Res.string.tag_conflict
   }
 
-/**
- * Maps a [NodeState] to the color used to tint the corner-tag label. `progress` = position is part
- * of a fully-saved good line; `streakText` = saved but only partially good; `ink3` = unknown / new
- * position; `destructive` = conflicting (the same position is reached by both a good and a bad
- * line).
- */
+/** Corner-tag tint for a [NodeState]: progress for good lines, destructive for conflicts. */
 private fun nodeStateColor(
   state: NodeState,
   palette: proj.memorchess.axl.ui.theme.KineticPalette,
@@ -451,9 +419,9 @@ private fun nodeStateColor(
   }
 
 /**
- * Builds the moves-trail chip list from the SAN path [sans], inferring each ply's color and move
- * number from [sideToMove] (the side to move once every SAN in [sans] has been played), since
- * [proj.memorchess.axl.core.data.PositionKey] retains no real full-move number for the path's root.
+ * Builds the moves-trail chips for the SAN path [sans]. Each ply's color and move number are
+ * inferred from [sideToMove], the side to move after the whole path, since PositionKey keeps no
+ * full-move number.
  */
 private fun buildMoveDisplays(
   sans: List<String>,

@@ -22,7 +22,7 @@ sealed interface Route {
   /**
    * Training route.
    *
-   * @property repertoireId Repertoire to train, or `null` for all (today's default, unchanged).
+   * @property repertoireId Repertoire to train, or `null` for all.
    */
   @Serializable
   @SerialName("training")
@@ -37,24 +37,22 @@ sealed interface Route {
   }
 
   /**
-   * Today landing route (the dashboard the Training tab now opens onto). Carries no arguments. The
-   * board itself is still [TrainingRoute], reached by pushing it from Today's "Start review" CTA.
+   * Dashboard route behind the Training tab. The board itself is [TrainingRoute], pushed from the
+   * Start review button.
    */
   @Serializable
   @SerialName("today")
   data object TodayRoute : Route {
     override fun getLabel(): String = "Today"
 
-    // Reuses the Training tab's own label. The tab is still conceptually "Training".
-    // It now opens onto a dashboard instead of the board directly.
+    // Shares the Training tab's label, since the tab is still conceptually Training.
     override fun displayNameRes() = Res.string.nav_training
   }
 
   /**
-   * Explore route
+   * Explore route.
    *
-   * @property position Optional starting position.
-   * @property repertoireId Repertoire to explore, or `null` for all (today's default, unchanged).
+   * @property repertoireId Repertoire to explore, or `null` for all.
    */
   @Serializable
   @SerialName("explore")
@@ -84,10 +82,7 @@ sealed interface Route {
   }
 
   /**
-   * Read-only viewer for a single catalog repertoire. Reached from the library; not part of the
-   * bottom navigation bar.
-   *
-   * @property repertoireId Id of the repertoire to display, as listed in the catalog manifest.
+   * Read-only viewer for a catalog repertoire, reached from the library rather than the tab bar.
    */
   @Serializable
   @SerialName("repertoireView")

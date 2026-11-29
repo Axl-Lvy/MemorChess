@@ -20,8 +20,7 @@ class TestDataNode {
   @Test
   fun omittedDepthDefaultsToTheSentinelThatSortsLastInTheNewCardQueue() {
     val node = DataNode(PositionKey.START_POSITION, PreviousAndNextMoves(), CardStateFactory.new())
-    // nextDueNewCard orders ascending by depth, so an unset value must be the largest possible
-    // depth rather than the smallest: 0 would jump every real position to the front of the queue.
+    // nextDueNewCard orders by depth ascending, so an unset depth must be the largest value, not 0.
     node.depth shouldBe Int.MAX_VALUE
   }
 }

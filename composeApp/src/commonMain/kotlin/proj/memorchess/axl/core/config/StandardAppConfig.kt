@@ -6,7 +6,7 @@ import kotlin.time.Instant
 import proj.memorchess.axl.ui.theme.AppThemeSetting
 import proj.memorchess.axl.ui.theme.ChessBoardColorScheme
 
-/** Delay after each move in training mode before loading the next move */
+/** Delay after each move in training mode before the next move loads. */
 val TRAINING_MOVE_DELAY_SETTING = DurationBasedConfigItem("trainingMoveDelay", 1.seconds)
 
 /** Speed of the piece slide animation played on the board after each move. */
@@ -24,10 +24,7 @@ val EVAL_BAR_ENABLED_SETTING = BooleanBasedConfigItem("evalBarEnabled", false)
 /** Whether the best-move arrow overlay is drawn on the board. */
 val BEST_MOVE_ARROW_ENABLED_SETTING = BooleanBasedConfigItem("bestMoveArrowEnabled", false)
 
-/**
- * Whether motion is reduced. When on, [proj.memorchess.axl.ui.theme.KineticMotion]'s spring tokens
- * resolve to a flat, no-bounce tween and the streak-milestone overlay is skipped entirely.
- */
+/** Whether motion is reduced: springs become flat tweens and the streak overlay is skipped. */
 val REDUCE_MOTION_SETTING = BooleanBasedConfigItem("reduceMotionEnabled", false)
 
 /**
@@ -37,36 +34,22 @@ val REDUCE_MOTION_SETTING = BooleanBasedConfigItem("reduceMotionEnabled", false)
  */
 val ENGINE_MAX_DEPTH_SETTING = IntBasedConfigItem("engineMaxDepth", 20)
 
-/**
- * Whether the FSRS scheduler applies interval fuzz, the small random spread that stops cards
- * reviewed together from bunching on the same future day. Off by default, matching canonical
- * FSRS 6.
- */
+/** Whether the scheduler spreads review intervals randomly. Off by default. */
 val FUZZ_ENABLED_SETTING = BooleanBasedConfigItem("schedulingFuzzEnabled", false)
 
-/**
- * Whether the FSRS scheduler runs its short-term (learning steps) path. When on, a freshly failed
- * or brand-new position keeps reappearing within the session on sub-day steps until it graduates to
- * a day grained interval. On by default, matching canonical FSRS 6.
- */
+/** Whether the scheduler runs sub-day learning steps. On by default. */
 val SHORT_TERM_ENABLED_SETTING = BooleanBasedConfigItem("schedulingShortTermEnabled", true)
 
-/**
- * Maximum number of new positions introduced per day by the trainer. Zero means no new position is
- * introduced at all.
- */
+/** Maximum number of new positions introduced per day. Zero introduces none. */
 val MAX_NEW_MOVES_PER_DAY_SETTING = IntBasedConfigItem("maxNewMovesPerDay", 10)
 
 /**
- * Maximum number of distinct positions trained per day, reviews and new positions combined. Zero
- * means nothing is served, except cards mid learning steps which always finish their session.
+ * Maximum number of positions trained per day, reviews and new positions combined. Zero serves
+ * nothing, except cards mid learning steps.
  */
 val MAX_TOTAL_MOVES_PER_DAY_SETTING = IntBasedConfigItem("maxTotalMovesPerDay", 100)
 
-/**
- * Cached repertoire catalog manifest, stored as its raw JSON string. Internal state written by the
- * repertoire catalog cache, never shown in the settings UI. Empty means no cached manifest.
- */
+/** Raw JSON of the cached repertoire catalog manifest. Empty when none is cached. */
 val REPERTOIRE_MANIFEST_CACHE_SETTING = StringBasedConfig("repertoireManifestCache", "")
 
 /** Moment the cached repertoire catalog manifest was fetched, used for staleness checks. */

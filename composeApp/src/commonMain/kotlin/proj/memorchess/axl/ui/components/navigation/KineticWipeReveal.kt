@@ -17,21 +17,14 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 private val SEAM_WIDTH = 2.dp
 
 /**
- * Two-panel curtain wipe for a `NavHost` destination. During a navigation both the outgoing and
- * incoming screens are composed at once (kept alive by [KineticMotion.holdEnter] / [holdExit]);
- * this modifier clips each to its side of a vertical accent seam that travels across the screen, so
- * the old screen and the new screen are visible **simultaneously**, split by the moving line.
- *
- * Both panels stay static — only the clip boundary moves — which keeps the per-frame cost to two
- * clipped layer composites plus the seam rect. The wipe progress is taken from the destination's
- * own enter/exit [transition] and read **inside [drawWithContent]**, so the clip animates in the
- * draw phase with no recomposition. The incoming panel paints the bright seam (unclipped, on top)
- * so it is drawn exactly once.
+ * Curtain wipe for a `NavHost` destination: the outgoing and incoming screens are both visible,
+ * split by a moving accent seam. Only the clip boundary moves, and it is read inside
+ * [drawWithContent], so the wipe runs in the draw phase.
  *
  * Apply inside a `composable<…> { }` block, where the receiver is the [AnimatedVisibilityScope].
  *
- * @param revealFromRight When `true` the incoming screen grows in from the right edge (seam travels
- *   right-to-left); when `false` it grows in from the left. Driven by navigation direction.
+ * @param revealFromRight When `true` the incoming screen enters from the right edge, otherwise from
+ *   the left.
  */
 @Composable
 fun AnimatedVisibilityScope.wipeReveal(revealFromRight: Boolean): Modifier {
@@ -62,6 +55,7 @@ fun AnimatedVisibilityScope.wipeReveal(revealFromRight: Boolean): Modifier {
     clipRect(left = left, top = 0f, right = right, bottom = size.height) {
       this@drawWithContent.drawContent()
     }
+    // Only the incoming panel draws the seam, unclipped and on top, so it is drawn exactly once.
     if (entering && raw > 0f && raw < 1f) {
       val lineWidth = SEAM_WIDTH.toPx()
       drawRect(

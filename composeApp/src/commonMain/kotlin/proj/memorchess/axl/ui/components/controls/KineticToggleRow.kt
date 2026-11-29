@@ -12,8 +12,7 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
- * A label-on-left, [KineticToggle]-on-right row, used by the settings sections for boolean
- * settings.
+ * A label on the left and a [KineticToggle] on the right, for boolean settings.
  *
  * @param label Text shown on the left.
  * @param checked Current toggle state.

@@ -40,17 +40,12 @@ import proj.memorchess.axl.ui.pages.navigation.LocalNavigator
 import proj.memorchess.axl.ui.theme.AppTheme
 
 /**
- * Base class for tests that need Koin dependency injection.
- *
- * Use [test] for coroutine-based tests (wraps everything in a single `runTest`). For UI tests that
- * need `runComposeUiTest`, use [koinSetUp]/[koinTearDown] directly.
+ * Base class for Koin-backed tests. Use [test] for coroutine tests, or [koinSetUp]/[koinTearDown]
+ * directly for UI tests.
  */
 abstract class TestWithKoin : KoinComponent {
 
-  /**
-   * Recording navigator exposed to the composition tree under [LocalNavigator]. Tests that want to
-   * assert which destination was navigated to read this directly.
-   */
+  /** Recording navigator provided under [LocalNavigator]. */
   protected val navigator: RememberLastRouteNavigator = RememberLastRouteNavigator()
 
   /** Override to add suspend setup logic within [test]'s single coroutine scope. */
@@ -60,9 +55,8 @@ abstract class TestWithKoin : KoinComponent {
   open suspend fun tearDown() {}
 
   /**
-   * Runs a test within a single [runTest], handling Koin lifecycle and calling [setUp]/[tearDown].
-   *
-   * This avoids the wasmJs limitation where only one `runTest` can be called per test method.
+   * Runs the block in one [runTest], with Koin set up and [setUp]/[tearDown] around it. wasmJs
+   * allows only one `runTest` per test method.
    */
   fun test(block: suspend TestScope.() -> Unit) = runTest {
     koinSetUp()
@@ -100,17 +94,10 @@ abstract class TestWithKoin : KoinComponent {
       single<DatabaseQueryManager> { TestDatabases.empty() }
       single<DailyActivityStore> { InMemoryDailyActivityStore() }
       single<ToastRenderer> { ToastRendererForTests }
-      // Unconfined rather than the production Dispatchers.Default: setValue/reset's outbox enqueue
-      // then runs to completion inline (no true suspension point on the in memory backend) instead
-      // of hopping onto a background thread that could still be touching test state after the test
-      // method has returned. Not cancelled in koinTearDown: ALL_SETTINGS_ITEMS are top level vals
-      // whose lazy Koin injections are cached forever, so cancelling this scope here would leave
-      // every later test's setValue silently skipping markDirty once its scope reference goes
-      // stale. Unconfined with no real suspension point leaves nothing to cancel anyway.
+      // Unconfined, so the outbox enqueue completes inline and cannot touch state after the test
+      // returns. Not cancelled in koinTearDown: the top-level items cache this scope for good.
       single<CoroutineScope>(named(SETTINGS_SYNC_SCOPE)) { CoroutineScope(Dispatchers.Unconfined) }
-      // Explorer overrides: an in memory cache and a MockEngine that always errors so no test
-      // accidentally hits the real Lichess service. Tests that exercise the explorer rebuild
-      // these on their own.
+      // Explorer overrides that error on any call, so no test reaches the real Lichess service.
       single { offlineExplorerHttpClient() }
       single { OAuthTokenStore(get()) }
       single { LichessOAuthClient(get()) }
@@ -140,12 +127,8 @@ abstract class TestWithKoin : KoinComponent {
     }
 
   /**
-   * Wraps a test's composable content so that descendants can resolve [LocalNavigator] and the
-   * Kinetic theme locals ([LocalKineticPalette], [LocalKineticTypography]). Production code
-   * provides both from [proj.memorchess.axl.ui.App]; tests that render fragments in isolation need
-   * them too — without [AppTheme] any Composable that reads
-   * [proj.memorchess.axl.ui.theme.LocalKineticTypography] crashes at the `staticCompositionLocalOf`
-   * default.
+   * Provides [LocalNavigator] and the Kinetic theme locals that production sets in App. Without
+   * them, composables that read the theme crash.
    */
   @OptIn(KoinInternalApi::class)
   @Composable

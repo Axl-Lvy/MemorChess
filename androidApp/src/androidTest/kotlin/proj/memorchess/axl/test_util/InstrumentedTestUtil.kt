@@ -6,8 +6,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Helpers mirrored from the composeApp commonTest source set, which is not visible from this
- * module. Keep them in sync with `test_util/TestUtil.kt` and `ui/util/SemanticMatchers.kt`.
+ * Helpers mirrored from composeApp's commonTest set, which this module cannot see. Keep them in
+ * sync with `test_util/TestUtil.kt` and `ui/util/SemanticMatchers.kt`.
  */
 
 /** Maximum time to wait for a UI element to appear. */
@@ -16,11 +16,7 @@ val TEST_TIMEOUT = 10.seconds
 /** Test tag of the scrollable section list on the settings page. */
 const val SETTINGS_SECTION_LIST_TAG = "settingsSectionList"
 
-/**
- * Get tile description according to string resource.
- *
- * @param tileName Name of the tile to get description for.
- */
+/** Returns the string-resource description of the tile [tileName]. */
 fun getTileDescription(tileName: String): String {
   return "Tile $tileName"
 }

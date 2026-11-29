@@ -12,8 +12,8 @@ import proj.memorchess.axl.core.pgn.PgnParser
 private const val NODES_PAGE_SIZE = 500
 
 /**
- * Fills an empty database with [SEED_REPERTOIRES] and a simulated review history, through the same
- * stores the app writes with, so the seed queues itself for sync like any local edit.
+ * Fills an empty database with [SEED_REPERTOIRES] and a simulated review history, through the app's
+ * own stores so the seed syncs like any edit.
  */
 internal class DevSeeder(
   private val tagStore: RepertoireTagStore,

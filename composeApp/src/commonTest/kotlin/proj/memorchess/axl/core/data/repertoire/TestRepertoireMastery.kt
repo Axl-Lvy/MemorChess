@@ -127,9 +127,8 @@ class TestRepertoireMastery {
     store.addMove(PositionKey.START_POSITION, "d4", destinationB, isGood = true, fromDepth = 0)
     tagStore.tag(PositionKey.START_POSITION, destinationA, "ruy-lopez")
     tagStore.tag(PositionKey.START_POSITION, destinationB, "italian-game")
-    // The start position now has one good outgoing edge in each repertoire, so a single
-    // updateCardState stamps the exact same lastReview into both repertoires' trainable rows: a
-    // genuine tie, not merely two separately-timed writes that happen to match.
+    // Both repertoires get the same good outgoing edge, so one updateCardState stamps an identical
+    // lastReview into both trainable rows.
     store.updateCardState(
       PositionKey.START_POSITION,
       CardStateFactory.new().copy(phase = CardPhase.REVIEW, lastReview = DateUtil.now()),

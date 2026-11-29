@@ -6,14 +6,10 @@ import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.Fen
 
 /**
- * Combines a network [LichessExplorerClient] with a persistent [ExplorerCache].
+ * Serves explorer responses from a persistent [ExplorerCache] when fresh, and from the network
+ * otherwise. Falls back to a stale entry when the network fails. Masters entries never expire.
  *
- * On [fetch] the cache is consulted first. A fresh entry within the source's TTL is returned
- * immediately. A stale entry is refreshed from the network; if the refresh fails for any reason,
- * the stale entry is returned with the staleness flagged so the UI can show a warning.
- *
- * Masters cache: indefinite (the OTB corpus is immutable history). Lichess cache: [lichessTtl],
- * default 7 days.
+ * @param lichessTtl Time before a cached Lichess response is considered stale.
  */
 class CachedExplorer(
   private val client: LichessExplorerClient,
@@ -21,7 +17,7 @@ class CachedExplorer(
   private val lichessTtl: Duration = DEFAULT_LICHESS_TTL,
 ) {
 
-  /** Fetches the explorer response for [fen] from [source], using the cache when possible. */
+  /** Fetches the explorer response for [fen] from [source]. */
   suspend fun fetch(source: ExplorerSource, fen: Fen): CachedExplorerResult {
     val cached = cache.get(fen, source)
     if (cached != null && isFresh(source, cached)) {
@@ -49,7 +45,7 @@ class CachedExplorer(
     }
 
   companion object {
-    /** Default time before a cached `lichess` response is considered stale. */
+    /** Default time before a cached Lichess response is stale. */
     val DEFAULT_LICHESS_TTL: Duration = 7.days
   }
 }

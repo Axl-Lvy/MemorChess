@@ -5,16 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * Persists the Lichess OAuth access token and (optionally) the username it belongs to.
- *
- * Backed by [Settings] so the token survives process restarts on every platform. On Android this
- * lands in SharedPreferences, on iOS in NSUserDefaults, on JVM in a Properties file under the user
- * config directory, and on wasmJs in localStorage. None of those are encrypted at rest, which is
- * acceptable for a read only Lichess token without scopes.
- *
- * Token mutations push to [account] so the UI can recompose.
- */
+/** Persists the Lichess OAuth token and its username in [Settings]. Unencrypted at rest. */
 class OAuthTokenStore(private val settings: Settings) {
 
   private val _account = MutableStateFlow(load())
@@ -36,7 +27,7 @@ class OAuthTokenStore(private val settings: Settings) {
     _account.value = LichessAccount(token = token, username = username)
   }
 
-  /** Persists [username] without changing the token. Used after the initial token exchange. */
+  /** Persists [username] without changing the token. */
   fun setUsername(username: String) {
     val token = getToken() ?: return
     settings.putString(KEY_USERNAME, username)

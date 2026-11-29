@@ -134,8 +134,7 @@ internal class TestConflictResolver {
 
   @Test
   fun sameDeviceIgnoresTheClockEntirelyAndTrustsItsSequence() {
-    // The device's clock jumped backwards between the two writes. The newer write, identified by
-    // the greater sequence, must still win. Regression test for randomised seeds 5 and 43.
+    // The device's clock jumped backwards. The greater sequence must still win.
     val older = row(tLarge, DeviceId("device-a"), deviceSeq = 1)
     val newer = row(t0, DeviceId("device-a"), deviceSeq = 2, value = "newer")
     resolve(older, newer) shouldBe Resolution(newer, ResolutionSource.REMOTE)
@@ -161,9 +160,7 @@ internal class TestConflictResolver {
 
   @Test
   fun resolveIsCommutativeForEveryDistinctPair() {
-    // The property that actually guarantees convergence: both sides pick the same row whichever
-    // way round they ask. Regression test for randomised seed 10, where two versions tied on both
-    // updatedAt and originDevice and each side kept its own.
+    // Both sides must pick the same row whichever way round they ask, or they never converge.
     val rows =
       listOf(
         row(t0, DeviceId("device-a"), deviceSeq = 0),

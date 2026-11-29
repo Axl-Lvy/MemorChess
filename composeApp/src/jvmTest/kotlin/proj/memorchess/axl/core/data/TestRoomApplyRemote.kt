@@ -11,10 +11,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
 
-/**
- * Room backed coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]'s
- * equivalent cases against a real isolated SQLite database.
- */
+/** Room-backed coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]. */
 class TestRoomApplyRemote {
 
   private val database: CustomDatabase = freshDatabase()

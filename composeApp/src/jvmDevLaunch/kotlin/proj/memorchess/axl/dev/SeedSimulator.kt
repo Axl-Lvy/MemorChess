@@ -44,11 +44,8 @@ internal data class SeedResult<K>(
 )
 
 /**
- * Replays about two months of daily training sessions in memory, through the real [algorithm], so a
- * dev database looks lived in: some cards new, some mid-learning, some due, overdue or mature.
- *
- * Fully determined by [random] and the `now` passed to [simulate], so a fixed seed gives the same
- * history every time.
+ * Replays about two months of daily sessions through the real [algorithm], so a dev database looks
+ * lived in. Deterministic for a given [random] and [now].
  */
 internal class SeedSimulator(
   private val algorithm: SchedulingAlgorithm,

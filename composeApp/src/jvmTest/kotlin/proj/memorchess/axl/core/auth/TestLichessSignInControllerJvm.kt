@@ -13,12 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.test_util.TestSettings
 
-/**
- * JVM only coverage for the convenience constructor that binds to the platform [OAuthLauncher].
- *
- * The common tests all use the primary constructor with a `launch` lambda, so the launcher-backed
- * overload and its delegating lambda are only reachable here, where a real [OAuthLauncher] exists.
- */
+/** JVM-only coverage of the convenience constructor that binds to the platform [OAuthLauncher]. */
 class TestLichessSignInControllerJvm {
 
   private fun httpClient(): HttpClient =

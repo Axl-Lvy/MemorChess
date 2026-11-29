@@ -133,10 +133,7 @@ class TestPositionKeyCodec {
     isEscaped(encoded) shouldBe false
   }
 
-  /**
-   * Plays seeded random legal games, mirroring every move on a [GameEngine] so the collected keys
-   * are exactly what the app would store.
-   */
+  /** Position keys from seeded random legal games, as the app would store them. */
   private fun randomGameKeys(random: Random, games: Int, plies: Int): List<PositionKey> {
     val keys = mutableListOf<PositionKey>()
     repeat(games) {

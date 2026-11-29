@@ -24,16 +24,7 @@ import androidx.compose.ui.unit.dp
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 
 /**
- * Kinetic toggle switch. Mirrors `.toggle` and `.toggle.on` from
- * `design-proposals/kinetic-base.css`.
- *
- * A 44×24.dp pill with an 18×18.dp thumb that slides between the left (off) and right (on) edges.
- * Off state uses `panel3` background with a `lineBright` border and an `ink3` thumb; on state
- * switches to an `action` background and border with an `onAction` thumb. The thumb's horizontal
- * offset is animated via [animateDpAsState] with the default spring spec.
- *
- * Picks up [LocalIndication] for press/hover indication so it inherits whatever the surrounding
- * Material theme provides on each target.
+ * Kinetic toggle switch: a pill with a sliding thumb, filled with the action colour when on.
  *
  * @param checked whether the toggle is currently in the "on" state.
  * @param onCheckedChange invoked with the new state when the user toggles the control.
@@ -58,7 +49,6 @@ fun KineticToggle(
   val borderColor = if (checked) palette.action else palette.lineBright
   val thumbColor = if (checked) palette.onAction else palette.ink3
 
-  // Off: 2.dp from left. On: 22.dp from left (i.e. 2.dp from the right of the 44.dp pill).
   val targetOffset = if (checked) 22.dp else 2.dp
   val thumbOffset by animateDpAsState(targetValue = targetOffset)
 

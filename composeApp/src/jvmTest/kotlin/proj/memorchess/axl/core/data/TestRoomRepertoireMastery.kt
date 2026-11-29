@@ -12,10 +12,7 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
-/**
- * Room backed coverage of the `NodeRepertoireTrainable` projection's join/filter logic, mirroring
- * the in-memory reference against a real isolated SQLite database.
- */
+/** Room-backed coverage of the `NodeRepertoireTrainable` join and filter logic. */
 class TestRoomRepertoireMastery {
 
   private val database: CustomDatabase = freshDatabase()

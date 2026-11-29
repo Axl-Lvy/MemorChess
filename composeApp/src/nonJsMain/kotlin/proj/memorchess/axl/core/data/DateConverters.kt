@@ -4,7 +4,7 @@ import androidx.room.TypeConverter
 import kotlin.time.Instant
 import kotlinx.datetime.*
 
-/** Type converters for to handle kotlinx.datetime.LocalDate type. */
+/** Type converters for kotlinx.datetime LocalDate and LocalDateTime. */
 class DateConverters {
   /** Converts a LocalDate to a String for storage in the database. */
   @TypeConverter

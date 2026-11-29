@@ -147,8 +147,6 @@ class TestStreakTracker {
     tracker.cardsCompletedToday(lastDay) shouldBe 1
   }
 
-  // WEEK ACTIVITY
-
   @Test
   fun weekActivityMarksOnlyTheActiveMidWeekDay() = runTest {
     val tracker = StreakTracker(InMemoryDailyActivityStore())

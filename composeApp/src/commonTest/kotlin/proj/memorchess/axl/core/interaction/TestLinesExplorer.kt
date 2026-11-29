@@ -69,7 +69,6 @@ class TestLinesExplorer : TestWithKoin() {
     clickOnTile("e4")
     interactionsManager.save()
 
-    // Verify the move was saved as good in the database
     val storedNode = database.getPosition(startPosition)
     val savedMove = storedNode?.previousAndNextMoves?.nextMoves?.values?.find { it.move == "e4" }
     assertEquals(true, savedMove?.isGood, "Move should be saved as good")
@@ -321,8 +320,6 @@ class TestLinesExplorer : TestWithKoin() {
     assertNotEquals(interactionsManager.engine.toPositionKey(), PositionKey.START_POSITION)
   }
 
-  // --- Repertoire scoped sessions ---------------------------------------------------------
-
   @Test
   fun aScopedSessionTagsAGenuinelyNewMoveWithItsScopeOnSave() = test {
     val origin = PositionKey.START_POSITION
@@ -355,8 +352,6 @@ class TestLinesExplorer : TestWithKoin() {
     assertEquals(emptySet(), tagStore.tagsFor(origin, abandoned))
     assertEquals(setOf("italian-game"), tagStore.tagsFor(origin, keyAfter("d4")))
   }
-
-  // --- Move holders -------------------------------------------------------------------------
 
   @Test
   fun aGoodMoveCarriesTheCurrentPositionCard() = test {

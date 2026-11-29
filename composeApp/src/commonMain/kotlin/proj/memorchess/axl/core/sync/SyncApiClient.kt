@@ -17,15 +17,10 @@ import io.ktor.http.isSuccess
 import proj.memorchess.axl.core.auth.AccessToken
 
 /**
- * HTTP client for `:server`'s `/v1/sync`. Every failure is mapped to a typed outcome so
- * [SyncEngine] never has to inspect a Ktor exception, mirroring
- * [proj.memorchess.axl.core.data.repertoire.RepertoireCatalogClient].
+ * HTTP client for `:server`'s `/v1/sync`. Every failure is mapped to a typed outcome, so callers
+ * never inspect a Ktor exception.
  *
- * @param baseUrl Root URL, without a trailing slash. Koin wires the real deployed server here (see
- *   `SYNC_BASE_URL`); [DEFAULT_BASE_URL] is a deliberately unresolvable placeholder for callers
- *   that construct this client directly without one, same convention as
- *   `RepertoireCatalogClient.DEFAULT_BASE_URL`, so a forgotten override degrades to
- *   [SyncPullOutcome.Error]/[SyncPushOutcome.Error] rather than pretending to succeed.
+ * @param baseUrl Root URL, without a trailing slash.
  */
 class SyncApiClient(
   private val httpClient: HttpClient,
@@ -33,10 +28,9 @@ class SyncApiClient(
 ) {
 
   /**
-   * Registers [deviceId], which gates both push and pull.
-   *
-   * @param afterReset Reports that this device has wiped its synced local state, which is the only
-   *   thing that lets one below the server's collection floor start over.
+   * Registers [deviceId], which gates both push and pull. [afterReset] reports that the device
+   * wiped its synced state, the only thing that lets one below the server's collection floor start
+   * over.
    */
   suspend fun registerDevice(
     accessToken: AccessToken,
@@ -49,7 +43,7 @@ class SyncApiClient(
         httpClient.put("$baseUrl/me/devices/${deviceId.value}") {
           bearerAuth(accessToken.value)
           contentType(ContentType.Application.Json)
-          // The wire type keeps a plain string, so the enum is converted here and nowhere else.
+          // The wire type is a plain string, so the conversion lives here only.
           setBody(SyncDeviceRegisterRequest(platform.wireName, afterReset))
         }
       when {
@@ -70,11 +64,9 @@ class SyncApiClient(
   }
 
   /**
-   * Pulls the next page for [deviceId], capped at [limit].
-   *
-   * @param ack Token of the page this device has just written locally, or `null` when it has
-   *   committed none since its last failure. The server keeps the position, so this is the whole of
-   *   the caller's contribution to it.
+   * Pulls the next page for [deviceId], acknowledging the previous page with [ack]: the token of
+   * the page just written locally, or `null` when none was committed since the last failure. The
+   * server keeps the position, so [ack] is the caller's whole contribution to it.
    */
   suspend fun pull(
     accessToken: AccessToken,
@@ -136,12 +128,7 @@ class SyncApiClient(
     }
   }
 
-  /**
-   * Erases every synced row of the caller on the server.
-   *
-   * @param deviceSeq The sequence number the erase is stamped with, from the same counter as the
-   *   pushed rows.
-   */
+  /** Erases every synced row of the caller on the server. */
   suspend fun erase(
     accessToken: AccessToken,
     deviceId: DeviceId,
@@ -172,27 +159,19 @@ class SyncApiClient(
   }
 
   companion object {
-    /** Deliberately unresolvable; see the class doc. */
+    /** Unresolvable placeholder, so a missing URL override fails as an error. */
     const val DEFAULT_BASE_URL = "https://chess.invalid/v1"
   }
 }
 
 /**
- * Whether this 403 response's body names [ApiErrorCode.QUOTA_EXCEEDED].
- *
- * A 403 is not unambiguous the way 401/413 are on this endpoint: [ApiError]'s own doc says a client
- * branches on [ApiError.code], never on status alone. A body that fails to decode as [ApiError] is
- * treated as not naming it, same as any other cause `push` cannot otherwise attribute.
+ * Whether a 403 body names [ApiErrorCode.QUOTA_EXCEEDED]. A 403 is ambiguous, so the client
+ * branches on [ApiError.code], not status alone. Undecodable bodies do not name it.
  */
 private suspend fun HttpResponse.namesQuotaExceeded(): Boolean =
   runCatching { body<ApiError>() }.getOrNull()?.code == ApiErrorCode.QUOTA_EXCEEDED
 
-/**
- * Whether this 410 response's body names [ApiErrorCode.RESYNC_REQUIRED].
- *
- * Same reasoning as [namesQuotaExceeded]: a client branches on [ApiError.code], never on status
- * alone, and a body that fails to decode is treated as not naming it.
- */
+/** Whether a 410 body names [ApiErrorCode.RESYNC_REQUIRED]. Undecodable bodies do not. */
 private suspend fun HttpResponse.namesResyncRequired(): Boolean =
   runCatching { body<ApiError>() }.getOrNull()?.code == ApiErrorCode.RESYNC_REQUIRED
 
@@ -205,10 +184,7 @@ sealed class SyncRegisterOutcome {
   /** The caller exceeded its request budget. Transient: the caller's own backoff will clear it. */
   data object RateLimited : SyncRegisterOutcome()
 
-  /**
-   * This device was removed and has fallen below what the server already collected. It must wipe
-   * its synced local state and register again reporting the wipe.
-   */
+  /** The device must wipe its synced state and register again, reporting the wipe. */
   data object ResyncRequired : SyncRegisterOutcome()
 
   data class Error(val message: String) : SyncRegisterOutcome()
@@ -218,10 +194,7 @@ sealed class SyncRegisterOutcome {
 sealed class SyncPullOutcome {
   data class Ok(val response: SyncPullResponse) : SyncPullOutcome()
 
-  /**
-   * The access token was rejected. The caller ([SyncEngine]) does not retry here: a fresh
-   * [proj.memorchess.axl.core.auth.AuthProvider.accessToken] call already happened before this.
-   */
+  /** The access token was rejected. Not retried: a fresh token was already requested. */
   data object Unauthorized : SyncPullOutcome()
 
   /** The caller exceeded its request budget. Transient: the caller's own backoff will clear it. */
@@ -242,11 +215,7 @@ sealed class SyncPushOutcome {
   /** The batch exceeded the server's row cap; the caller must have already chunked below it. */
   data object TooLarge : SyncPushOutcome()
 
-  /**
-   * The batch would push the caller past a per user storage quota. Not transient: retrying the same
-   * batch can never succeed until the caller frees space, so [SyncEngine] pauses rather than
-   * backing off.
-   */
+  /** The batch would exceed the storage quota. Not transient. */
   data object QuotaExceeded : SyncPushOutcome()
 
   /** The caller exceeded its request budget. Transient: the caller's own backoff will clear it. */

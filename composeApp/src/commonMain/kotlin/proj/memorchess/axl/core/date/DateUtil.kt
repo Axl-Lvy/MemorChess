@@ -10,50 +10,25 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 
-/**
- * Utility object providing common date and time operations using kotlinx-datetime.
- *
- * This object centralizes date/time functionality for the application, providing convenient methods
- * for getting current time, calculating date differences, and performing date arithmetic
- * operations.
- */
+/** Date and time helpers over kotlinx-datetime, such as the current instant and today's date. */
 object DateUtil {
 
-  /**
-   * Returns the current date and time in the system's default timezone.
-   *
-   * @return Current [Instant] in system timezone
-   */
+  /** The current instant. */
   fun now(): Instant {
     return Clock.System.now()
   }
 
-  /**
-   * Returns today's date in the system's default timezone.
-   *
-   * @return Current [LocalDate] in system timezone
-   */
+  /** Today's date in the system time zone. */
   fun today(): LocalDate {
     return today(TimeZone.currentSystemDefault())
   }
 
-  /**
-   * Returns today's date in [timeZone].
-   *
-   * @return Current [LocalDate] in [timeZone]
-   */
+  /** Today's date in [timeZone]. */
   fun today(timeZone: TimeZone): LocalDate {
     return Clock.System.todayIn(timeZone)
   }
 
-  /**
-   * Truncates a [Instant] to seconds precision by setting nanoseconds to 0.
-   *
-   * This extension function is useful when you need to remove sub-second precision for comparison
-   * or storage purposes.
-   *
-   * @return [Instant] with the same date and time but nanoseconds set to 0
-   */
+  /** This instant with its sub second part removed, in the system time zone. */
   fun Instant.truncateToSeconds(): Instant {
     val timeZone = TimeZone.currentSystemDefault()
     return this.toLocalDateTime(timeZone)

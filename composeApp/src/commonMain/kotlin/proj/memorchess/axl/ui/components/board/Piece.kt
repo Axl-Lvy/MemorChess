@@ -10,9 +10,8 @@ import org.jetbrains.compose.resources.stringResource
 import proj.memorchess.axl.core.engine.ChessPiece
 
 /**
- * Renders a single chess piece. Reads the painter from [LocalPiecePainters] — preloaded once at the
- * theme layer — so mounting 32 pieces on board reentry is a synchronous map lookup rather than 32
- * async resource loads.
+ * Renders a single chess piece, reading its painter from [LocalPiecePainters], which is preloaded
+ * so mounting pieces needs no async resource load.
  *
  * @param piece The piece to render.
  * @param modifier Modifier for customizing the image.

@@ -28,17 +28,13 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
- * A label-on-left, boxed numeric input on the right, used by the settings sections for integer
- * settings. Sibling of [KineticToggleRow] for the boolean case.
+ * Label on the left and a boxed numeric input on the right, for integer settings.
  *
- * Only digits are accepted: the input is filtered to `0-9` and capped at [maxDigits] characters, so
- * negatives, decimals and other text are structurally rejected rather than validated after the
- * fact, and the value can never overflow [Int] (six digits stays below `Int.MAX_VALUE`). The field
- * may be left empty while editing; an empty field commits nothing and keeps the previous value. A
- * valid number commits immediately through [onValueCommit].
+ * Only digits are accepted, capped at [maxDigits], so the value cannot overflow [Int]. An empty
+ * field commits nothing and keeps the previous value; a valid number commits through
+ * [onValueCommit].
  *
- * The displayed buffer re-seeds from [value] whenever [value] changes, so an external reset (the
- * settings Danger Zone) is reflected without the caller forcing a recomposition key.
+ * The buffer re-seeds from [value] whenever it changes, so external resets are reflected.
  *
  * @param value Current integer value, shown when the field is not being edited.
  * @param onValueCommit Called with the parsed value whenever the field holds a valid number.

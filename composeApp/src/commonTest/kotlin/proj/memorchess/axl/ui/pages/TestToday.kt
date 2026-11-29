@@ -40,11 +40,7 @@ import proj.memorchess.axl.ui.pages.navigation.Route
 import proj.memorchess.axl.ui.setTestContent
 import proj.memorchess.axl.ui.waitUntilNodeExists
 
-/**
- * A [DailyActivityStore] whose reads never complete, so `produceState` stays unresolved. Used to
- * observe [Today]'s loading branch deterministically, mirroring `TestKineticSideBar`'s
- * `NeverReturningDailyActivityStore`.
- */
+/** A [DailyActivityStore] whose reads never complete, keeping [Today] in its loading state. */
 private class NeverReturningDailyActivityStore : DailyActivityStore {
   override suspend fun getRecord(date: LocalDate): DailyActivityRecord = awaitCancellation()
 
@@ -54,19 +50,8 @@ private class NeverReturningDailyActivityStore : DailyActivityStore {
 }
 
 /**
- * Pins [Today]'s stats-loading contract, the goal-ring target branches, the CTA plural boundary,
- * and the pick-up card's loading/empty/populated states.
- *
- * Every dependency besides Koin is built by hand and passed explicitly, matching
- * `TestKineticSideBar`'s style. [TestWithKoin] is needed here (unlike `TestKineticSideBar`) because
- * the CTA is a real `KineticButton`, whose press animation reads the reduce-motion setting through
- * Koin on first press. That is the same reason `TestKineticBottomNav` keeps its whole class on
- * `TestWithKoin` rather than splitting it.
- *
- * The goal ring and CTA plural assertions go through test tags carrying the underlying number
- * (`today_goal_label_done`/`today_goal_label_progress`, `today_cta_pending_count_N`) rather than
- * matching resource text. The resource locale is not fixed on CI, so a text assertion would be
- * flaky by construction, matching `TestKineticBottomNav`'s own rule.
+ * Pins [Today]'s loading contract, goal ring targets, CTA plural boundary and pick-up card states.
+ * Assertions use test tags carrying the number, since resource text depends on the locale.
  */
 @OptIn(ExperimentalTestApi::class)
 class TestToday : TestWithKoin() {
@@ -114,8 +99,6 @@ class TestToday : TestWithKoin() {
     }
   }
 
-  // STREAK BADGE
-
   @Test
   fun zeroDayStreakRendersTheBadge() = runTestFromSetup {
     val store = InMemoryDailyActivityStore()
@@ -128,8 +111,6 @@ class TestToday : TestWithKoin() {
     onNodeWithText("0").assertIsDisplayed()
   }
 
-  // WEEK STRIP — every one of the seven cells renders
-
   @Test
   fun everyWeekStripCellRenders() = runTestFromSetup {
     val store = InMemoryDailyActivityStore()
@@ -139,8 +120,6 @@ class TestToday : TestWithKoin() {
     waitUntilNodeExists(hasTestTag("today_week_strip"))
     (1..7).forEach { isoIndex -> onNodeWithTag("today_week_cell_$isoIndex").assertExists() }
   }
-
-  // GOAL RING — target == 0 vs target > 0, goal already met
 
   @Test
   fun zeroCardsDueAndGoalAlreadyMetReportsFullRingAndATappableCta() = runTestFromSetup {
@@ -180,8 +159,6 @@ class TestToday : TestWithKoin() {
     onNodeWithTag("today_goal_label_progress").assertDoesNotExist()
   }
 
-  // PICK UP CARD — no repertoires installed vs. a populated repertoire
-
   @Test
   fun noRepertoiresInstalledRendersTheEmptyPickUpCard() = runTestFromSetup {
     val store = InMemoryDailyActivityStore()
@@ -218,8 +195,6 @@ class TestToday : TestWithKoin() {
     onNode(hasText("Italian Game")).assertIsDisplayed()
   }
 
-  // CTA PLURAL BOUNDARY
-
   @Test
   fun ctaAtOnePendingUsesTheSingularBranch() = runTestFromSetup {
     val store = InMemoryDailyActivityStore()
@@ -242,10 +217,7 @@ class TestToday : TestWithKoin() {
     onNodeWithTag("today_cta_pending_count_2", useUnmergedTree = true).assertIsDisplayed()
   }
 
-  // WEEK CELL CLASSIFICATION — every arm, independent of which real day the suite runs on.
-  // Drives WeekStrip (an internal, testable seam) directly with a chosen todayIsoIndex, rather
-  // than calling the page-private classifyWeekCell, and reads the classification back off each
-  // cell's semantics state description instead of its (locale dependent) background colour.
+  // Drives WeekStrip directly with a chosen todayIsoIndex and reads the state description.
 
   private suspend fun ComposeUiTest.setWeekStrip(
     week: List<Boolean>,
@@ -341,8 +313,6 @@ class TestToday : TestWithKoin() {
     onNodeWithTag("rail_week_cell_2").assert(hasWeekCellState("DONE"))
     onNodeWithTag("today_week_strip").assertDoesNotExist()
   }
-
-  // LOADING CONTRACT
 
   @Test
   fun loadingRendersNoContent() = runTestFromSetup {

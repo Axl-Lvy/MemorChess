@@ -14,10 +14,9 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.util.CanDisplayName
 
 /**
- * Config item based on an enum. Use [from] to create one.
+ * A config item holding an enum value. Create it with [from].
  *
- * @param T The enum type
- * @property getEntries A function that returns the entries of the enum
+ * @property getEntries Returns the entries of the enum.
  */
 class EnumBasedAppConfigItem<T>(
   override val name: String,
@@ -57,10 +56,7 @@ class EnumBasedAppConfigItem<T>(
     stampAndMarkDirty(name, isDeleted = false, syncMetadata, database, syncScope)
   }
 
-  /**
-   * Resets the value to the default value and stamps a tombstone. See
-   * [ValueBasedAppConfigItem.reset].
-   */
+  /** Resets to the default value, see [ValueBasedAppConfigItem.reset]. */
   override fun reset() {
     settings.remove(name)
     localValue = defaultValue

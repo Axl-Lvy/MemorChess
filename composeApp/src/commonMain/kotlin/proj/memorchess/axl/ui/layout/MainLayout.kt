@@ -14,19 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.window.core.layout.WindowSizeClass
 
 /**
- * Main layout for the application. Picks one of three chrome arrangements:
- * - **Wide + tall** (`WIDTH_DP_EXPANDED_LOWER_BOUND` or greater, `HEIGHT_DP_MEDIUM_LOWER_BOUND` or
- *   greater): the [desktopRail] slot becomes the chrome on the left edge; [topBar] and [bottomBar]
- *   are not rendered. This is the true desktop layout — a genuine left rail, not a horizontal bar.
- * - **Narrow + portrait** (compact width, medium-or-greater height — typical phone portrait):
- *   compact horizontal [topBar] above the content, [bottomBar] visible at the bottom for route
- *   navigation.
- * - **Compact height** (height < `HEIGHT_DP_MEDIUM_LOWER_BOUND` — phone landscape regardless of
- *   width breakpoint, or a desktop window that's been shortened): the [sideBar] slot becomes the
- *   chrome on the left edge and [topBar] / [bottomBar] / [desktopRail] are not rendered. This
- *   trades chrome height for board height — important because a phone landscape only has ~390.dp of
- *   vertical space and the board has to remain square. Takes priority over the wide+tall branch: a
- *   phone in landscape can clear the wide-width breakpoint but its height still makes it compact.
+ * Main layout for the application. Picks the chrome from the window size:
+ * - **Wide and tall**: a left [desktopRail], with no top or bottom bar.
+ * - **Compact height** (phone landscape, or a short window): a left [sideBar], with no top or
+ *   bottom bar. Takes priority over wide and tall, since a landscape phone can be wide.
+ * - **Otherwise**: a [topBar] above and a [bottomBar] below the content.
  *
  * @param windowSizeClass Window size class driving wide/narrow + height behaviour.
  * @param topBar Top bar slot; rendered on narrow-portrait screens only.
@@ -56,14 +48,12 @@ fun MainLayout(
         !windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
       }
     }
-  // Drive the side-bar trigger off height alone. A phone in landscape can clear the wide-width
-  // breakpoint (>= 840.dp) but its ~390.dp height still makes a horizontal top bar wasteful.
+  // Height alone picks the side bar: a landscape phone can be wide but still short.
   val useSideBar = isCompactHeight
   val useDesktopRail = isWide && !isCompactHeight
 
   when {
     useSideBar -> {
-      // Phone-landscape: chrome lives on the left edge, content gets the rest. No top/bottom bars.
       Row(modifier = Modifier.fillMaxSize()) {
         sideBar()
         Scaffold(
@@ -76,8 +66,6 @@ fun MainLayout(
       }
     }
     useDesktopRail -> {
-      // True desktop: chrome lives on the left edge, content gets the rest. No top/bottom bars,
-      // mirroring the compact-height branch's own bar-less arrangement.
       Row(modifier = Modifier.fillMaxSize()) {
         desktopRail()
         Scaffold(
@@ -89,8 +77,7 @@ fun MainLayout(
       }
     }
     else -> {
-      // Narrow-portrait, the only branch left: isWide is always false here (useDesktopRail would
-      // have caught it otherwise), so topBar and bottomBar both render plainly, no slide animation.
+      // Narrow portrait, the only branch left.
       Scaffold(
         topBar = topBar,
         bottomBar = bottomBar,

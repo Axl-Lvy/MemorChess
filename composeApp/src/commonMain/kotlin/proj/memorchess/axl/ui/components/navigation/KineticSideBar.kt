@@ -62,19 +62,19 @@ import proj.memorchess.axl.ui.components.today.WeekStrip
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
-/** Rail width — the mockup's desktop `width: 232px`. */
+/** Rail width. */
 private val SIDE_BAR_WIDTH = 232.dp
 
-/** Thickness of the rail's right line (mockup: `border-right: 1.5px`). */
+/** Thickness of the rail's right line. */
 private val RAIL_BORDER = 1.5.dp
 
-/** Vertical inset of the rail's content (mockup: `padding: 20px 14px`). */
+/** Vertical inset of the rail's content. */
 private val RAIL_VERTICAL_PADDING = 20.dp
 
 /** Horizontal inset of the rail's content. */
 private val RAIL_HORIZONTAL_PADDING = 14.dp
 
-/** Gap between the rail's stacked blocks and between nav rows (mockup: `gap: 8px`). */
+/** Gap between the rail's stacked blocks and between nav rows. */
 private val RAIL_GAP = 8.dp
 
 /** Brand tile size at the top of the rail. */
@@ -83,25 +83,25 @@ private val BRAND_TILE = 34.dp
 /** Corner radius of a nav row, matching the bottom bar's active pill. */
 private val ROW_SHAPE = RoundedCornerShape(14.dp)
 
-/** Vertical padding inside a nav row (mockup: `padding: 11px 12px`). */
+/** Vertical padding inside a nav row. */
 private val ROW_VERTICAL_PADDING = 11.dp
 
 /** Horizontal padding inside a nav row. */
 private val ROW_HORIZONTAL_PADDING = 12.dp
 
-/** Gap between a row's icon, label and badge (mockup: `gap: 11px`). */
+/** Gap between a row's icon, label and badge. */
 private val ROW_GAP = 11.dp
 
-/** Icon size inside a rail row (mockup: `width: 21px`). */
+/** Icon size inside a rail row. */
 private val RAIL_ICON_SIZE = 21.dp
 
-/** Corner radius of the row's count badge (mockup: `border-radius: 8px`). */
+/** Corner radius of the row's count badge. */
 private val BADGE_SHAPE = RoundedCornerShape(8.dp)
 
-/** Offset of the streak card's hard bottom edge — the mockup's `box-shadow: 0 3px 0`. */
+/** Offset of the streak card's hard bottom edge. */
 private val STREAK_EDGE_OFFSET = 3.dp
 
-/** Fixed gap between the streak card and the first nav row (mockup: a 6px spacer). */
+/** Fixed gap between the streak card and the first nav row. */
 private val STREAK_NAV_SPACER = 6.dp
 
 /** Snapshot of the numbers shown on the rail; `null` until the first fetch resolves. */
@@ -109,28 +109,14 @@ private val STREAK_NAV_SPACER = 6.dp
 private data class RailStats(val streak: Int, val done: Int, val target: Int, val due: Int)
 
 /**
- * Kinetic vertical chrome rail. Used on compact-height screens — phone landscape, or a desktop
- * window shortened below the medium-height breakpoint — where a horizontal top bar would eat too
- * much vertical space. A desktop window at a normal height gets [KineticDesktopRail] instead.
+ * Compact-height chrome rail: a brand row, a streak card and the [KineticSideNav] rows, in a
+ * scrolling column.
  *
- * Owns the chrome — `panel` background, 1.5.dp `line` right border, system-bar insets and padding —
- * and stacks a brand row, a streak card and a [KineticSideNav] block of full-width labelled rows.
- * The outer edge stays square: it is edge-anchored. The content scrolls, because the rail's natural
- * height only just fits a phone in landscape and a larger font scale overflows it.
+ * The streak target is `cardsCompletedToday() + dueCount()`. [TrainingScheduler.pendingCount] is
+ * not used, since it counts a card graded today twice. The Training badge still uses
+ * `pendingCount()`. A zero target drops the `/target` part instead of inventing a number.
  *
- * **Where the streak target comes from.** There is no daily-goal setting in the app, so the target
- * is `StreakTracker.cardsCompletedToday() + TrainingScheduler.dueCount()` — what has been done
- * today plus the due reviews and due new cards still to come today, once the daily caps are
- * applied. [TrainingScheduler.pendingCount] is deliberately **not** used here: it also folds in
- * every in-session (mid learning) card, and a card graded today already counts in `done`, so adding
- * it a second time via `pendingCount()` made the target grow when a review failed and shrink as the
- * card graduated. The Training row's badge still uses `pendingCount()`, since that badge means
- * "everything left to serve", in-session cards included. When the total is `0` the `/target` half
- * is dropped rather than a number being invented.
- *
- * **Refresh contract.** Refreshed on navigation ([currentRoute] is a `produceState` key), not live:
- * neither [StreakTracker] nor [TrainingScheduler] emits a stream today, so counts advanced during
- * an open training session are picked up the next time the user changes screen.
+ * The rail refreshes on navigation ([currentRoute] is a `produceState` key), not live.
  *
  * @param items Route entries to render as nav rows.
  * @param currentRoute Active route label (matched against `item.destination.getLabel()`).
@@ -195,10 +181,7 @@ fun KineticSideBar(
 /**
  * Brand tile plus wordmark at the top of the rail.
  *
- * [BrandMark] is reused unchanged: it draws a skewed parallelogram rather than the mockup's 11.dp
- * rounded tile, and restyling it belongs to a brand/top-bar issue. The wordmark reuses the top
- * bar's "MEMOR/CHESS" split rather than the mockup's Title-Case "MemorChess" — same casing call as
- * the nav labels.
+ * The wordmark uses the top bar's "MEMOR/CHESS" split.
  */
 @Composable
 private fun RailBrandRow() {
@@ -220,9 +203,8 @@ private fun RailBrandRow() {
     Text(
       text = wordmark,
       style = typography.brand.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold),
-      // The row leaves the wordmark ~144.dp; at a large system font scale it would otherwise wrap
-      // to two lines and push the streak card down. Clip instead of ellipsis: the brand mark beside
-      // it already identifies the app, so a trailing "…" would only add noise.
+      // Clip rather than ellipsize, so a large font scale cannot wrap the wordmark and push the
+      // streak card down.
       maxLines = 1,
       overflow = TextOverflow.Clip,
     )
@@ -276,7 +258,6 @@ internal fun StreakCard(streak: Int?, done: Int, target: Int) {
       Text(
         // 0 while stats are still loading: the plural form a real streak of 0 would use.
         text = pluralStringResource(Res.plurals.side_rail_day_streak, streak ?: 0),
-        // labelSm already carries the mockup's 9sp size and 0.1em tracking.
         style = typography.labelSm.copy(fontWeight = FontWeight.Black, color = palette.onStreak),
       )
       Text(
@@ -333,19 +314,17 @@ fun KineticSideNav(
             .clip(ROW_SHAPE)
             .then(itemModifier(item))
             .semantics { selected = active }
-            // Tapping the row for the screen you are already on is a no-op; the node stays
-            // clickable so its test tag is tappable.
+            // No-op on the current screen; the node stays clickable for its test tag.
             .clickable(enabled = true, onClick = { if (!active) onSelect(item) })
             .background(style.pill, ROW_SHAPE)
             .padding(vertical = ROW_VERTICAL_PADDING, horizontal = ROW_HORIZONTAL_PADDING),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ROW_GAP),
       ) {
-        // Explicitly false rather than the row's active above: the rail's icons never pop, per
-        // this composable's KDoc.
+        // Rail icons never pop.
         NavCellIcon(item, style.content, size = RAIL_ICON_SIZE, active = false)
         Text(
-          // Kept uppercase for the same reason as the bottom bar's labels.
+          // Uppercase, as in the bottom bar.
           text = stringResource(item.destination.displayNameRes()).uppercase(),
           style =
             typography.label.copy(
@@ -393,18 +372,11 @@ private data class DesktopRailStats(
 )
 
 /**
- * Kinetic wide-screen desktop rail. Used on a wide **and** tall window
- * (`WIDTH_DP_EXPANDED_LOWER_BOUND` or greater, `HEIGHT_DP_MEDIUM_LOWER_BOUND` or greater) — a
- * desktop window at a normal height gets this rail instead of [KineticSideBar]'s compact-height
- * treatment or a horizontal top bar.
+ * Desktop rail for wide, tall windows. The brand, streak and nav rows scroll in the middle, and a
+ * [WeekStrip] stays pinned to the bottom edge.
  *
- * Stacks a brand row, a streak card and a [KineticSideNav] block in a scrollable middle section (so
- * a window right at the height breakpoint, or a large font scale, never clips them), with a
- * [WeekStrip] as a fixed last child so it stays genuinely anchored at the rail's bottom edge
- * instead of scrolling away with the rest.
- *
- * See [KineticSideBar]'s KDoc for where the streak target and refresh contract come from; this rail
- * follows the exact same rule, plus [StreakTracker.weekActivity] for the week strip.
+ * The streak target follows the same rule as [KineticSideBar]. The week strip uses
+ * [StreakTracker.weekActivity].
  *
  * @param items Route entries to render as nav rows.
  * @param currentRoute Active route label (matched against `item.destination.getLabel()`).
@@ -481,9 +453,7 @@ fun KineticDesktopRail(
         week = it.week,
         todayIsoIndex = it.todayIsoIndex,
         tagPrefix = "rail_week",
-        // The rail's content column is only SIDE_BAR_WIDTH (232.dp) minus its own horizontal
-        // padding wide; Today's default 40.dp cells don't fit seven-across in that space.
-        // RAIL_ICON_SIZE (21.dp) does: 7 * 21.dp + 6 * WEEK_CELL_GAP (8.dp) = 195.dp.
+        // Today's default cell size does not fit seven across in the rail; the rail icon size does.
         cellSize = RAIL_ICON_SIZE,
       )
     }

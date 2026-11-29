@@ -1,20 +1,13 @@
 package proj.memorchess.axl.core.scheduling
 
-/**
- * Lifecycle phase of a card in the FSRS state machine.
- *
- * Mirrors the four canonical FSRS states. The phase decides whether the next interval is sub-day
- * (driven by learning steps) or day grained (driven by stability), and is what
- * [proj.memorchess.axl.core.graph.TrainingScheduler] reads to decide if a card stays in the current
- * session or leaves it.
- */
+/** Lifecycle phase of a card in the FSRS state machine. */
 enum class CardPhase {
-  /** Brand new card that has never been reviewed. The next review starts the learning steps. */
+  /** A card that has never been reviewed. */
   NEW,
-  /** A new card working through the learning steps; due dates are sub-day until it graduates. */
+  /** A new card working through its sub-day learning steps. */
   LEARNING,
-  /** A graduated card on a day grained interval derived from its stability. */
+  /** A graduated card on a day grained interval. */
   REVIEW,
-  /** A lapsed review card working back through the relearning steps; due dates are sub-day. */
+  /** A lapsed card working through its sub-day relearning steps. */
   RELEARNING,
 }

@@ -76,9 +76,8 @@ internal class TestSyncStoreGc {
     store.pull(user, device, null, 500, now).settings
 
   /**
-   * The setting [user] still stores under [key], as a device registered from scratch sees it.
-   *
-   * Registers that device, which pins the watermark at `0`, so call it only after collection.
+   * The setting [user] still stores under [key], as a fresh observer sees it. Call only after
+   * collection: registering the observer pins the watermark at `0`.
    */
   private suspend fun storedSetting(user: UserId, key: String): SettingSyncRow? {
     register(user, listOf(OBSERVER))

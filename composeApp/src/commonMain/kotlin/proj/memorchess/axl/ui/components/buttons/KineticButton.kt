@@ -44,9 +44,7 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 import proj.memorchess.axl.ui.theme.kineticPressableElevation
 
-/**
- * Scale a button settles to while held. Just short of 1, so the press registers without jumping.
- */
+/** Scale a button settles to while pressed, just short of 1. */
 private const val PRESSED_SCALE = 0.972f
 
 /** Alpha applied to a disabled button. */
@@ -68,11 +66,8 @@ enum class KineticButtonStyle {
   /** Transparent — used inline (toolbar overflow, secondary links). */
   Ghost,
   /**
-   * Lime fill reserved for the Library hero card's CTA (and any future "picked for you" gamified
-   * accent). Not part of the Default/Primary/Danger/DangerOutline/Ghost ladder used elsewhere:
-   * light's `progress` role collapses onto `action` (see [KineticPalette]'s own KDoc), which reads
-   * as invisible against a violet fill, so this style needs a literal lime distinct from every
-   * existing role. See #282.
+   * Lime fill for the Library hero card's CTA. Outside the other styles, since light's `progress`
+   * collapses onto `action` and would vanish on a violet fill.
    */
   Accent,
 }
@@ -84,29 +79,18 @@ private data class ButtonColors(
   val hoverBackground: Color,
   val hoverBorder: Color,
   val hoverContent: Color,
-  /**
-   * Whether this style carries the chunky hard bottom edge. Only the filled styles do: the edge is
-   * an affordance of a solid button face, and giving a transparent style a 4.dp edge plus the
-   * elevation's own outline would draw a phantom box around an inline link.
-   */
+  /** Whether the style has the chunky hard bottom edge. Transparent styles omit it. */
   val elevated: Boolean,
 )
 
 /**
- * Literal lime fill for [KineticButtonStyle.Accent] and the Library re-skin's gamified badges
- * ("PICKED FOR YOU", "IN TRAINING"). In light theme `palette.progress` is violet (it collapses onto
- * `action`, documented on [KineticPalette]), which would vanish against the hero card's violet fill
- * — so light needs a genuinely distinct hue here. Dark's `progress` already is this lime, so dark
- * reuses it directly rather than duplicating the literal.
+ * Lime fill for [KineticButtonStyle.Accent] and the gamified badges. Light uses a distinct lime,
+ * since its `progress` is violet; dark reuses `progress`, which is already lime.
  */
 internal fun kineticAccentLimeColor(palette: KineticPalette): Color =
   if (palette.isLight) Color(0xFFA8F03A) else palette.progress
 
-/**
- * Fixed dark-green text color that reads on [kineticAccentLimeColor] in both themes. Not
- * `palette.onProgress`: that is white in light, tuned for `progress`'s violet fill there, not this
- * lime one.
- */
+/** Dark-green text that reads on [kineticAccentLimeColor] in both themes. */
 internal val KineticOnAccentLime: Color = Color(0xFF24350A)
 
 private fun resolveColors(style: KineticButtonStyle, palette: KineticPalette): ButtonColors =
@@ -170,9 +154,8 @@ private fun resolveColors(style: KineticButtonStyle, palette: KineticPalette): B
         hoverBackground = fill,
         hoverBorder = fill,
         hoverContent = KineticOnAccentLime,
-        // Chunky edge; kineticPressableEdgeColor always returns palette.lineBright rather than a
-        // per-fill darker lime — a pre-existing, documented gap (see that function's own KDoc),
-        // out of scope for #282.
+        // The edge is always lineBright, not a darker lime: a known gap in
+        // kineticPressableEdgeColor.
         elevated = true,
       )
     }
@@ -199,21 +182,16 @@ private fun buttonMetrics(large: Boolean): ButtonMetrics =
   else ButtonMetrics(36.dp, MaterialTheme.shapes.extraSmall)
 
 /**
- * Animates [this] to the pressed scale (or back to 1f). The spec is built here, at press time,
- * rather than where the [Animatable] is created, so mounting a button costs no settings read.
+ * Animates to the pressed scale, or back to 1f. The spec is built here so mounting costs no read.
  */
 private suspend fun Animatable<Float, AnimationVector1D>.settleForPress(pressed: Boolean) {
-  // Also runs on first composition with pressed == false. Returning before building the spec
-  // keeps the Koin-backed reduce-motion read a press-time cost, not a mount-time one.
+  // Returning early keeps the Koin-backed reduce-motion read off the mount path.
   if (!pressed && value == 1f) return
   val spec = KineticMotion.Routine.buttonPress<Float>()
   animateTo(if (pressed) PRESSED_SCALE else 1f, spec)
 }
 
-/**
- * Everything [Modifier.kineticButtonShell] needs, bundled into one parameter so the function itself
- * stays under Sonar's 7-parameter ceiling (kotlin:S107) rather than taking each field separately.
- */
+/** Bundles the shell's inputs, keeping [kineticButtonShell] under the parameter limit. */
 private class ButtonShellState(
   val iconOnly: Boolean,
   val enabled: Boolean,
@@ -229,22 +207,15 @@ private class ButtonShellState(
 )
 
 /**
- * Builds the pressable button's shell modifier: sizing, the click target, the press-scale layer,
- * the chunky pressable edge (filled styles only) or a plain stroke (transparent styles), the fill,
- * and finally the clipped indication layer.
+ * Builds the button shell. The modifier order is load-bearing:
+ * - `clickable` precedes the elevation, whose press translate is a layout offset that would slide
+ *   the touch target out from under a finger near the top edge.
+ * - Elevated styles get their outline from the elevation, so the plain `border` only runs for
+ *   non-elevated ones; a border chained after the elevation is painted over by its stroke.
+ * - `background` follows the elevation, or the hard edge paints over it.
+ * - The final `clip` covers only the indication, since the hard edge is drawn outside the bounds.
  *
- * Order is load-bearing and kept exactly as authored: pointer input first, since the elevation's
- * press translate is a layout offset and a `clickable` chained after it would slide the touch
- * target out from under a finger held near the top edge; the indication is applied further down
- * instead, where it can be clipped to the shape. The elevated styles hand their outline to the
- * elevation, which draws it inside the press offset — a `border` chained after the elevation would
- * be painted over by its own stroke, so the plain `border` only runs for non-elevated styles. The
- * background is placed after the elevation, or the hard edge gets painted over. The final `clip`
- * covers only the state layer: the elevation's hard edge is drawn outside the node's bounds and a
- * clip chained above it would cut the edge off.
- *
- * [ButtonShellState.pressScale] is read as `.value` inside the `graphicsLayer` block (the draw
- * phase), never during composition, so animating it costs a redraw, not a recomposition.
+ * [ButtonShellState.pressScale] is read in `graphicsLayer`, so animating it costs a redraw only.
  */
 @Composable
 private fun Modifier.kineticButtonShell(state: ButtonShellState): Modifier =
@@ -275,27 +246,11 @@ private fun Modifier.kineticButtonShell(state: ButtonShellState): Modifier =
     .then(if (state.iconOnly) Modifier else Modifier.padding(horizontal = 14.dp))
 
 /**
- * Kinetic button. Mirrors `.btn`, `.btn.primary`, `.btn.danger`, `.btn.danger.outline`,
- * `.btn.icon-only`, and `.btn.lg` from `design-proposals/kinetic-base.css`.
+ * Kinetic button. The filled styles have a chunky pressable bottom edge; the transparent styles
+ * have none.
  *
- * Buttons round to 12.dp at a minimum 36.dp height and to 16.dp when [large] (44.dp, the CTAs used
- * in Settings rows), carry a 1.5.dp border and a Baloo 2 600 12sp label. That height is a floor,
- * not a fixed value: a label too wide to fit its button on one line wraps, and the button grows
- * taller to fit both lines rather than clipping the second one. Set [iconOnly] for a square (height
- * × height) toolbar button with no horizontal padding and the same radius.
- *
- * The filled styles (Default, Primary, Danger, Accent) carry the chunky Kinetic pressable hard
- * bottom edge: 4.dp at rest, collapsing to a 1.dp sliver on press while the button translates 3.dp
- * down. The two transparent styles (DangerOutline, Ghost) do not — that edge is an affordance of a
- * solid button face. Every style animates a small press scale through
- * [KineticMotion.Routine.buttonPress], whose spec is built on the first real press rather than on
- * mount, so composing a button costs no settings read.
- *
- * The button uses [LocalIndication] for the ripple/highlight indication, so it picks up whatever
- * the surrounding Material theme provides on each target. The indication is applied behind a [clip]
- * to the button's shape rather than through `clickable`, so the state layer follows the rounded
- * face instead of the node's square bounds — the elevation's hard edge is drawn outside those
- * bounds and must stay unclipped.
+ * The height is a floor, so a label too wide for one line wraps and the button grows. [iconOnly]
+ * makes a square button with no horizontal padding.
  */
 @Composable
 fun KineticButton(

@@ -31,24 +31,17 @@ import proj.memorchess.axl.server.sync.RegisterOutcome
 import proj.memorchess.axl.server.sync.ResyncRequiredException
 import proj.memorchess.axl.server.sync.SyncStore
 
-/**
- * Largest page the server will serve. A larger `limit` is clamped to this rather than refused: page
- * size is a hint, and refusing one only makes a client guess.
- */
+/** Largest page the server serves. A larger `limit` is clamped to this rather than refused. */
 internal const val MAX_PULL_LIMIT: Int = 500
 
 /** Page size used when the caller states none. */
 private const val DEFAULT_PULL_LIMIT: Int = MAX_PULL_LIMIT
 
-/**
- * Largest batch accepted in one push, counted across all three resources. This bounds how long one
- * transaction can hold row locks, which a byte cap alone does not.
- */
+/** Largest batch accepted in one push, counted across all resources, to bound row lock time. */
 internal const val MAX_PUSH_ROWS: Int = 2_000
 
 /**
- * Mounts the authenticated sync surface: `/v1/sync` in both directions, the erase, and account
- * deletion.
+ * Mounts the authenticated sync surface: `/v1/sync` both ways, the erase, and account deletion.
  *
  * @param clock Source of server time, so the clock skew boundary is testable.
  */
@@ -96,8 +89,8 @@ internal fun Route.syncRoutes(store: SyncStore, clock: () -> Instant) {
       put("/v1/me/devices/{deviceId}") {
         val deviceId = call.deviceId()
         val request = call.receive<SyncDeviceRegisterRequest>()
-        // The wire field is a plain string so decoding never throws on a value this build has not
-        // heard of. It becomes the enum here, at the boundary, and everything inland is typed.
+        // The wire field is a string so decoding survives unknown platforms; it becomes an enum
+        // here.
         val platform =
           DevicePlatform.fromWire(request.platform)
             ?: throw BadRequestException("unknown platform '${request.platform}'")
@@ -139,17 +132,13 @@ private suspend fun RoutingContext.erase(store: SyncStore, serverNow: Instant) {
 /**
  * The device this call is about, validated as a canonical UUID.
  *
- * The validation is the point of the constraint, not the storage: an invented value would create a
- * `sync_device` row that never pulls, holding that user's watermark down with no way to tell it
- * from a real install.
+ * An invented id would create a `sync_device` row that never pulls and holds the watermark down.
  */
 private fun ApplicationCall.deviceId(): DeviceId =
   requireDevice(parameters["deviceId"].orEmpty(), "deviceId")
 
 /**
- * The device [raw] names when it is a canonical UUID other than the nil one, otherwise a `400`
- * naming [field]. The nil UUID is the origin the server stamps on erase tombstones, so no device
- * may claim it.
+ * The device [raw] names, or a `400` naming [field]. The nil UUID is reserved for erase tombstones.
  */
 private fun requireDevice(raw: String, field: String): DeviceId =
   DeviceId.parseOrNull(raw)
@@ -157,17 +146,12 @@ private fun requireDevice(raw: String, field: String): DeviceId =
       "$field must be a canonical UUID other than the nil one, was '$raw'",
     )
 
-/**
- * The calling device.
- *
- * Required, because the server keeps that device's position and has nothing to serve from without
- * it.
- */
+/** The calling device, required because the server serves pages from its position. */
 private fun RoutingContext.device(): DeviceId =
   requireDevice(
     call.request.queryParameters["device"] ?: throw BadRequestException("device is required"),
     "device",
   )
 
-/** Token of the page the caller has just written locally, absent when it has committed none. */
+/** Token of the page the caller has just committed locally, absent if none. */
 private fun RoutingContext.ack(): String? = call.request.queryParameters["ack"]

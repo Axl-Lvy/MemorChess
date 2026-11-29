@@ -23,9 +23,8 @@ internal sealed class MoveListValidation {
 internal object RepertoireMovesValidator {
 
   /**
-   * Checks that [moves] is non empty, has at most [maxMoves] entries, has no duplicate origin and
-   * destination or origin and move, plays only legal canonical moves landing on their declared
-   * destination, and reaches every origin from the starting position within [maxPlyDepth] plies.
+   * Checks [moves] is non empty and within [maxMoves], has no duplicate origin and destination or
+   * origin and move, is legal and connected to the start, and nothing is deeper than [maxPlyDepth].
    */
   fun validate(moves: List<RepertoireMove>, maxMoves: Int, maxPlyDepth: Int): MoveListValidation {
     if (moves.isEmpty()) return MoveListValidation.Rejected("the repertoire has no move")

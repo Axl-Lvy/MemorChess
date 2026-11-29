@@ -13,8 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 
-// Piece colours rather than Kinetic tokens: they read the same in both themes and carry no
-// good/bad meaning for either side.
+// Fixed piece colours, not Kinetic tokens, so they read the same in both themes.
 private val WHITE_WINS = Color(0xFFF2EFE8)
 private val DRAWS = Color(0xFF8C8A93)
 private val BLACK_WINS = Color(0xFF1F1B24)

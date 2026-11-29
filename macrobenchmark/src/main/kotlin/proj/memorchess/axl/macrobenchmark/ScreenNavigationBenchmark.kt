@@ -10,10 +10,7 @@ import org.junit.runner.RunWith
 
 /**
  * Measures frame timing (jank, dropped frames) while cycling through the three main screens via the
- * bottom navigation bar, the way a user would.
- *
- * App startup happens in the setup block, so the measured window contains only the screen
- * transitions themselves.
+ * bottom navigation bar. Startup runs in the setup block, so only transitions are measured.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenNavigationBenchmark {

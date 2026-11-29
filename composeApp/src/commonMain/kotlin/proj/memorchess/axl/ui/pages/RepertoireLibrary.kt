@@ -174,11 +174,8 @@ private const val TEST_TAG_MY_REPERTOIRE_ROW = "library_my_repertoire_row"
 private const val CATALOG_SKELETON_ROWS = 3
 
 /**
- * Repertoire library page. Lists the repertoires of the remote catalog and lets the user install
- * any of them into the opening graph after a metadata preview.
- *
- * All list and install state lives in [RepertoireLibraryViewModel]; this composable only wires the
- * Koin collaborators into the view model and renders its flows.
+ * Repertoire library: the user's own repertoires and the remote catalog, each installable after a
+ * preview.
  */
 @Composable
 fun RepertoireLibrary(
@@ -273,8 +270,7 @@ private fun RepertoireColor.toPlayer(): Player =
  * @property onView Open the read-only viewer for the given repertoire.
  * @property onExplore Open the Explore page scoped to the given registered repertoire.
  * @property onTrain Open the Training page scoped to the given registered repertoire.
- * @property onRepertoireListChanged Reloads the "My Repertoires" list; called after a create or
- *   fork completes so the new repertoire shows up without leaving the page.
+ * @property onRepertoireListChanged Reloads "My Repertoires" after a create or fork completes.
  */
 internal data class RepertoireLibraryActions(
   val onInstall: (RepertoireDescriptor) -> Unit,
@@ -289,10 +285,7 @@ internal data class RepertoireLibraryActions(
   val onUninstall: (repertoireId: String) -> Unit = {},
 )
 
-/**
- * Stateless rendering of the library page. Split out from [RepertoireLibrary] so tests can drive
- * each [LibraryCatalogState] and [RepertoireInstallState] without standing up a full view model.
- */
+/** Stateless library page body, split out so tests can drive each state without a view model. */
 @Composable
 internal fun RepertoireLibraryContent(
   catalogState: LibraryCatalogState,
@@ -402,10 +395,8 @@ internal fun RepertoireLibraryContent(
 }
 
 /**
- * The user's own repertoires (Task 6's registry), each with Explore/Train actions scoped to it.
- * Distinct from the catalog list below: this is the user's own tree, not a downloadable one. There
- * is no per repertoire "Untagged" entry: an untagged position already shows up under the unscoped
- * "All" entry point (`repertoireId = null`), which this section does not otherwise change.
+ * The user's own repertoires, each with Explore and Train actions. Untagged positions are reached
+ * through the unscoped All entry instead.
  */
 @Composable
 private fun MyRepertoiresSection(
@@ -435,9 +426,8 @@ private fun MyRepertoiresSection(
         name = repertoire.name,
         id = repertoire.id,
         color = repertoire.color,
-        // A catalog installed repertoire, or one mixing both colors (color == null), is never
-        // offered a publish action: the former is not the user's own content, and the latter has
-        // no single declared side for RepertoirePublishClient.publish's side field.
+        // Installed catalog repertoires are not the user's own, and mixed-color ones have no single
+        // side to publish as.
         canPublish = repertoire.id !in installedIds && repertoire.color != null,
         canUninstall = repertoire.id in installedIds,
         onExplore = onExplore,
@@ -450,10 +440,8 @@ private fun MyRepertoiresSection(
 }
 
 /**
- * One row of [MyRepertoiresSection]: the repertoire's name, its Explore/Train/Fork buttons, for a
- * self authored single sided repertoire ([canPublish]) its Publish/Update/Unpublish action, and for
- * an installed one ([canUninstall]) its Uninstall action, available even once the catalog no longer
- * lists it.
+ * One [MyRepertoiresSection] row: Explore, Train and Fork, plus Publish when [canPublish] and
+ * Uninstall when [canUninstall].
  */
 @Composable
 private fun MyRepertoireRow(
@@ -503,9 +491,8 @@ private fun MyRepertoireRow(
 }
 
 /**
- * "Create repertoire" icon action shown next to [MyRepertoiresSection]'s title. Owns its own
- * [RepertoireCreationViewModel] (mirroring [PublishAction]'s self contained wiring) and closes the
- * dialog, resets the view model, and calls [onRepertoireListChanged] once the create completes.
+ * Create-repertoire icon in the [MyRepertoiresSection] header. Refreshes the list once a create
+ * completes.
  */
 @Composable
 private fun CreateRepertoireAction(onRepertoireListChanged: () -> Unit) {
@@ -549,11 +536,7 @@ private fun CreateRepertoireAction(onRepertoireListChanged: () -> Unit) {
   )
 }
 
-/**
- * "Fork repertoire" icon action shown on every [MyRepertoireRow]. Duplicates [sourceId]'s tagged
- * edges into a new repertoire under a name the dialog suggests, keeping [sourceColor]. Wiring
- * mirrors [CreateRepertoireAction].
- */
+/** Fork icon on a [MyRepertoireRow]: copies [sourceId] into a new repertoire of the same color. */
 @Composable
 private fun ForkRepertoireAction(
   sourceId: String,
@@ -603,12 +586,7 @@ private fun ForkRepertoireAction(
   )
 }
 
-/**
- * Builds a [RepertoireCreationViewModel] wired to [tagStore]: [RepertoireTagStore.repertoires] for
- * the existing-id check, [RepertoireTagStore.register] and [RepertoireTagStore.fork] directly, and
- * a [PgnImporter] for pasted-PGN imports (mirroring [RepertoireLibrary]'s own `importGames`
- * wiring).
- */
+/** Builds a [RepertoireCreationViewModel] backed by [treeStore] and [tagStore]. */
 private fun repertoireCreationViewModel(
   treeStore: TreeStore,
   tagStore: RepertoireTagStore,
@@ -743,7 +721,7 @@ private fun PublishAction(localId: String, name: String, color: RepertoireColor)
   )
 }
 
-/** Maps [error] to its user facing message, per the spec's error handling section. */
+/** Maps [error] to its user-facing message. */
 @Composable
 private fun publishErrorMessage(error: PublishError): String =
   when (error) {
@@ -776,11 +754,8 @@ private fun CatalogError(message: String, onRetry: () -> Unit) {
 }
 
 /**
- * Loaded catalog body: a stale data hint when the list comes from an expired cache, an empty
- * message when the catalog lists nothing, and otherwise a hero pick, the color filter chips and one
- * card per (filtered) repertoire — or a "nothing matches" message when the filter excludes
- * everything. Requests the hero's overlap preview through [onPreviewRequest] whenever the pick
- * changes.
+ * Loaded catalog: a stale hint, an empty state, or the hero pick, filter chips and one card per
+ * matching repertoire. Requests the hero's preview whenever the pick changes.
  */
 @Composable
 private fun CatalogList(
@@ -858,16 +833,11 @@ private fun CatalogList(
 }
 
 /**
- * Picks the "picked for you" hero repertoire: the most downloaded one (#309's real recommendation
- * signal) among the ones the user has not installed yet, so the hero never recommends something
- * already trained. Falls back to the most downloaded installed repertoire when every one of them is
- * already installed — there is then no better recommendation to make, and [HeroPackCard] renders
- * that fallback the same as any other pick (see its own KDoc on why it never special-cases install
- * state itself). A repertoire the user authored is never picked, so `null` when every one is.
+ * Picks the hero: the most downloaded repertoire not yet installed, else the most downloaded
+ * installed one. Authored repertoires are never picked, so `null` when all are authored.
  *
- * [List.maxByOrNull] keeps the first element on a tie, so a catalog whose entries all carry the
- * same [RepertoireDescriptor.downloadCount] (every manifest predating this field, `0` for all)
- * falls back to catalog order, identical to the placeholder behavior this replaces.
+ * [List.maxByOrNull] keeps the first element on a tie, so equal download counts fall back to
+ * catalog order.
  */
 private fun pickHeroRepertoire(
   repertoires: List<RepertoireDescriptor>,
@@ -883,13 +853,7 @@ private fun pickHeroRepertoire(
   return candidates.maxByOrNull { it.downloadCount }
 }
 
-/**
- * Filter chip selection.
- *
- * [MINE] is backed by [installStates][RepertoireInstallState], not the registry: the "installed"
- * flag already flows into installStates from the view model, so no new dependency is needed to
- * answer "is this cheap" from the #282 brainstorming notes.
- */
+/** Color filter for the catalog. [MINE] follows [RepertoireInstallState], not the tag registry. */
 private enum class LibraryColorFilter {
   ALL,
   WHITE,
@@ -920,12 +884,8 @@ private fun isMine(state: RepertoireInstallState?): Boolean =
   state is RepertoireInstallState.Installed || state is RepertoireInstallState.Authored
 
 /**
- * 8dp-tall, 5dp-radius progress bar shared by the hero card, the per-pack mastery bar and the
- * install-progress bar. [fraction] is read lazily and only during the draw phase — never during
- * composition — so an animated caller (the install sweep) does not force this composable (or its
- * parent) to recompose every frame; only the draw pass re-runs. [testTag] carries a
- * [ProgressBarRangeInfo] so tests can assert the exact fraction via `assertRangeInfoEquals` without
- * reaching into a private function from another package.
+ * Progress bar for the hero, mastery and install rows. [fraction] is read only in the semantics and
+ * draw phases, so an animated caller does not recompose every frame.
  */
 @Composable
 private fun LibraryProgressBar(
@@ -959,23 +919,13 @@ private fun LibraryProgressBar(
   )
 }
 
-/** Alpha under KineticMotion.Routine.loadingSkeleton()'s low end of the breathing pulse. */
+/** Lowest alpha of the skeleton pulse. */
 private const val SKELETON_ALPHA_LOW = 0.4f
 
 /**
- * Breathing skeleton block: a flat [color] fill on [shape] whose alpha pulses between
- * [SKELETON_ALPHA_LOW] and 1f, driven by [KineticMotion.Routine.loadingSkeleton]. Replaces the two
- * former `CircularProgressIndicator` call sites, per #273's determinate-loading spec.
- *
- * Built on [rememberInfiniteTransition]/[infiniteRepeatable], matching the existing precedent in
- * `KineticBootIndicator` — not a hand-rolled `while (isActive) { animateTo(...) }` loop. Compose's
- * test clock (`runComposeUiTest`'s default `autoAdvance = true`) only knows how to auto-cancel
- * animations driven through `withInfiniteAnimationFrameNanos` (`InfiniteAnimationPolicy`), which is
- * exactly what [rememberInfiniteTransition] uses internally; a loop built on plain `withFrameNanos`
- * always leaves a pending frame awaiter, so `waitForIdle()` never returns and every test that
- * renders a skeleton hangs. The spec passed to [infiniteRepeatable] is built once, outside
- * composition, inside the [remember] block — never freshly on every recomposition, per
- * [KineticMotion]'s own KDoc on wasmJs cost.
+ * Breathing placeholder: a [color] fill on [shape] whose alpha pulses between [SKELETON_ALPHA_LOW]
+ * and 1f. Uses [rememberInfiniteTransition] rather than a manual frame loop, because test clocks
+ * only idle past infinite animations started that way; otherwise `waitForIdle()` hangs.
  */
 @Composable
 private fun SkeletonBlock(modifier: Modifier, shape: Shape, color: Color, testTag: String? = null) {
@@ -986,10 +936,9 @@ private fun SkeletonBlock(modifier: Modifier, shape: Shape, color: Color, testTa
       targetValue = 1f,
       animationSpec =
         remember {
-          // KineticMotion.Routine.loadingSkeleton() is declared to return FiniteAnimationSpec<T>,
-          // even though its actual instance (a tween()) is a DurationBasedAnimationSpec<T> —
-          // infiniteRepeatable requires that narrower static type, hence the cast. tween() always
-          // implements DurationBasedAnimationSpec, so this is safe for every KineticMotion spec.
+          // loadingSkeleton() is typed FiniteAnimationSpec but is always a tween, so the cast to
+          // the
+          // narrower type infiniteRepeatable requires is safe.
           infiniteRepeatable(
             animation =
               KineticMotion.Routine.loadingSkeleton<Float>() as DurationBasedAnimationSpec<Float>,
@@ -1007,11 +956,8 @@ private fun SkeletonBlock(modifier: Modifier, shape: Shape, color: Color, testTa
 }
 
 /**
- * Maps [state] to the determinate install-progress fraction shown on a pack card's progress bar,
- * from the real per-phase fraction [RepertoireInstallState] now carries (#309): Fetching's byte
- * progress covers 0%-30%, Importing's game-planning progress covers 30%-100%. `null` means "no
- * install bar" — [NotInstalled][RepertoireInstallState.NotInstalled] and
- * [Failed][RepertoireInstallState.Failed] show the action button instead.
+ * Install progress for a pack card: fetching fills 0% to 30%, importing 30% to 100%. `null` means
+ * no bar, for states that show an action button instead.
  */
 private fun installProgressFraction(state: RepertoireInstallState): Float? =
   when (state) {
@@ -1024,11 +970,8 @@ private fun installProgressFraction(state: RepertoireInstallState): Float? =
   }
 
 /**
- * [HeroPackCard]'s light/dark values, pre-resolved once instead of eight separate `if
- * (palette.isLight)` ternaries scattered through the composable — a SonarCloud finding on the
- * original version (cognitive complexity 31, ceiling 15). Values are named per usage site even
- * where two sites happen to share a color today, so a future palette tune can move them
- * independently without hunting for coincidental sharing.
+ * Light and dark values of [HeroPackCard], resolved once so the card does not branch on the
+ * palette. Each usage site has its own field, so the values can be tuned independently.
  */
 private data class HeroCardTheme(
   val cardBackground: Modifier,
@@ -1056,10 +999,8 @@ private fun heroCardTheme(palette: KineticPalette, shape: Shape): HeroCardTheme 
     )
   } else {
     HeroCardTheme(
-      // Dark drops the solid violet fill for a bordered panel per 1j.html's own note, "so the
-      // lime CTA stays the brightest thing on screen". palette.panel2/lineBright are the closest
-      // existing tokens to 1j's literal #2A1B47/#4A2E86 (no exact palette match exists for those
-      // two bespoke hex values — approximated rather than adding new tokens).
+      // Bordered panel rather than a solid fill, so the lime CTA stays the brightest element. No
+      // palette token matches the bespoke hexes exactly, so the nearest existing ones are used.
       cardBackground =
         Modifier.background(palette.panel2, shape).border(1.5.dp, palette.lineBright, shape),
       colorBadgeBackground = palette.actionDim,
@@ -1073,16 +1014,9 @@ private fun heroCardTheme(palette: KineticPalette, shape: Shape): HeroCardTheme 
   }
 
 /**
- * Hero "picked for you" pack card at the top of the library. [descriptor] is chosen by
- * [pickHeroRepertoire]'s most-downloaded signal. Its progress row shows how many of the
- * repertoire's moves the user already has, read from [previewState], and is hidden until that
- * overlap is ready or when the repertoire has no move.
- *
- * Does NOT look at [descriptor]'s own [RepertoireInstallState] itself: the badge and CTA render the
- * same whether or not this exact repertoire happens to be installed. That never matters in practice
- * — [pickHeroRepertoire] never picks an authored repertoire, and excludes an installed one whenever
- * a not-yet-installed one exists — so this composable stays free of install-state branching by
- * construction rather than needing its own.
+ * Hero "picked for you" card at the top of the library. Its progress row shows the overlap from
+ * [previewState] once ready, and is hidden otherwise. It never branches on install state, since
+ * [pickHeroRepertoire] already excludes authored repertoires and prefers uninstalled ones.
  */
 @Composable
 private fun HeroPackCard(
@@ -1184,11 +1118,8 @@ private fun HeroPackCard(
       large = true,
       modifier = Modifier.fillMaxWidth().testTag("library_hero_card:cta"),
     ) {
-      // Plain styled Text, NOT KineticButtonLabel: KineticButtonLabel upper-cases its argument and
-      // renders at KineticButton's default LocalTextStyle (Baloo 2 600 12sp), which would read
-      // "ADD TO MY TRAINING" at the wrong size and case. The mockup (1d.html/1j.html) shows
-      // sentence case at Baloo 2 800 16sp; the button's content slot is free-form, so this is
-      // supplied directly.
+      // Plain Text, not KineticButtonLabel: that one upper-cases its text and uses the small button
+      // style.
       Text(
         stringResource(Res.string.library_hero_cta),
         style = typography.display.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
@@ -1197,12 +1128,7 @@ private fun HeroPackCard(
   }
 }
 
-/**
- * 9dp-radius pill badge: Nunito 900 8.5sp, 0.08em tracking. Nunito's bundled cuts stop at Bold
- * (700) — see `kineticTypography()`'s `nunitoFamily()` — so "900" renders at Bold, same accepted
- * limitation the rest of Kinetic's "800"/"900" Nunito labels already live with via
- * `typography.label*`.
- */
+/** Small pill badge. Its Nunito 900 renders at Bold, since the bundled Nunito cuts stop at 700. */
 @Composable
 private fun LibraryBadge(text: String, background: Color, content: Color) {
   val typography = LocalKineticTypography.current
@@ -1264,11 +1190,7 @@ private fun FilterChip(
   ) {
     Text(
       label,
-      // The selected content color uses palette.onAction as the closest documented "text that
-      // reads on a vivid/dark fill" token: exact match in light (mockup's white text == onAction
-      // light exactly); in dark it's a close approximation of the mockup's #1A1030, not an exact
-      // hex match — no palette field is an exact match in dark, so the nearest documented token is
-      // used rather than a new literal, consistent with kineticPressableEdgeColor's own precedent.
+      // onAction is the nearest token for text on a filled chip in both themes.
       style =
         typography.label.copy(
           fontSize = 11.5.sp,
@@ -1320,8 +1242,7 @@ private fun RepertoireCard(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      // Decorative icon tile: RepertoireDescriptor carries no per-opening glyph field (the
-      // mockup's piece icons were hand-picked dressing), so the name's first letter stands in.
+      // No per-repertoire glyph exists, so the first letter of the name stands in.
       Box(
         modifier = Modifier.size(34.dp).background(palette.panel2, RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center,
@@ -1421,20 +1342,9 @@ private fun ColorTag(color: RepertoireColor) {
 }
 
 /**
- * Bottom row of a card. Walks every [RepertoireInstallState]: the install button when nothing has
- * happened yet, the determinate install-progress bar ([installProgressFraction]) plus a status line
- * while fetching or importing, the [mastery] bar (solid over trainable positions, hidden when
- * nothing is trainable yet) plus the import summary once installed in this session (no summary when
- * restored from persistence), the failure message plus a retry button after a failed attempt, and
- * nothing for a repertoire the user authored.
- *
- * The install-progress bar is one [Animatable] hoisted for the whole row, not per branch, so a new
- * [installProgressFraction] target — whether from the next real progress tick or the Fetching ->
- * Importing hand-off — glides from wherever the bar last sat instead of jumping. A reinstall goes
- * the other way — Installed/Importing (at or near 100%) back to Fetching's freshly reset 0% — where
- * continuing from wherever it sat would sweep the bar backward instead of restarting it; that case
- * snaps to 0 first. [LibraryProgressBar] only reads the animatable in the draw phase, so this
- * composable itself never recomposes on animation frames.
+ * Bottom row of a card: the action or progress for [installState], plus the mastery bar and install
+ * summary once installed. The progress animatable is hoisted for the whole row, so a new target
+ * glides from where the bar sits rather than jumping.
  */
 @Composable
 private fun InstallStatusRow(
@@ -1449,8 +1359,7 @@ private fun InstallStatusRow(
   val animatedFraction = remember { Animatable(0f) }
   LaunchedEffect(installState) {
     val target = installProgressFraction(installState) ?: return@LaunchedEffect
-    // Reinstalling restarts the sweep at 0 instead of draining backward from wherever a prior
-    // install cycle left it (Installed's implicit 100%, or a stalled Importing).
+    // A reinstall restarts the sweep from 0 instead of draining backward from 100%.
     if (installState is RepertoireInstallState.Fetching && animatedFraction.value > target) {
       animatedFraction.snapTo(0f)
     }
@@ -1573,8 +1482,7 @@ private fun installErrorText(error: InstallError): String =
  * Metadata preview shown in the confirmation dialog before an install starts, including the live
  * overlap of [previewState] (how many of the repertoire's moves the user already has).
  *
- * @param descriptor The repertoire being previewed.
- * @param previewState Overlap computation state, or `null` while none has been published yet.
+ * @param previewState Overlap state, or `null` before one has been requested.
  */
 @Composable
 private fun PreviewDialogContent(

@@ -40,14 +40,7 @@ import proj.memorchess.axl.ui.components.controls.KineticToggleRow
  * by [FUZZ_ENABLED_SETTING], and the two daily training limits backed by
  * [MAX_NEW_MOVES_PER_DAY_SETTING] and [MAX_TOTAL_MOVES_PER_DAY_SETTING].
  *
- * **Deliberate omissions:**
- * - No scheduling-algorithm picker. The HTML proposal shows an SM-2 / FSRS 6 segmented control, but
- *   FSRS 6 is the only algorithm and the user has explicitly excluded surfacing this choice. Do not
- *   re-add it without removing this comment.
- * - No "Days in advance" slider. The HTML proposal shows one; that value is currently in-page state
- *   only and persisting it would require adding a new `ConfigItem` under `core/config/`, which is
- *   out of scope for the v1 settings page rebuild. Follow-up: thread a persisted setting in once
- *   the config layer is unlocked.
+ * There is deliberately no scheduling-algorithm picker: the algorithm is an implementation detail.
  *
  * @param reloadKey value used to force re-reading the persisted setting on external reloads.
  */

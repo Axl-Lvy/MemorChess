@@ -42,11 +42,7 @@ internal const val MAX_SYNC_NODES_PER_USER: Int = 20_000
 /** Largest number of edges one user may own at once. */
 internal const val MAX_SYNC_EDGES_PER_USER: Int = 20_000
 
-/**
- * Largest number of local repertoires one user may own at once. Distinct from
- * [proj.memorchess.axl.server.repertoire.MAX_REPERTOIRES_PER_USER], which caps the published
- * catalog rather than a device's own repertoire list.
- */
+/** Largest number of local repertoires one user may own at once. */
 internal const val MAX_SYNC_REPERTOIRES_PER_USER: Int = 200
 
 /** Largest number of edge to repertoire tags one user may own at once. */
@@ -55,17 +51,15 @@ internal const val MAX_SYNC_TAGS_PER_USER: Int = 50_000
 /**
  * The server side of the sync protocol, over a Postgres database.
  *
- * Every conflict goes through `:shared`'s `resolve`, and no SQL in here orders by `updated_at` to
- * decide a winner. That is deliberate: one implementation of the rule, shared with the client, is
- * the only way the two cannot drift apart.
+ * Conflicts are decided by `:shared`'s `resolve` alone; no SQL here orders by `updated_at` to pick
+ * a winner, so the server and client cannot drift apart.
  *
  * @param dataSource Pooled connections. Each call takes one and returns it.
  * @param maxNodesPerUser Cap on how many nodes one user may own.
  * @param maxEdgesPerUser Cap on how many edges one user may own.
  * @param maxRepertoiresPerUser Cap on how many local repertoires one user may own.
  * @param maxTagsPerUser Cap on how many edge to repertoire tags one user may own.
- * @param ioDispatcher Where the blocking JDBC work runs. Injected rather than hardcoded so a caller
- *   can substitute one, which also keeps the choice of dispatcher out of this class's business.
+ * @param ioDispatcher Where the blocking JDBC work runs.
  */
 internal class SyncStore(
   private val dataSource: DataSource,
@@ -77,22 +71,15 @@ internal class SyncStore(
 ) {
 
   /**
-   * Applies a batch under last write wins and reports whatever was refused.
+   * Applies a batch under last write wins and returns the rows that were refused.
    *
-   * A row is stored as sent, or refused, with one exception: after an erase, a node, edge,
-   * repertoire or tag stamped before the user's erase cutoff is stored as a tombstone from
-   * [DeviceId.ERASE_ORIGIN] instead, unless the pushing device has already pulled the erase or the
-   * eraser wrote the row after erasing (see [EraseCutoff.cuts]). A row whose `updatedAt` is further
-   * ahead than the tolerance allows comes back in [SyncPushResponse.rejected] so the client can
-   * re-stamp and retry.
+   * A row stamped before the user's erase cutoff is stored as a tombstone from
+   * [DeviceId.ERASE_ORIGIN] unless the pushing device already pulled the erase or wrote the row
+   * after erasing (see [EraseCutoff.cuts]). Rows stamped too far ahead come back in
+   * [SyncPushResponse.rejected] so the client can re-stamp and retry. The whole batch is one
+   * transaction.
    *
-   * The whole batch is one transaction, and rows are applied in key order so concurrent pushes take
-   * locks in the same sequence.
-   *
-   * Nodes, edges, repertoires and tags are also checked against their per user cap before anything
-   * is written: a push that would carry the owning user past one throws [QuotaExceededException]
-   * and stores nothing. Settings carry no cap; they are small, bounded key/value pairs rather than
-   * a resource a caller can grow without limit.
+   * Settings are exempt from the per user caps.
    *
    * @param serverNow The server's clock, passed in so the refusal boundary is testable.
    * @throws QuotaExceededException the batch would push some resource past its per user cap.
@@ -137,11 +124,9 @@ internal class SyncStore(
    * Applies every accepted row in one transaction and returns the highest revision assigned
    * ([Revision.ZERO] when nothing needed writing).
    *
-   * Rows are sorted within each resource so that concurrent pushes take row locks in one order.
+   * Rows are sorted within each resource so concurrent pushes lock in the same order.
    *
-   * @throws QuotaExceededException some resource would push [userId] past its cap. Checked before
-   *   anything is resolved or written, under [acquireUserLock], so two concurrent pushes from the
-   *   same user can never both slip past it.
+   * @throws QuotaExceededException some resource would push [userId] past its cap.
    * @throws UnknownDeviceException [deviceId] has no row under [userId].
    * @throws ResyncRequiredException [deviceId] was removed and has fallen below the garbage
    *   collection floor, so it may be holding rows whose tombstones are already gone.
@@ -156,8 +141,7 @@ internal class SyncStore(
     sentTags: List<EdgeRepertoireTagSyncRow>,
   ): Revision {
     acquireUserLock(userId)
-    // Under the same lock as everything else, so a device removed concurrently cannot slip a batch
-    // past the check.
+    // Under the lock, so a device removed concurrently cannot slip a batch past the check.
     val device = requireSyncableDevice(userId, deviceId)
     // A device that has pulled the erase's tombstones writes after it whatever its clock says.
     val cutoff = eraseCutoffOf(userId)?.takeIf { device.lastAcked < it.erasedRevision }
@@ -172,8 +156,7 @@ internal class SyncStore(
     checkQuota(userId, TAG_QUOTA, tags, maxTagsPerUser)
 
     val positionIds = resolvePositionIds(nodes.map { it.positionKey })
-    // A tag carries its move, so it interns its edge like an edge row does: an install pushes tags
-    // for moves the user never holds manually.
+    // A tag carries its move, so its edge is interned like an edge row's.
     val allEdgeIds =
       resolveEdgeIds(edges.map { it.identity() } + tags.map { it.identity() }).mapKeys {
         (identity, _) ->
@@ -220,25 +203,19 @@ internal class SyncStore(
    * One bounded page of rows [deviceId] has not been served, ordered by the server assigned
    * revision.
    *
-   * The position is a revision and **never** a timestamp. Using `updated_at` instead looks
-   * equivalent and silently loses rows forever: a device with a slow clock writes a row stamped
-   * earlier than a position another device has already passed, and that row is never returned
-   * again.
+   * The position is a revision, never a timestamp: a slow device clock would stamp rows behind a
+   * position another device had already passed, and they would never be returned.
    *
-   * Each resource is queried separately with its own limit, so a table that filled its page may
-   * still be holding rows. [SyncPullResponse.nextCursor] is therefore the **lowest** such ceiling
-   * across the five, and rows above it are withheld until the next page. Advancing further could
-   * skip a row in a table that had not caught up, and re-sending is free because applying a row is
-   * idempotent.
+   * Each resource has its own limit, so [SyncPullResponse.nextCursor] is the lowest ceiling across
+   * them and rows above it wait for the next page: advancing further could skip a row in a table
+   * that had not caught up. Re-sending is harmless because applying a row is idempotent.
    *
-   * Runs in one transaction under [acquireUserLock], so the five queries see one snapshot. Without
-   * that, a push committing between two of them yields a page carrying an edge without the node
-   * from the same push, and confirming it would authorize purging a tombstone the page never
-   * carried.
+   * Runs in one transaction under [acquireUserLock], so the queries see one snapshot. Otherwise a
+   * concurrent push could yield a page carrying an edge without its node, and confirming that page
+   * would authorize purging a tombstone it never carried.
    *
-   * @param ack Token of the page the caller has just written locally, or `null` when it has
-   *   committed nothing since its last failure. A token that matches nothing confirms nothing,
-   *   which is what a replayed request looks like.
+   * @param ack Token of the page the caller has just committed locally, or `null` after a failure.
+   *   A token that matches nothing confirms nothing.
    * @param limit Maximum rows per resource; must be strictly positive.
    * @throws IllegalArgumentException when [limit] is not strictly positive.
    * @throws UnknownDeviceException when [deviceId] has no row under [userId].
@@ -256,8 +233,7 @@ internal class SyncStore(
       connection.acquireUserLock(userId)
       val device = connection.requireSyncableDevice(userId, deviceId)
 
-      // The token rotates on every response, so a replayed request holds one that no longer
-      // matches, confirms nothing and is simply re served.
+      // The token rotates on every response, so a replayed request's token no longer matches.
       val since =
         if (ack != null && ack == device.lastPageToken) {
           connection.setAcked(userId, deviceId, device.lastServed)
@@ -282,9 +258,7 @@ internal class SyncStore(
       fun <T> List<Pair<Revision, T>>.upTo(bound: Revision?) =
         (if (bound == null) this else filter { it.first <= bound }).map { it.second }
 
-      // A plain assignment. It states what this device was handed, which is what the column means.
-      // A maximum would behave identically, since the ceiling cannot fall while the acknowledgement
-      // is unchanged, but it would suggest a guarantee this column does not need.
+      // A plain assignment: the column records what this device was handed.
       val servedThrough =
         listOf(nodes, edges, settings, repertoires, tags)
           .flatMap { page -> page.map { it.first } }
@@ -309,9 +283,8 @@ internal class SyncStore(
   /**
    * The device's row, refusing a caller that may no longer sync.
    *
-   * @throws UnknownDeviceException when there is no row: there is no position to serve from and no
-   *   floor to check against, and serving from `0` would hand a full dataset to a device the
-   *   watermark cannot see.
+   * @throws UnknownDeviceException when there is no row, since serving from `0` would hand a full
+   *   dataset to a device the watermark cannot see.
    */
   private fun Connection.requireSyncableDevice(userId: UserId, deviceId: DeviceId): DeviceRow {
     val device = readDevice(userId, deviceId) ?: throw UnknownDeviceException(deviceId)
@@ -465,11 +438,11 @@ internal class SyncStore(
       }
 
   /**
-   * Upserts one device, refreshing its last seen time and its reported platform.
+   * Upserts one device, refreshing its last seen time and reported platform.
    *
-   * @param afterReset The caller reports having wiped its synced local state, which is the only
-   *   thing that lets a device below the garbage collection floor start over.
-   * @return [RegisterOutcome.ResyncRequired] when this device was removed and has fallen below that
+   * @param afterReset The caller has wiped its synced local state, the only thing that lets a
+   *   device below the garbage collection floor start over.
+   * @return [RegisterOutcome.ResyncRequired] when the device was removed and has fallen below the
    *   floor, [RegisterOutcome.Ok] otherwise.
    */
   internal suspend fun registerDevice(
@@ -479,17 +452,15 @@ internal class SyncStore(
     afterReset: Boolean,
     serverNow: Instant,
   ): RegisterOutcome = inTransaction { connection ->
-    // Under the same lock as collection, which reads this device's position and the floor this
-    // decision is made against. Without it a removed device can be reinstated keeping a position
-    // that a concurrently written floor is about to overtake, and it would then never be told to
-    // resync while its tombstones were purged underneath it.
+    // Under the lock collection holds, so a removed device cannot be reinstated at a position that
+    // a
+    // concurrently written floor is about to overtake.
     connection.acquireUserLock(userId)
     val existing = connection.readDevice(userId, deviceId)
     when {
-      // First, and unconditionally: a 204 confirming a reset can be lost in transit, and the
-      // client then retries against a row that is already reinstated. Ignoring the flag there
-      // would leave a device that has just wiped its database sitting at its old acknowledgement,
-      // silently missing everything below it.
+      // First, and unconditionally: a lost 204 leaves the client retrying against a row already
+      // reinstated, and ignoring the flag there would leave a wiped device at its old
+      // acknowledgement.
       afterReset -> connection.reinstateAndZero(userId, deviceId, platform, serverNow)
       existing == null || existing.removedAt == null ->
         connection.upsertDevice(userId, deviceId, platform, serverNow)
@@ -537,10 +508,8 @@ internal class SyncStore(
   }
 
   /**
-   * The highest revision below which a tombstone may already be gone for [userId].
-   *
-   * [Revision.ZERO] when this user has never been collected, which makes "no floor at all" fall out
-   * of the same comparison rather than needing a branch of its own.
+   * The highest revision below which [userId]'s tombstones may already be gone, [Revision.ZERO] if
+   * never collected.
    */
   private fun Connection.gcFloor(userId: UserId): Revision =
     prepareStatement("SELECT floor_revision FROM sync_gc_floor WHERE user_id = ?").use { statement
@@ -554,9 +523,7 @@ internal class SyncStore(
   private fun Connection.readDevice(userId: UserId, deviceId: DeviceId): DeviceRow? =
     readDevices(userId).firstOrNull { it.deviceId == deviceId }
 
-  /**
-   * Marks a device removed, so the watermark stops waiting on it. Test only until the follow up.
-   */
+  /** Marks a device removed so the watermark stops waiting on it. Test only. */
   internal suspend fun removeDeviceForTest(userId: UserId, deviceId: DeviceId, at: Instant) {
     inTransaction { connection ->
       connection
@@ -612,13 +579,10 @@ internal class SyncStore(
   }
 
   /**
-   * Whether [deviceId] has confirmed committing every row [userId] has, or `null` when there is no
-   * live row for it.
+   * Whether [deviceId] has acknowledged every row [userId] owns, or `null` when it has no live row.
    *
-   * The comparison is `>=` rather than equality because collection can lower the user's maximum:
-   * when the newest row is a tombstone every device has committed, collecting it drops that maximum
-   * below the very acknowledgements that authorized the delete, and equality would then report a
-   * fully caught up device as behind.
+   * Compares with `>=`: collection can lower the user's maximum below the acknowledgements that
+   * authorized the delete, and equality would then report a caught up device as behind.
    */
   internal suspend fun deviceStatus(userId: UserId, deviceId: DeviceId): Boolean? =
     inTransaction { connection ->
@@ -632,8 +596,8 @@ internal class SyncStore(
    * The highest revision [userId] owns across [PER_USER_TABLES], or [Revision.ZERO] when they own
    * nothing.
    *
-   * Per user, and never the `sync_revision` sequence itself: that counter is global, so comparing
-   * against it would report every device as behind forever.
+   * Never reads the global `sync_revision` sequence, which would report every device as behind
+   * forever.
    */
   private fun Connection.highestRevision(userId: UserId): Revision {
     val union =
@@ -650,9 +614,7 @@ internal class SyncStore(
     }
   }
 
-  /**
-   * Forces a device's position, so the floor boundaries are reachable without paging. Test only.
-   */
+  /** Forces a device's position so the floor boundaries are reachable without paging. Test only. */
   internal suspend fun setPositionForTest(
     userId: UserId,
     deviceId: DeviceId,
@@ -709,13 +671,10 @@ internal class SyncStore(
       }
 
   /**
-   * Deletes every tombstone every registered device has confirmed committing, per user.
+   * Deletes the tombstones that every registered device of each user has acknowledged.
    *
-   * One transaction per user, never one spanning the loop: a single transaction over every user
-   * would hold every user's advisory lock at once and block all pushes for as long as this ran.
-   *
-   * Idempotent, so two instances firing on the same schedule are safe. The second takes the same
-   * per user lock and finds nothing left to delete.
+   * Each user gets its own transaction, so no lock is held across all users. Idempotent, so
+   * overlapping scheduled runs are safe.
    */
   internal suspend fun collectTombstones() {
     for (userId in usersWithDevices()) {
@@ -724,8 +683,7 @@ internal class SyncStore(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        // One user's failure must not cost every later user in this run its collection, and the
-        // scheduled job must survive to run again tomorrow.
+        // One user's failure must not stop collection for later users.
         logger.error("Tombstone collection failed for user '{}', continuing", userId.value, e)
       }
     }
@@ -735,9 +693,8 @@ internal class SyncStore(
   private suspend fun collectTombstonesOf(userId: UserId) {
     inTransaction { connection ->
       connection.acquireUserLock(userId)
-      // Read under the lock that guards the delete below, never before it. A registration
-      // landing between an unlocked read and this block could reinstate a removed device at a
-      // position the floor written here is about to overtake.
+      // Read under the lock that guards the delete, so a concurrent registration cannot reinstate a
+      // removed device below the floor written here.
       val watermark = connection.watermarkOf(userId)
       // Either some device has committed nothing yet, or there is genuinely nothing to reclaim.
       if (watermark == null || watermark == Revision.ZERO) return@inTransaction
@@ -764,11 +721,10 @@ internal class SyncStore(
   }
 
   /**
-   * The lowest acknowledgement across [userId]'s devices that are still registered, or `null` when
-   * every one of them has been removed.
+   * The lowest acknowledgement across [userId]'s registered devices, or `null` when all were
+   * removed.
    *
-   * Removed devices are excluded, which is the whole point of removal: one lost install would
-   * otherwise hold this user's watermark down forever.
+   * Removed devices are excluded so one lost install cannot hold the watermark down forever.
    */
   private fun Connection.watermarkOf(userId: UserId): Revision? =
     prepareStatement(
@@ -794,13 +750,11 @@ internal class SyncStore(
   }
 
   /**
-   * Removes every row belonging to [userId].
+   * Removes every per user row belonging to [userId]. The shared `position` and `move_edge` rows
+   * stay, since other users reference them.
    *
-   * Only the per user tables. The shared `position` and `move_edge` rows stay, because they are
-   * append only and other users reference them.
-   *
-   * This is one half of account deletion. The identity itself lives with the auth provider and has
-   * to be removed there too; performing only one half leaves a resurrectable account.
+   * This is half of account deletion: the identity must also be removed from the auth provider, or
+   * the account can be resurrected.
    */
   internal suspend fun deleteUser(userId: UserId) {
     inTransaction { connection ->
@@ -814,12 +768,12 @@ internal class SyncStore(
   }
 
   /**
-   * Tombstones every live node, edge, repertoire and tag of [userId] and records the erase moment.
+   * Tombstones every live node, edge, repertoire and tag of [userId] and records the erase cutoff.
    * Settings are left alone. Returns the highest revision assigned, or [Revision.ZERO] when nothing
    * was live.
    *
-   * Each tombstone is stamped at least a millisecond after the row it replaces, so it beats that
-   * row on every device however far ahead its clock was.
+   * Tombstones are stamped at least a millisecond after the row they replace, so they win
+   * everywhere.
    *
    * @throws UnknownDeviceException [deviceId] has no row under [userId].
    * @throws ResyncRequiredException [deviceId] was removed and has fallen below the garbage
@@ -998,10 +952,8 @@ internal class SyncStore(
    * Writes [rows] under last write wins and returns the revisions assigned, skipping identical
    * replays.
    *
-   * Reads every stored counterpart in one locked query, resolves in memory, then writes the winners
-   * in one batch, so the number of round trips does not grow with [rows]. A row repeating an
-   * earlier key is resolved against that earlier winner. A losing row still advances the survivor's
-   * revision, so the pusher is served the survivor again.
+   * Round trips do not grow with [rows]. A losing row still advances the survivor's revision, so
+   * the pusher is served the survivor again.
    */
   private fun <R : SyncRow, K> Connection.applyAll(
     userId: UserId,
@@ -1104,10 +1056,7 @@ internal class SyncStore(
     }
 
   /**
-   * Serializes every push from [userId] against each other for the rest of the transaction.
-   *
-   * Without it, two concurrent pushes from the same user could each check a quota against the same
-   * stale count, both decide they are under the cap, and together push the user over it.
+   * Serializes pushes from [userId] for the rest of the transaction, so quota checks never race.
    */
   private fun Connection.acquireUserLock(userId: UserId) {
     prepareStatement("SELECT pg_advisory_xact_lock(hashtext(?))").use { statement ->
@@ -1143,18 +1092,10 @@ internal class SyncStore(
   }
 }
 
-/**
- * Refused because applying the batch would push some resource past its per user cap. Nothing in the
- * batch is stored, request row locks or not.
- */
+/** Refused when a batch would push some resource past its per user cap. Nothing is stored. */
 internal class QuotaExceededException(message: String) : Exception(message)
 
-/**
- * Locks the selected row for the rest of the transaction.
- *
- * Without it two concurrent pushes for one key both read the old row, both decide they win, and one
- * silently overwrites the other's decision.
- */
+/** Locks the selected rows until the transaction ends, so concurrent pushes cannot both win. */
 private const val FOR_UPDATE = " FOR UPDATE"
 
 /** Joins a `move_edge` row to the `position` rows at both its ends, keyed `po`/`pd`. */
@@ -1183,15 +1124,13 @@ private class StoredVersion(
  * @param K What identifies a row within the table once shared `position` and `move_edge` ids are
  *   resolved.
  * @property keyColumns Columns that, beside `user_id`, identify one row, in [keyParts] order.
- * @property payloadColumns Columns holding the row's own data, in [bindPayload] and [readPayload]
- *   order.
- * @property keyTypes The SQL type of each of [keyColumns], so a batch of keys binds as arrays.
+ * @property payloadColumns Row data columns, in [bindPayload] and [readPayload] order.
+ * @property keyTypes SQL type of each of [keyColumns], so a batch of keys binds as arrays.
  * @property keyParts Splits a key into one value per [keyColumns] entry.
  * @property readKey Rebuilds a key from [keyColumns], read from the given result set index.
- * @property bindPayload Binds a row's data to [payloadColumns], starting at the given parameter
- *   index.
- * @property readPayload Rebuilds the stored row from [payloadColumns], read from index `1`, taking
- *   its identity from the incoming row it is being resolved against.
+ * @property bindPayload Binds a row's data to [payloadColumns] from the given parameter index.
+ * @property readPayload Rebuilds the stored row, taking its identity from the incoming row it
+ *   resolves against.
  */
 private class SyncTable<R : SyncRow, K>(
   val table: String,
@@ -1204,10 +1143,7 @@ private class SyncTable<R : SyncRow, K>(
   val readPayload: (ResultSet, R, StoredVersion) -> R,
 ) {
 
-  /**
-   * Selects every row of one `user_id` whose key is among the given arrays, one per [keyColumns]
-   * entry, locking them. Reads payload, then version, then key columns.
-   */
+  /** Selects and locks the rows of one `user_id` whose keys appear in the given arrays. */
   val selectSql: String =
     "SELECT ${(payloadColumns + STORED_VERSION_COLUMNS + keyColumns).joinToString { "t.$it" }} " +
       "FROM $table t " +
@@ -1593,13 +1529,7 @@ private fun clockRefusal(kind: String, id: String) =
     reason = "updatedAt is further ahead of server time than the tolerance allows",
   )
 
-/**
- * Converts without losing precision.
- *
- * Going through `toEpochMilliseconds()` would truncate: `kotlin.time.Instant` carries nanoseconds
- * and `timestamptz` carries microseconds, so a millisecond round trip would silently move a
- * timestamp and a stored row would no longer be byte identical to the row that was sent.
- */
+/** Converts without losing precision: a millisecond round trip would alter the stored row. */
 private fun Instant.toTimestamp(): Timestamp =
   Timestamp.from(java.time.Instant.ofEpochSecond(epochSeconds, nanosecondsOfSecond.toLong()))
 

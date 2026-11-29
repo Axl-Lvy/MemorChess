@@ -17,11 +17,7 @@ import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 
-/**
- * Behavioural tests proving [TreeStore] marks the outbox dirty and stamps its [DeviceIdentity] on
- * every write path: [TreeStore.addMove], [TreeStore.addMoves], [TreeStore.updateCardState],
- * [TreeStore.deleteMove] and [TreeStore.deleteNode].
- */
+/** Proves [TreeStore] marks the outbox dirty and stamps [DeviceIdentity] on every write. */
 class TestTreeStoreSync {
 
   @OptIn(ExperimentalCoroutinesApi::class)
@@ -150,8 +146,7 @@ class TestTreeStoreSync {
 
   @Test
   fun deleteMoveTombstoneSurvivesTheFollowUpPersistOfTheSurvivingOrigin() = runTest {
-    // Regression coverage: deleteMove's persistNode(from) call, driven by a cache that has already
-    // dropped the removed edge, must not erase the tombstone deleteMove itself just wrote.
+    // A cache that already dropped the edge must not make persistNode(from) erase the tombstone.
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
     store.ensurePosition(PositionKey("start"), 0)
@@ -165,10 +160,8 @@ class TestTreeStoreSync {
 
   @Test
   fun deleteMoveThroughAColdCacheStillUpdatesHasGoodOutgoingAndQueuesTheNode() = runTest {
-    // Regression coverage: a second TreeStore over the same backing database starts with an empty
-    // cache, so "start" is not resident. deleteMove must resolve it through node() itself rather
-    // than relying on the caller having warmed it, or the follow up persistNode(from) is a
-    // documented no-op on a cache miss and hasGoodOutgoing silently goes stale.
+    // A fresh TreeStore has an empty cache, so deleteMove must resolve the start node itself.
+    // Otherwise the follow up persistNode(from) is a no-op and hasGoodOutgoing goes stale.
     val database = InMemoryDatabaseQueryManager()
     val store1 = newStore(database)
     store1.ensurePosition(PositionKey("start"), 0)

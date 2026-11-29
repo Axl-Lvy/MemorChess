@@ -9,7 +9,6 @@ import proj.memorchess.axl.core.interactions.InteractionsManager
 /**
  * Holds and manages the state of the chess board grid for UI rendering and interactions.
  *
- * @property inverted Whether the board is displayed inverted.
  * @property interactionsManager The manager handling board interactions and game state.
  */
 class BoardGridState(val inverted: Boolean, val interactionsManager: InteractionsManager) {

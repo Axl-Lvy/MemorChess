@@ -7,9 +7,6 @@ import androidx.compose.ui.Modifier
  * Slots filled by [proj.memorchess.axl.ui.components.board.control.TrainingBoardPage] and consumed
  * by the Kinetic Training layouts ([PortraitTrainingLayout], [LandscapeTrainingLayout]).
  *
- * The Kinetic training design is deliberately minimal: a 3-counter row at the top, a thin progress
- * rail, an optional moves trail, the board, and a control bar at the bottom.
- *
  * @property board Renders the board shell + chess board. Receives a [Modifier] sized to its slot.
  * @property counters Renders the 3-counter row (SUCCESS / FAIL / LEFT).
  * @property progress Renders the [proj.memorchess.axl.ui.components.training.KineticProgressRail].

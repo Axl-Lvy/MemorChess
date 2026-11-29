@@ -14,9 +14,7 @@ import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
 
-/**
- * How [SyncApplier] derives a move's effective marking and existence from pulled holds and tags.
- */
+/** How [SyncApplier] derives a move's effective marking and existence from holds and tags. */
 class TestSyncApplierHolders {
 
   private val now = Instant.parse("2026-01-01T00:00:00Z")

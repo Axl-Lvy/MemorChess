@@ -2,10 +2,7 @@ package proj.memorchess.axl.core.auth
 
 import com.russhwolf.settings.Settings
 
-/**
- * One in-flight wasmJs redirect sign-in attempt: the PKCE verifier and CSRF state generated before
- * navigating to the authorization URL, plus the hash to return to once it completes.
- */
+/** A wasmJs redirect sign in in progress: its PKCE verifier, CSRF state and return hash. */
 internal data class PendingOidcRedirect(
   val state: String,
   val codeVerifier: String,
@@ -13,11 +10,9 @@ internal data class PendingOidcRedirect(
 )
 
 /**
- * Persists at most one [PendingOidcRedirect] across the full page reload the wasmJs redirect flow
- * requires. Backed by [Settings], same store [OidcTokenStore] uses. A new [save] overwrites any
- * earlier abandoned attempt, so no explicit expiry is needed; two tabs starting sign in
- * concurrently share this one record and the first to finish invalidates the other, an accepted
- * limitation for this app's traffic (see the design spec).
+ * Stores at most one [PendingOidcRedirect] across the page reload. A new [save] overwrites an
+ * earlier attempt. Two tabs signing in at once share the record, so the first to finish invalidates
+ * the other.
  */
 internal class PendingOidcRedirectStore(private val settings: Settings) {
 

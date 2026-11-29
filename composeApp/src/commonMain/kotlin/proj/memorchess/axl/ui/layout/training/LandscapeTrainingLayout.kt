@@ -13,8 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Landscape Training layout — same single centered column as the portrait layout, with looser
- * padding and slightly larger gutter spacing. The board still dominates the central area.
+ * Landscape Training layout: the portrait column with looser padding.
  *
  * @param modifier Modifier applied to the outer [Column].
  * @param content Slot bag rendered into this layout.

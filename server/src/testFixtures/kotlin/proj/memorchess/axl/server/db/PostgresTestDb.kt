@@ -7,11 +7,8 @@ import org.testcontainers.containers.PostgreSQLContainer
 import proj.memorchess.axl.server.auth.UserId
 
 /**
- * One Postgres container shared by the whole test run.
- *
- * Starting a container per test class costs seconds each. Tests isolate themselves with a distinct
- * user id instead, which is realistic: the store is multi tenant by design, and the only global
- * state is the shared `position` and `move_edge` tables, which are append only.
+ * One Postgres container shared by the whole test run, since starting one per test class costs
+ * seconds. Tests isolate themselves with a distinct user id, as the store is multi tenant.
  */
 internal object PostgresTestDb {
 

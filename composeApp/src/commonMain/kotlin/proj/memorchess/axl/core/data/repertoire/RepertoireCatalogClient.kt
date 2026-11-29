@@ -14,20 +14,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 
 /**
- * HTTP client for the remote repertoire catalog.
+ * HTTP client for the remote repertoire catalog served by `:server`. Every failure is mapped to a
+ * typed [CatalogResult].
  *
- * Served by `:server` at [DEFAULT_BASE_URL] (`manifest.json`, `<id>/versions/<version>/moves`); the
- * catalog is populated by users publishing their own repertoires (see `RepertoirePublishClient`),
- * not by any static file source.
- *
- * Responses are read as plain text, then decoded here: the manifest with kotlinx.serialization
- * (unknown fields tolerated) and move lists, both with kotlinx.serialization. Every failure is
- * mapped to a typed [CatalogResult] so callers never have to inspect Ktor exceptions — except
- * [reportInstall], a fire and forget write with no result to map, since a caller's own install
- * outcome must never depend on this telemetry succeeding.
- *
- * @param httpClient The Ktor client used for requests.
- * @param baseUrl Root URL of the catalog, without a trailing slash. Injectable for tests.
+ * @param baseUrl Root URL of the catalog, without a trailing slash.
  */
 class RepertoireCatalogClient(
   private val httpClient: HttpClient,
@@ -37,13 +27,9 @@ class RepertoireCatalogClient(
   private val json = Json { ignoreUnknownKeys = true }
 
   /**
-   * Fetches and validates `manifest.json` from the catalog root.
+   * Fetches `manifest.json`. An unsupported schema version is reported as malformed.
    *
-   * A manifest whose `schemaVersion` differs from 2 is reported as
-   * [CatalogResult.MalformedManifest]; see [RepertoireManifest] for the rationale.
-   *
-   * @param bypassCache Asks every HTTP cache on the way (the browser's included) to revalidate with
-   *   the server instead of answering from a cached copy.
+   * @param bypassCache Asks HTTP caches to revalidate with the server.
    */
   suspend fun fetchManifest(bypassCache: Boolean = false): CatalogResult<RepertoireManifest> {
     val body =
@@ -70,13 +56,8 @@ class RepertoireCatalogClient(
   /**
    * Fetches the moves of version [version] of the repertoire [id].
    *
-   * A body that does not decode, or that holds no move at all, is reported as
-   * [CatalogResult.MalformedRepertoire].
-   *
-   * @param onProgress Reports the fraction of the response body downloaded so far, from the
-   *   underlying Ktor client's byte counter. Never called at all when the server's response carries
-   *   no `Content-Length` (there is then nothing to divide by), so a caller must not assume it
-   *   fires even once.
+   * @param onProgress Reports download progress as a `0f`..`1f` fraction. It is not called at all
+   *   when the response has no `Content-Length`.
    */
   suspend fun fetchMoves(
     id: String,
@@ -102,12 +83,7 @@ class RepertoireCatalogClient(
     return CatalogResult.Ok(moves)
   }
 
-  /**
-   * Reports one completed install of the repertoire [id], for the anonymous popularity counter the
-   * catalog's `downloadCount` field carries (see [RepertoireDescriptor.downloadCount]'s KDoc). Best
-   * effort: a network failure or a non success HTTP status is logged and otherwise swallowed, never
-   * thrown, so a caller's own install outcome is never disturbed by this being unreachable.
-   */
+  /** Reports one install of [id] to the catalog's popularity counter. Best effort, never throws. */
   suspend fun reportInstall(id: String) {
     try {
       val response = httpClient.post("$baseUrl/$id/installs")
@@ -161,7 +137,7 @@ class RepertoireCatalogClient(
   }
 
   private companion object {
-    /** Deliberately unresolvable; see the class doc. */
+    /** Unresolvable placeholder, so a missing URL override fails as an error. */
     const val DEFAULT_BASE_URL = "https://chess.invalid/v1/repertoires"
     const val MANIFEST_FILE = "manifest.json"
     const val SUPPORTED_SCHEMA_VERSION = 2

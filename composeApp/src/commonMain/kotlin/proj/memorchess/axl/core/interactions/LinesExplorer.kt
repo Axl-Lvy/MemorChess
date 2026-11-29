@@ -26,24 +26,14 @@ import proj.memorchess.axl.core.scheduling.SchedulingAlgorithm
 /**
  * Free exploration of stored openings backed by a [TreeStore].
  *
- * Under demand paging every graph read is a suspend [TreeStore.node] / [TreeStore.computeState]
- * lookup, so [back], [forward], [reset] and [getNextMoves] are `suspend`. [state] starts at
- * [NodeState.UNKNOWN] (the same value an unresolved position computes to, so the first frame is
- * consistent) and is filled by [initState] from the page's loading phase, then recomputed after
- * every navigation step.
+ * [state] starts at [NodeState.UNKNOWN] and is filled by [initState]. It stays unscoped even in a
+ * scoped session; only [getNextMoves] is narrowed.
  *
- * [state]/[NodeState] stay unscoped even in a scoped session: the board's good/bad indicator still
- * aggregates every incoming edge regardless of tag. Making that scope pure would need an async, tag
- * filtered variant of [proj.memorchess.axl.core.graph.Node.computeState], evaluated per incoming
- * edge; deferred as a follow up, since the feature's actual gate is which moves [getNextMoves]
- * offers and a scoped trainer accepts, not the color indicator.
+ * Saving holds the whole line manually, so moves brought in by an installed repertoire become the
+ * user's own.
  *
- * Saving holds the line manually: every move from the starting position to the saved one gets the
- * user's own marking, so a move an installed repertoire brought in becomes the user's own.
- *
- * @param repertoireScope When not `null`, [getNextMoves] narrows to edges tagged with this
- *   repertoire, and saving a line tags the genuinely new moves this session played on it with this
- *   repertoire. `null` behaves exactly as before this parameter existed.
+ * @param repertoireScope When not `null`, narrows [getNextMoves] to this repertoire and tags the
+ *   new moves of a saved line with it.
  */
 open class LinesExplorer(
   position: PositionKey? = null,
@@ -65,20 +55,16 @@ open class LinesExplorer(
     protected set
 
   /**
-   * Seeds the starting position into the cache and computes the initial [state] from it. Called
-   * once from the page's loading phase because both halves suspend (they go through the bounded
-   * cache, under its lock).
-   *
-   * The seed lives here rather than in an `init` block: the store's cache is shared across screens,
-   * so by construction time a load of the starting position may already be in flight, and an
-   * unguarded write would let that load's finalization drop the seeded node again.
+   * Seeds the starting position and computes the initial [state]. Called once on load, not from
+   * `init`: the store's cache is shared across screens, so a load of the start may already be in
+   * flight and an unguarded write would let its finalization drop the seeded node.
    */
   suspend fun initState() {
     treeStore.ensurePosition(startPosition, 0)
     state = treeStore.computeState(startPosition, arrivedFrom = null)
   }
 
-  /** Walk one move backward, falling back to the parent of [navigation.current] when at root. */
+  /** Walks one move back, or to the parent of the current position at the root. */
   suspend fun back() {
     val popped = navigation.back()
     if (popped == null) {
@@ -126,9 +112,8 @@ open class LinesExplorer(
   }
 
   /**
-   * Classified outgoing moves at the current position sorted by SAN, each with the review state of
-   * the card that trains it, narrowed to [repertoireScope] when this session is scoped (any
-   * [Edge.isGood] value passes, so a known trap the repertoire teaches to counter still shows).
+   * Outgoing moves at the current position sorted by SAN, narrowed by [repertoireScope]. Any
+   * [Edge.isGood] value passes, so a known trap the repertoire teaches to counter still shows.
    */
   suspend fun getNextMoves(): List<Continuation> {
     val node = treeStore.node(navigation.current) ?: return emptyList()
@@ -143,10 +128,7 @@ open class LinesExplorer(
       .map { edge -> Continuation(edge.move, reviewCard(node, edge)?.let { review(it, now) }) }
   }
 
-  /**
-   * The card that trains [edge]: [origin]'s own for a good move, otherwise the destination's when
-   * the user has a good move there.
-   */
+  /** The card that trains [edge]: the origin's own for a good move, else the destination's. */
   private suspend fun reviewCard(origin: Node, edge: Edge): CardState? {
     if (edge.isGood == true) return origin.cardState
     val destination = treeStore.node(edge.to) ?: return null
@@ -177,8 +159,7 @@ open class LinesExplorer(
     val origin = navigation.current
     val destination = engine.toPositionKey()
     val originDepth = navigation.depth
-    // Replaying a known move writes nothing: re-upserting it would turn a move an installed
-    // repertoire holds into a manual hold.
+    // Replaying a known move writes nothing, so an installed move does not become a manual hold.
     val edge =
       treeStore.node(origin)?.outgoing?.get(move)
         ?: treeStore
@@ -196,11 +177,10 @@ open class LinesExplorer(
   }
 
   /**
-   * Classifies the current line and holds it manually. The walk back alternates: the move reaching
-   * the current position and every second move before it are good; the others keep the marking the
-   * user sees, or turn bad when unclassified. Off line moves into a position on the line turn good
-   * only when the user already holds them. The line above the session's root is held at the
-   * markings it shows, and a scoped session then tags the new moves of the saved line.
+   * Holds the current line manually. Walking back, the move reaching the current position and every
+   * second move before it are good; the others keep the marking the user sees, or turn bad when
+   * unclassified. Off line moves into a line position turn good only when the user already holds
+   * them. A scoped session then tags the new moves of the saved line.
    */
   suspend fun save() {
     val path = navigation.getBackPath()
@@ -223,11 +203,7 @@ open class LinesExplorer(
     toastRenderer.info(Res.string.toast_saved)
   }
 
-  /**
-   * Holds the line above [root] manually so the saved line stays connected to the starting position
-   * through manual holds: while no move into the position is held, holds the one from the
-   * shallowest origin at the marking it shows.
-   */
+  /** Holds the line above [root] so the saved line stays connected to the starting position. */
   private suspend fun holdLineAbove(root: PositionKey) {
     var position = root
     val visited = mutableSetOf<PositionKey>()
@@ -264,12 +240,9 @@ open class LinesExplorer(
   }
 
   /**
-   * Recursively deletes a subtree rooted at [position] when the edge being removed was its only
-   * remaining incoming edge. Convergent positions reachable through other parents stay put.
-   *
-   * Each visited position is resolved through [TreeStore.node] so a paged out descendant is pulled
-   * in on demand before being walked. Bounded by the subtree size, the same row count the delete
-   * itself touches.
+   * Deletes the subtree at [position] when its last incoming edge is removed. Positions that other
+   * parents still reach are kept. Each visited node is resolved through the store, so a paged out
+   * descendant is loaded before it is walked.
    */
   private suspend fun cascadeDeleteFromPrevious(position: PositionKey, viaEdge: Edge) {
     treeStore.deleteMove(viaEdge.from, viaEdge.move)
@@ -282,11 +255,7 @@ open class LinesExplorer(
     }
   }
 
-  /**
-   * Measures what [delete] would remove starting at the current position, bounded by the backend's
-   * cap. A descendant is counted only when it is not convergent (the subtree being deleted is its
-   * sole set of parents), matching [delete]'s cascade rule.
-   */
+  /** Measures what [delete] would remove from the current position, bounded by the backend cap. */
   suspend fun calculatePruneImpact(): PruneImpact = treeStore.pruneImpact(navigation.current)
 
   private enum class ClassifyMode {
@@ -296,10 +265,7 @@ open class LinesExplorer(
     BAD_IF_UNKNOWN,
   }
 
-  /**
-   * Holds the move into [position] that lies on the saved line, at the marking [mode] gives it.
-   * Other moves into [position] change only when the user already holds them.
-   */
+  /** Holds the move into [position] that lies on the saved line, marked according to [mode]. */
   private suspend fun classifyIncoming(
     position: PositionKey,
     depth: Int,
