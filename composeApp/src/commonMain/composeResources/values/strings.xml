@@ -44,6 +44,9 @@
 
   <!-- Settings: controls -->
   <string name="settings_move_animation">Move animation</string>
+  <string name="settings_move_animation_none">No animation</string>
+  <string name="settings_move_animation_fast">Fast</string>
+  <string name="settings_move_animation_normal">Normal</string>
   <string name="settings_reduce_motion">Reduce motion</string>
   <string name="settings_eval_bar">Evaluation bar</string>
   <string name="settings_best_move_arrow">Best-move arrow</string>
@@ -53,10 +56,7 @@
   <string name="settings_fuzz">Spread review intervals (fuzz)</string>
   <string name="settings_max_new_moves_per_day">New moves per day</string>
   <string name="settings_max_total_moves_per_day">Total moves per day</string>
-  <string name="settings_unit_ms">ms</string>
   <string name="settings_unit_seconds">s</string>
-  <string name="settings_slider_zero">0</string>
-  <string name="settings_move_animation_max">2000ms</string>
   <string name="settings_engine_depth_min">5</string>
   <string name="settings_engine_depth_infinite">∞</string>
   <string name="settings_auto_advance_min">0s</string>
