@@ -29,7 +29,7 @@ import memorchess.composeapp.generated.resources.description_board_piece
 import memorchess.composeapp.generated.resources.description_board_tile
 import org.jetbrains.compose.resources.stringResource
 import proj.memorchess.axl.core.config.CHESS_BOARD_COLOR_SETTING
-import proj.memorchess.axl.core.config.MOVE_ANIMATION_DURATION_SETTING
+import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardUtils
 import proj.memorchess.axl.core.engine.TileColor
@@ -68,7 +68,7 @@ fun BoardGrid(
   val scope = rememberCoroutineScope()
   val tilePositions = remember { mutableMapOf<BoardLocation, DpOffset>() }
 
-  val animationDuration = MOVE_ANIMATION_DURATION_SETTING.getValue()
+  val animationDuration = MOVE_ANIMATION_SPEED_SETTING.getValue().duration
 
   // Hoisted here, rather than into DrawTileGrid alongside the other overlay animatables, purely
   // for z order: BoardGrid composes DrawTileGrid, then DrawPieceGrid, then BestMoveArrow, so a

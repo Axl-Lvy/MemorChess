@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,8 @@ import proj.memorchess.axl.ui.theme.LocalKineticTypography
  * @param label maps a value to its main display label.
  * @param subtext optional mapping from a value to a small uppercase caption shown beneath the
  *   label; pass `null` to omit the caption row entirely.
+ * @param icon optional mapping from a value to an icon drawn left of the label in the label color;
+ *   pass `null` for text-only segments.
  * @param enabled when false, clicks are disabled and the control is rendered at 0.5 alpha.
  */
 @Composable
@@ -72,6 +77,7 @@ fun <T> KineticSegmentedControl(
   modifier: Modifier = Modifier,
   label: (T) -> String,
   subtext: ((T) -> String)? = null,
+  icon: ((T) -> ImageVector)? = null,
   enabled: Boolean = true,
 ) {
   val palette = LocalKineticPalette.current
@@ -102,6 +108,7 @@ fun <T> KineticSegmentedControl(
       KineticSegment(
         label = label(option),
         subtext = subtext?.invoke(option),
+        icon = icon?.invoke(option),
         isActive = option == selected,
         enabled = enabled,
         onClick = { onSelect(option) },
@@ -116,6 +123,7 @@ fun <T> KineticSegmentedControl(
  *
  * @param label main display label.
  * @param subtext optional uppercase caption shown beneath the label.
+ * @param icon optional icon drawn left of the label.
  * @param isActive whether this segment is the selected one.
  * @param enabled whether clicks are accepted.
  * @param onClick invoked when the segment is tapped.
@@ -124,6 +132,7 @@ fun <T> KineticSegmentedControl(
 private fun RowScope.KineticSegment(
   label: String,
   subtext: String?,
+  icon: ImageVector?,
   isActive: Boolean,
   enabled: Boolean,
   onClick: () -> Unit,
@@ -166,11 +175,28 @@ private fun RowScope.KineticSegment(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
       ) {
-        Text(text = label)
+        SegmentLabel(label = label, icon = icon)
         if (subtext != null) {
           Text(text = subtext.uppercase(), style = typography.labelSm.copy(color = subtextColor))
         }
       }
     }
+  }
+}
+
+/** A segment's main label, preceded by [icon] when one is given. */
+@Composable
+private fun SegmentLabel(label: String, icon: ImageVector?) {
+  if (icon == null) {
+    Text(text = label)
+    return
+  }
+  Row(
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    // Decorative: the label right beside it already names the option.
+    Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(14.dp))
+    Text(text = label)
   }
 }
