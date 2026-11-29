@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: owner-auto-approve-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   approve:
@@ -57,8 +57,8 @@ jobs:
           persist-credentials: false
 
       # Approvals are dismissed on every push, including auto-update merging master in. Re-approve
-      # such a push only when the approver had approved the previous head and the merge left the
-      # PR's own change exactly as it was.
+      # such a push only when the approver had approved the previous head and the new head is
+      # exactly a clean merge of a master commit into it. Any failing command fails closed.
       - name: Check auto-update merge
         id: gate
         env:
@@ -69,26 +69,27 @@ jobs:
             echo "approve=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-
-          approved_before=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq "[.[] | select(.user.login == \"$APPROVER\" and .commit_id == \"$BEFORE\"
-                   and (.state == \"APPROVED\" or .state == \"DISMISSED\"))] | length")
-          if [ "$approved_before" -eq 0 ]; then
-            echo "::notice::Previous head $BEFORE was not approved; leaving this push to the owner."
+          deny() {
+            echo "::notice::$1 Leaving this push to the owner."
             echo "approve=false" >> "$GITHUB_OUTPUT"
             exit 0
-          fi
+          }
+
+          approvals=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq ".[] | select(.user.login == \"$APPROVER\" and .commit_id == \"$BEFORE\"
+                  and (.state == \"APPROVED\" or .state == \"DISMISSED\")) | .id")
+          [ -n "$approvals" ] || deny "Previous head $BEFORE was not approved."
 
           git fetch --no-tags --quiet origin "$BEFORE" "$HEAD_SHA" "$BASE_REF"
-          first_parent=$(git rev-parse "$HEAD_SHA^1")
-          change_id() {
-            git diff -U0 "$(git merge-base "origin/$BASE_REF" "$1")" "$1" | git patch-id --stable | cut -d' ' -f1
-          }
-          if [ "$first_parent" != "$BEFORE" ] || [ "$(change_id "$BEFORE")" != "$(change_id "$HEAD_SHA")" ]; then
-            echo "::notice::auto-update push changed the PR's own diff; leaving it to the owner."
-            echo "approve=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          read -r _ first second extra <<< "$(git rev-list --no-walk --parents "$HEAD_SHA")"
+          { [ "$first" = "$BEFORE" ] && [ -n "$second" ] && [ -z "$extra" ]; } \
+            || deny "Head is not a two-parent merge onto the previous head."
+          git merge-base --is-ancestor "$second" "origin/$BASE_REF" \
+            || deny "Merged commit is not on $BASE_REF."
+          clean_tree=$(git merge-tree --write-tree "$BEFORE" "$second") \
+            || deny "Merging $BASE_REF conflicts."
+          [ "$clean_tree" = "$(git rev-parse "$HEAD_SHA^{tree}")" ] \
+            || deny "Head differs from a clean merge of $BASE_REF."
           echo "approve=true" >> "$GITHUB_OUTPUT"
 
       - name: Approve
