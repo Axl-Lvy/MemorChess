@@ -3,13 +3,14 @@ name: Owner Auto Approve
 # The ruleset needs one code-owner approval and GitHub never lets an author approve their own
 # pull request, so the owner's PRs could not auto-merge. A machine-user code owner approves them
 # here; every other author (agent Apps, collaborators, bots) still needs the owner's review.
+# The ruleset keeps approvals across pushes, so approving once when the PR opens is enough.
 #
 # pull_request_target runs this file as it is on master, never a PR's copy, and no PR code is
 # ever executed. The approver token lives in the owner-approval environment, which only master
 # may use, so a workflow pushed on a PR branch cannot read it.
 on:
   pull_request_target:
-    types: [ opened, reopened, synchronize, ready_for_review ]
+    types: [ opened, reopened, ready_for_review ]
 
 permissions:
   contents: read
@@ -21,82 +22,23 @@ concurrency:
 
 jobs:
   approve:
-    # Only the owner's PRs from this repository, and only when the owner (or the auto-update
-    # bot merging master, checked below) made the change that triggered the run.
     if: >
       github.event.pull_request.user.login == github.repository_owner &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !startsWith(github.event.pull_request.head.ref, 'agent/') &&
       !github.event.pull_request.draft &&
-      (github.event.sender.login == github.repository_owner ||
-       (github.event.sender.login == 'auto-update[bot]' && github.event.action == 'synchronize'))
+      github.event.sender.login == github.repository_owner
     runs-on: ubuntu-latest
     environment: owner-approval
-    env:
-      REPO: ${{ github.repository }}
-      PR: ${{ github.event.pull_request.number }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      BEFORE: ${{ github.event.before }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      SENDER: ${{ github.event.sender.login }}
-      OWNER: ${{ github.repository_owner }}
     steps:
-      - name: Resolve approver
-        id: approver
-        if: env.SENDER != env.OWNER
-        env:
-          GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}
-        run: echo "login=$(gh api user --jq .login)" >> "$GITHUB_OUTPUT"
-
-      # Checks out master only; the PR's commits are fetched as objects to diff, never run.
-      - name: Check out base
-        if: env.SENDER != env.OWNER
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # Approvals are dismissed on every push, including auto-update merging master in. Re-approve
-      # such a push only when the approver had approved the previous head and the new head is
-      # exactly a clean merge of a master commit into it. Any failing command fails closed.
-      - name: Check auto-update merge
-        id: gate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APPROVER: ${{ steps.approver.outputs.login }}
-        run: |
-          if [ "$SENDER" = "$OWNER" ]; then
-            echo "approve=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          deny() {
-            echo "::notice::$1 Leaving this push to the owner."
-            echo "approve=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-
-          approvals=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq ".[] | select(.user.login == \"$APPROVER\" and .commit_id == \"$BEFORE\"
-                  and (.state == \"APPROVED\" or .state == \"DISMISSED\")) | .id")
-          [ -n "$approvals" ] || deny "Previous head $BEFORE was not approved."
-
-          git fetch --no-tags --quiet origin "$BEFORE" "$HEAD_SHA" "$BASE_REF"
-          read -r _ first second extra <<< "$(git rev-list --no-walk --parents "$HEAD_SHA")"
-          { [ "$first" = "$BEFORE" ] && [ -n "$second" ] && [ -z "$extra" ]; } \
-            || deny "Head is not a two-parent merge onto the previous head."
-          git merge-base --is-ancestor "$second" "origin/$BASE_REF" \
-            || deny "Merged commit is not on $BASE_REF."
-          clean_tree=$(git merge-tree --write-tree "$BEFORE" "$second") \
-            || deny "Merging $BASE_REF conflicts."
-          [ "$clean_tree" = "$(git rev-parse "$HEAD_SHA^{tree}")" ] \
-            || deny "Head differs from a clean merge of $BASE_REF."
-          echo "approve=true" >> "$GITHUB_OUTPUT"
-
       - name: Approve
-        if: steps.gate.outputs.approve == 'true'
         env:
           GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           gh api -X POST "repos/$REPO/pulls/$PR/reviews" \
             -f event=APPROVE -f commit_id="$HEAD_SHA" \
-            -f body="Auto-approved: authored by $OWNER, last pushed by $SENDER."
+            -f body="Auto-approved: authored by $OWNER."
