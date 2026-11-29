@@ -14,15 +14,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
- * Desktop OAuth launcher.
- *
- * Spins up a one shot HTTP server on `127.0.0.1:<random port>`, opens the system browser at the
- * Lichess authorize URL, and resumes with the authorization code as soon as Lichess redirects back
- * to `http://127.0.0.1:<port>/callback?code=...`.
- *
- * The caller must pass the loopback URL as the `redirect_uri` so Lichess sends the browser back
- * here. `[OAuthLauncher.launch]` ignores [redirectUri] for binding decisions and parses the port
- * out of it.
+ * Desktop OAuth launcher. Starts a one-shot HTTP server on a loopback port and opens the system
+ * browser at the authorize URL. Resumes with the code once Lichess redirects to `/callback`. The
+ * caller must pass the loopback URL as `redirectUri`: the port is parsed from it.
  */
 actual class OAuthLauncher {
 
@@ -86,9 +80,8 @@ actual class OAuthLauncher {
   }
 
   /**
-   * Falls back to the OS shell when AWT's [Desktop] integration is unavailable. Linux JDKs
-   * routinely return `false` from `Desktop.Action.BROWSE.isSupported()` outside of GNOME, so this
-   * path is the common one on Linux.
+   * Falls back to the OS shell when AWT's [Desktop] browse action is unsupported, which is common
+   * on Linux JDKs outside GNOME.
    */
   private fun tryShellBrowse(url: String): Boolean {
     val os = System.getProperty("os.name")?.lowercase().orEmpty()

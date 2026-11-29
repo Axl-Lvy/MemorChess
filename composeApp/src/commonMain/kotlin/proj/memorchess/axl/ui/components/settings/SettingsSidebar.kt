@@ -48,14 +48,7 @@ data class SettingsNavItem(val id: String, val label: StringResource, val number
 data class SettingsNavGroup(val title: StringResource, val sections: List<SettingsNavItem>)
 
 /**
- * Desktop sidebar nav for the Settings page. Mirrors the `.sidebar`, `.side-head`, `.sn-label`, and
- * `.sn-item` blocks from `design-proposals/kinetic-settings-desktop.html`.
- *
- * A 280.dp wide column listing [groups]. Each item is a clickable row carrying the section's number
- * and label. The currently selected item is highlighted with a filled 14.dp rounded row in a
- * `panel` background and an `ink` label color, rather than an accent border tick. Per the SHAPE
- * CONTRACT's edge-anchored chrome, the rail itself is bordered on its trailing (right) edge only —
- * a four-sided stroke on a full-height rail would double both the window edge and the content edge.
+ * Settings navigation column: grouped, clickable rows, with the selected row highlighted.
  *
  * @param groups Grouped nav items to render, in display order.
  * @param selectedId The id of the currently selected section, used for highlight.
@@ -80,7 +73,7 @@ fun SettingsSidebar(
         .fillMaxHeight()
         .background(palette.bg2)
         .drawBehind {
-          // Trailing-edge-only stroke (per the SHAPE CONTRACT), not a four-sided border.
+          // Stroke only the trailing edge.
           val strokePx = 1.5.dp.toPx()
           drawRect(
             color = palette.line,
@@ -127,7 +120,6 @@ private fun SidebarItem(item: SettingsNavItem, active: Boolean, onClick: () -> U
   Row(
     modifier =
       Modifier.fillMaxWidth()
-        // Outer inset so the pill doesn't touch the sidebar's own edges.
         .padding(horizontal = 10.dp)
         .clip(itemShape)
         .background(color = background, shape = itemShape)

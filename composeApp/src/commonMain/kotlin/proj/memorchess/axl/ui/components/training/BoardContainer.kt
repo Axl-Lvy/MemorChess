@@ -19,9 +19,7 @@ import proj.memorchess.axl.ui.components.board.registeredFlash
 /**
  * Wraps the chess board inside a [KineticBoardShell] for the Training page.
  *
- * Sizing strategy mirrors `ExploreBoardSection`: a [BoxWithConstraints] picks the smaller of the
- * available width/height so the shell stays square regardless of slot shape, then the inner [Board]
- * receives a `Modifier.fillMaxWidth().aspectRatio(1f)`.
+ * Keeps the shell square within the available space.
  *
  * @param inverted Whether to render the board from the black perspective.
  * @param trainer Active [InteractionsManager] handling clicks on the board.

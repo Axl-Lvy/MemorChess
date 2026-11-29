@@ -199,7 +199,7 @@ internal class TestSyncStorePushBatching {
     /** Kept under the per user repertoire cap, unlike the other resources. */
     const val REPERTOIRES = 100
 
-    /** Nowhere near the thousands a per row loop needs, and loose enough to survive refactors. */
+    /** Far below what a per-row loop needs, loose enough to survive refactors. */
     const val STATEMENT_BUDGET = 60
   }
 }

@@ -12,15 +12,11 @@ import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.scheduling.ReviewGrade
 
 /**
- * Trainer that drills a single position by asking the user to play one of its good outgoing moves.
+ * Drills one position by asking the user to play one of its good outgoing moves.
  *
- * @property node The position being trained.
- * @property repertoireScope When not `null`, a move is only accepted when it is also tagged with
- *   this repertoire, even when it is otherwise a correct, classified move. `null` behaves exactly
- *   as before this parameter existed.
- * @property callBackOnCorrect Called after each move with the [Edge] for a correct move (or `null`
- *   for an incorrect or unknown move), the square the move was played to, and, only for a wrong
- *   attempt with an in-scope good edge, the square that move should have landed on.
+ * @property repertoireScope When not `null`, only moves tagged with this repertoire are accepted.
+ * @property callBackOnCorrect Called after each move with the matching good [Edge] (or `null`), the
+ *   square played to, and the expected square after a wrong attempt.
  */
 class SingleMoveTrainer(
   private var node: Node,
@@ -32,15 +28,13 @@ class SingleMoveTrainer(
   private val treeStore: TreeStore by inject()
   private val tagStore: RepertoireTagStore by inject()
 
-  // Set once the card is graded AGAIN by a wrong move, a hint or a reveal, so nothing played or
-  // asked for afterwards grades it again.
+  // Set once the card is graded AGAIN, so later attempts do not grade it again.
   private var failed = false
   private var answered = false
 
   override suspend fun afterPlayMove(move: String) {
     answered = true
-    // Matched by resulting position, not SAN text: an edge imported as "Ngf3" before imports were
-    // normalized must still accept the "Nf3" the board plays.
+    // Matched by resulting position, so differently spelled SAN for the same move still matches.
     val playedPosition = engine.toPositionKey()
     val matchingEdge =
       node.outgoing.values.firstOrNull {
@@ -48,13 +42,14 @@ class SingleMoveTrainer(
       }
     val isCorrect = matchingEdge != null
 
-    val mover = engine.playerTurn.opponent // engine already advanced past this move
+    // The engine has already advanced past this move.
+    val mover = engine.playerTurn.opponent
     val playedSquare = BoardUtils.destinationSquare(move, mover)
     val correctSquare =
       if (isCorrect) null else expectedEdge()?.let { BoardUtils.destinationSquare(it.move, mover) }
 
     block()
-    // Settled before grading suspends, so a retry() racing the grade cannot drop the failure.
+    // Read before grading suspends, so a concurrent retry() cannot drop the failure.
     val alreadyFailed = failed
     if (!isCorrect) failed = true
     callBackOnCorrect(matchingEdge, playedSquare, correctSquare)
@@ -68,22 +63,22 @@ class SingleMoveTrainer(
   }
 
   /**
-   * Returns the square the expected move starts from, or `null` when there is no expected move or
-   * it was already answered. Grades the card [ReviewGrade.AGAIN] unless it already failed.
+   * The origin square of the expected move, or `null` when there is none or it was already
+   * answered. Grades the card [ReviewGrade.AGAIN] unless it already failed.
    */
   suspend fun hint(): BoardLocation? = assist()?.let { (from, _) -> from }
 
   /**
-   * Returns the origin and destination squares of the expected move, or `null` when there is no
-   * expected move or it was already answered. Grades the card [ReviewGrade.AGAIN] unless it already
-   * failed.
+   * The origin and destination squares of the expected move, or `null` when there is none or it was
+   * already answered. Grades the card [ReviewGrade.AGAIN] unless it already failed.
    */
   suspend fun reveal(): Pair<BoardLocation, BoardLocation>? = assist()
 
   private suspend fun assist(): Pair<BoardLocation, BoardLocation>? {
     if (answered) return null
     val edge = expectedEdge() ?: return null
-    if (answered) return null // a move landed while the scope lookup suspended
+    // A move may have landed while the scope lookup suspended.
+    if (answered) return null
     val start = GameEngine(node.positionKey)
     val squares =
       Pair(
@@ -97,7 +92,7 @@ class SingleMoveTrainer(
     return squares
   }
 
-  /** Puts the trained position back on the board for another attempt, keeping the card failed. */
+  /** Puts the position back on the board for another attempt, keeping the card failed. */
   fun retry() {
     engine = GameEngine(node.positionKey)
     answered = false
@@ -111,7 +106,7 @@ class SingleMoveTrainer(
   private suspend fun isInScope(edge: Edge) =
     repertoireScope == null || repertoireScope in tagStore.tagsFor(edge.from, edge.to)
 
-  /** Swaps the position the trainer drills. No op when the new node points at the same key. */
+  /** Switches to drilling [newNode], unless it is the position already shown. */
   fun updateNode(newNode: Node) {
     if (newNode.positionKey != node.positionKey || newNode.positionKey != engine.toPositionKey()) {
       node = newNode

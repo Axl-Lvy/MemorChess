@@ -51,17 +51,8 @@ import proj.memorchess.axl.ui.theme.LocalKineticTypography
 const val REPERTOIRE_VIEW_TEST_TAG = "repertoire_view"
 
 /**
- * Read only viewer for a single catalog repertoire.
- *
- * Fetches the repertoire's PGN every time it opens (no offline copy is kept), replays it into a
- * throwaway opening graph and lets the user navigate it on a board through [ExplorerContent] in
- * read-only mode: no save or delete, and only moves present in the PGN can be played. Works for any
- * repertoire whether or not it is installed, so it doubles as a preview before install.
- *
- * @param repertoireId Id of the repertoire to display, as listed in the catalog manifest.
- * @param catalog Resolves the descriptor (name, color, PGN path) from the manifest.
- * @param client Downloads and parses the PGN.
- * @param cachedExplorer Backs the Lichess opening explorer panels of [ExplorerContent].
+ * Read-only viewer for a catalog repertoire, fetched on every open. Works whether or not it is
+ * installed, so it doubles as a preview.
  */
 @Composable
 fun RepertoireView(

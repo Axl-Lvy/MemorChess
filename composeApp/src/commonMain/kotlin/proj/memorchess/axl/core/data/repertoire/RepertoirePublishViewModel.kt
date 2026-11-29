@@ -11,15 +11,10 @@ import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.graph.RepertoireExportResult
 
 /**
- * Drives one repertoire's publish lifecycle: publish, update (republish under the same slug), and
- * unpublish. Mirrors `RepertoireLibraryViewModel`'s shape: the collaborators are injected as
- * suspending functions so tests can substitute trivial fakes, production wiring binds
- * [proj.memorchess.axl.core.graph.RepertoireMoveExporter.export],
- * [proj.memorchess.axl.core.auth.AuthProvider.accessToken], [RepertoirePublishClient.publish] and
- * [RepertoirePublishClient.remove].
+ * Drives publishing one repertoire: publish, republish under the same slug, and unpublish.
  *
- * @param localId The repertoire's local id (`DataRepertoire.id`), distinct from its public slug.
- * @param scope Scope tied to the screen's lifecycle (use `rememberCoroutineScope` in Compose).
+ * @param localId The repertoire's local id, distinct from its public slug.
+ * @param scope Scope tied to the screen's lifecycle.
  */
 class RepertoirePublishViewModel(
   private val localId: String,
@@ -54,7 +49,7 @@ class RepertoirePublishViewModel(
     scope.launch { runPublish(slug, title, description, side) }
   }
 
-  /** Unpublishes [localId]'s currently published slug. A no-op state wise when never published. */
+  /** Unpublishes the current slug. Does nothing when the repertoire is not published. */
   fun remove() {
     val slug = (internalState.value as? PublishState.Published)?.slug ?: return
     internalState.value = PublishState.Removing
@@ -112,10 +107,7 @@ class RepertoirePublishViewModel(
     }
   }
 
-  /**
-   * Checks [export] against the shared [RepertoirePublishLimits] before it ever reaches the
-   * network. Returns `null` when every cap is satisfied.
-   */
+  /** Checks [export] against [RepertoirePublishLimits]. Returns `null` when within the caps. */
   private fun exportCapProblem(export: RepertoireExportResult.Moves): PublishError? =
     when {
       export.moves.size > RepertoirePublishLimits.MAX_REPERTOIRE_MOVES ->
@@ -138,8 +130,7 @@ class RepertoirePublishViewModel(
         fail(PublishError.RateLimited)
         null
       }
-      // TokenResult.Failed.Terminal means the session is already cleared; SignedOut is the same
-      // terminal state the UI shows for it.
+      // Terminal means the session is already cleared, which is the signed out state.
       TokenResult.SignedOut,
       TokenResult.Failed.Terminal -> {
         fail(PublishError.SignedOut)

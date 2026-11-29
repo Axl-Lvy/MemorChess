@@ -7,18 +7,15 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 
 /**
- * Plans what removing holds deletes: every candidate move left with no holder, then, from each
- * position other than the start left with no live incoming move, every outgoing move whatever holds
- * it, recursively, together with the position. Reads storage only and writes nothing.
+ * Plans which moves and positions to delete once holds are removed: every candidate move left with
+ * no holder, then, from each non start position left with no live incoming move, every outgoing
+ * move whatever holds it, recursively, with the position. Reads storage only.
  *
  * @param database The persistence backend the holders and moves are read from.
  */
 class HolderCleanup(private val database: DatabaseQueryManager) {
 
-  /**
-   * Plans the deletions once [candidates] may have lost holders, reading holders as stored with
-   * [overlay] applied on top.
-   */
+  /** Plans the deletions for [candidates], reading holders as stored with [overlay] applied. */
   suspend fun plan(candidates: Collection<TaggedEdge>, overlay: HoldOverlay? = null): CleanupPlan =
     Planning(overlay).run(candidates)
 
@@ -89,8 +86,8 @@ class HolderCleanup(private val database: DatabaseQueryManager) {
 }
 
 /**
- * Holds of [repertoireId] simulated over the stored ones: dead on [dropped], live on [added], whose
- * moves also count as live incoming moves of their destinations.
+ * Simulated holds of [repertoireId]: [dropped] ones are removed, [added] ones are created and also
+ * count as live incoming moves of their destinations.
  */
 data class HoldOverlay(
   val repertoireId: String,
@@ -107,8 +104,8 @@ data class HoldOverlay(
 }
 
 /**
- * What a cleanup changes: the live [moves] and the [positions] it deletes, in deletion order, and
- * the [remarked] candidates something still holds, carrying their re-derived marking.
+ * What a cleanup deletes ([moves], [positions], in deletion order) and re-marks: [remarked] are
+ * candidates something still holds, carrying their re-derived marking.
  */
 data class CleanupPlan(
   val moves: List<DataMove>,

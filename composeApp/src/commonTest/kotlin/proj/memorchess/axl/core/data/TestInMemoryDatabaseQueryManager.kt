@@ -16,10 +16,6 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.test_util.drainAllNodes
 
-/**
- * Direct branch coverage for [InMemoryDatabaseQueryManager]: insert/query, soft deletes of both
- * positions and moves, incident-move tombstoning, erase, and the last-update aggregate.
- */
 class TestInMemoryDatabaseQueryManager {
 
   // A three position line start -e4-> key1 -e5-> key2, with the matching incident moves.
@@ -176,8 +172,6 @@ class TestInMemoryDatabaseQueryManager {
     database.insertNodes(node(key0, previous = listOf(), next = listOf(), updatedAt = nodeStamp))
     assertEquals(nodeStamp, database.getLastUpdate())
   }
-
-  // --- Bounded scheduling query surface ---
 
   private val now = Instant.fromEpochSeconds(1_000)
   private val dayStart = Instant.fromEpochSeconds(0)
@@ -389,8 +383,6 @@ class TestInMemoryDatabaseQueryManager {
     assertNull(database.findEligibleAmong(listOf(PositionKey("notDue")), dayEnd))
   }
 
-  // --- pruneImpact ---------------------------------------------------------------------
-
   /** Builds a node with the given outgoing edges; depth is irrelevant to the descendant count. */
   private fun countNode(key: PositionKey, previous: List<DataMove>, next: List<DataMove>) =
     DataNode(key, PreviousAndNextMoves(previous, next), CardStateFactory.new())
@@ -532,8 +524,6 @@ class TestInMemoryDatabaseQueryManager {
     )
   }
 
-  // --- getNodesPage -------------------------------------------------------------------------
-
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
   private suspend fun DatabaseQueryManager.pageAllKeys(limit: Int): List<PositionKey> {
     val visited = mutableListOf<PositionKey>()
@@ -671,9 +661,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun softDeletingAPositionBumpsUpdatedAt() = runTest {
     val database = seededLine()
-    // The fixture's own moves default to DateUtil.now() at construction time, so the stamp has to
-    // be strictly later than "now" to be provably the new maximum rather than coincidentally past
-    // it.
+    // Strictly later than the fixture's default now, so it is the provable new maximum.
     val stamp = proj.memorchess.axl.core.date.DateUtil.now() + kotlin.time.Duration.parse("P365D")
     database.deletePosition(key1, "device-a", 5L, stamp)
     assertEquals(stamp, database.getLastUpdate())
@@ -798,8 +786,6 @@ class TestInMemoryDatabaseQueryManager {
     )
   }
 
-  // --- Soft delete cascades to incident moves, and insertNodes never clobbers a tombstone --------
-
   @Test
   fun softDeletingAPositionCascadesTheTombstoneToIncidentMovesOnBothEnds() = runTest {
     val database = seededLine()
@@ -815,8 +801,7 @@ class TestInMemoryDatabaseQueryManager {
 
   @Test
   fun deletingMoveThroughTreeStorePersistDoesNotClobberTheTombstoneWrittenByDeleteMove() = runTest {
-    // Regression coverage for the insertNodes clobber bug: a delete call writes a tombstone, then a
-    // node persist derived from a cache that no longer has the edge must not erase it.
+    // A tombstone must survive a node persist made from a cache that no longer has the edge.
     val database = seededLine()
     database.deleteMove(key1, "e5", "device-a", 1L, Instant.fromEpochSeconds(1))
     // Simulate TreeStore.deleteMove's follow up persistNode(from): the cache no longer has the
@@ -840,8 +825,6 @@ class TestInMemoryDatabaseQueryManager {
       !database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5").isDeleted,
     )
   }
-
-  // --- Repertoire registry and edge tag CRUD -------------------------------------------------
 
   @Test
   fun insertRepertoireThenGetRepertoireReturnsIt() = runTest {
@@ -925,8 +908,6 @@ class TestInMemoryDatabaseQueryManager {
     assertEquals(emptyList(), database.edgesTaggedWith("italian-game"))
   }
 
-  // --- NodeRepertoireTrainable projection --------------------------------------------------
-
   @Test
   fun replaceTrainableRepertoiresOverwritesThePreviousMembershipSet() = runTest {
     val database = InMemoryDatabaseQueryManager()
@@ -1003,8 +984,6 @@ class TestInMemoryDatabaseQueryManager {
       database.getRepertoireMasterySnapshots(listOf("italian-game")).getValue("italian-game")
     assertEquals(RepertoireMasterySnapshot(0, 0, null), snapshot)
   }
-
-  // --- Scoped scheduling queries ---------------------------------------------------------
 
   @Test
   fun nextDueNewCardExcludesACardOutsideTheGivenRepertoire() = runTest {

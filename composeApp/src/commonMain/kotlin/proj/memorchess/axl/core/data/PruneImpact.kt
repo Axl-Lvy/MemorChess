@@ -3,10 +3,8 @@ package proj.memorchess.axl.core.data
 /**
  * What a recursive delete from one position would remove.
  *
- * @property positions Positions removed, the starting one included. Equals the walk's cap when the
- *   subtree is at least that large.
- * @property reviewedPositions How many of [positions] carry review history (reviewed at least
- *   once).
+ * @property positions Positions removed, including the starting one. Capped by the walk's limit.
+ * @property reviewedPositions How many of [positions] have been reviewed.
  */
 data class PruneImpact(val positions: Int, val reviewedPositions: Int) {
   companion object {

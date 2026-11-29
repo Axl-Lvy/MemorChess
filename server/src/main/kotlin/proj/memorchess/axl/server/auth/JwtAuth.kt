@@ -19,13 +19,10 @@ import proj.memorchess.axl.server.ServerConfig
 /** Name of the only authentication provider, referenced by every protected route. */
 internal const val SYNC_AUTH: String = "sync-jwt"
 
-/**
- * Longest `sub` accepted. Providers stay well under this; the cap exists so a forged token cannot
- * make the server key rows on an unbounded string.
- */
+/** Longest `sub` accepted, so a forged token cannot key rows on an unbounded string. */
 private const val MAX_SUBJECT_LENGTH = 255
 
-/** How many keys the JWKS cache holds. An issuer publishes one or two, plus one mid rotation. */
+/** Size of the JWKS key cache. */
 private const val JWKS_CACHE_SIZE = 10L
 
 /** How long a cached key stays usable before it is refetched. */
@@ -35,17 +32,14 @@ private const val JWKS_CACHE_TTL_MINUTES = 10L
 private const val JWKS_FETCHES_PER_MINUTE = 10L
 
 /**
- * The authenticated caller.
- *
- * @property userId The token's `sub`. Every per user row is keyed by this and by nothing the caller
- *   sent in a body or a query parameter.
+ * The authenticated caller. Every per user row is keyed by [userId] from the token's `sub`, never
+ * by anything the caller sent.
  */
 internal data class Caller(val userId: UserId)
 
 /**
- * Installs bearer token authentication under [SYNC_AUTH].
- *
- * `iss`, `aud`, `exp` and the signature are all checked, and no clock leeway is granted.
+ * Installs bearer token authentication under [SYNC_AUTH]. `iss`, `aud`, `exp` and the signature are
+ * all checked, with no clock leeway.
  */
 internal fun Application.installJwtAuth(config: ServerConfig, jwkProvider: JwkProvider) {
   install(Authentication) {
@@ -69,11 +63,7 @@ internal fun Application.installJwtAuth(config: ServerConfig, jwkProvider: JwkPr
   }
 }
 
-/**
- * The caller's user id.
- *
- * @throws IllegalArgumentException when read outside a route wrapped in [SYNC_AUTH].
- */
+/** The caller's user id. Throws outside a route wrapped in [SYNC_AUTH]. */
 internal val ApplicationCall.callerId: UserId
   get() =
     requireNotNull(principal<Caller>()) {
@@ -81,9 +71,7 @@ internal val ApplicationCall.callerId: UserId
       }
       .userId
 
-/**
- * The production key source: cached with a TTL, refetched on an unknown `kid`, and rate limited.
- */
+/** The production key source: cached, and rate limited on fetches. */
 internal fun jwksProvider(url: URI): JwkProvider =
   JwkProviderBuilder(url.toURL())
     .cached(JWKS_CACHE_SIZE, JWKS_CACHE_TTL_MINUTES, TimeUnit.MINUTES)

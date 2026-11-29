@@ -18,15 +18,11 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 private val FLASH_STROKE = 3.dp
 
 /**
- * Draws a one-shot "registered" feedback border around the content: a bright [progress][palette]
- * frame on a correct move, [destructive][palette] on a wrong one, that pulses on and decays.
- * Mirrors the Kinetic instrument metaphor — the board *registers* the verdict rather than fading a
- * banner in.
+ * Draws a one-shot feedback border around the content: a progress-coloured frame on a correct move,
+ * a destructive-coloured one on a wrong move, pulsing once and decaying.
  *
- * The pulse fires whenever [attempt] changes to a new positive value (each graded move bumps the
- * attempt counter), using [success] to pick the colour. The alpha is held in an [Animatable] read
- * **inside [drawWithContent]**, so the decay runs in the draw phase with no recomposition, and
- * nothing is drawn once it settles back to zero.
+ * The pulse fires each time [attempt] changes to a new positive value. The alpha is read inside
+ * [drawWithContent], so the decay runs in the draw phase without recomposition.
  *
  * @param attempt Monotonic counter of graded moves; a change triggers a flash.
  * @param success Whether the move that produced this [attempt] was correct.
@@ -37,7 +33,7 @@ fun Modifier.registeredFlash(attempt: Int, success: Boolean): Modifier = compose
   LaunchedEffect(attempt) {
     if (attempt > 0) {
       alpha.snapTo(1f)
-      // Fires instantly (snapTo) then decays steadily — a clean glow falloff, not a snap-out.
+      // Snap to full, then decay steadily rather than cutting out.
       alpha.animateTo(
         targetValue = 0f,
         animationSpec =

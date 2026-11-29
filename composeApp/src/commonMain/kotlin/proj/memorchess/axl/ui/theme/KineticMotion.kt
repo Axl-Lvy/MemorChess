@@ -19,27 +19,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import proj.memorchess.axl.core.config.REDUCE_MOTION_SETTING
 
 /**
- * Kinetic motion tokens.
- *
- * Most of the Kinetic design system's motion follows "Register, don't drift": hard edges and flat
- * offset shadows carry through to a fast attack, a hard settle, and no overshoot. [Celebratory]
- * reverses that law on purpose. Gamification payoffs (a correct answer, a streak milestone) are
- * meant to feel like a reward, and a reward that registers instead of bouncing reads as flat, not
- * disciplined, so those two moments get real springs with visible overshoot. The interactions that
- * gamification does not touch use [Routine] instead, the fast family with no overshoot the rest of
- * the app already expects. The legacy tween and transition helpers below (registerTween,
- * sweepTween, holdEnter, holdExit, hudEnter, hudExit) sit alongside [Routine] rather than inside
- * it.
- *
- * The [Duration] and [Easing] tokens just below (instant, register, travel, attack, pieceGlide,
- * sweep) are object level vals, allocated once. Every animation spec, in [Celebratory] and
- * [Routine] alike, is instead built by a function that allocates a fresh spec on each call. The
- * ones whose spec depends on reduce motion also read [REDUCE_MOTION_SETTING] from the persisted
- * Settings store on that same call, so building one costs an allocation plus a settings read: build
- * it once where the animation is launched, not on every recomposition. Consumers drive the built
- * spec through the draw or layout phase (`graphicsLayer`, `offset { }`, `drawBehind`) reading an
- * `Animatable`/transition value inside the lambda, never by reading an animated value while
- * composing. That keeps the single threaded wasmJs target lag free.
+ * Kinetic motion specs. Most motion is fast with no overshoot ([Routine]); [Celebratory] is the
+ * deliberate exception for reward moments. Specs are built per call, and those that depend on
+ * reduce motion also read [REDUCE_MOTION_SETTING] each time, so build one where its animation
+ * launches, not on every recomposition. Drive them in the draw or layout phase, never by reading an
+ * animated value during composition.
  */
 object KineticMotion {
 
@@ -78,16 +62,11 @@ object KineticMotion {
   fun <T> sweepTween(): FiniteAnimationSpec<T> = tween(travel.ms(), easing = sweep)
 
   /**
-   * No-op enter that keeps an incoming `NavHost` destination composed for the full [travel] window
-   * without any visible fade (alpha stays at 1). It exists only to give the two-panel curtain wipe
-   * a running transition clock to drive the clip from — the visual is done by the wipe-reveal clip,
-   * not by this fade.
+   * Enter that keeps the incoming destination opaque for [travel], giving the curtain wipe a clock.
    */
   fun holdEnter(): EnterTransition = fadeIn(animationSpec = sweepTween(), initialAlpha = 1f)
 
-  /**
-   * No-op exit mirroring [holdEnter]: keeps the outgoing destination fully visible for [travel].
-   */
+  /** Exit mirroring [holdEnter], keeping the outgoing destination opaque for [travel]. */
   fun holdExit(): ExitTransition = fadeOut(animationSpec = sweepTween(), targetAlpha = 1f)
 
   /**
@@ -108,18 +87,12 @@ object KineticMotion {
   /** Scale a HUD element registers in from, just short of full size. */
   private const val HUD_INITIAL_SCALE: Float = 0.94f
 
-  /**
-   * "Power-on" enter for HUD surfaces (dialogs, the promotion selector): fades up while registering
-   * in from [HUD_INITIAL_SCALE] over [register] with the signature [attack] easing — a fast, hard
-   * settle with no overshoot.
-   */
+  /** Enter for HUD surfaces such as dialogs: fades up and settles from [HUD_INITIAL_SCALE]. */
   fun hudEnter(): EnterTransition =
     fadeIn(animationSpec = registerTween()) +
       scaleIn(initialScale = HUD_INITIAL_SCALE, animationSpec = registerTween())
 
-  /**
-   * "Power-off" exit mirroring [hudEnter]: fades out while collapsing back to [HUD_INITIAL_SCALE].
-   */
+  /** Exit mirroring [hudEnter]. */
   fun hudExit(): ExitTransition =
     fadeOut(animationSpec = registerTween()) +
       scaleOut(targetScale = HUD_INITIAL_SCALE, animationSpec = registerTween())
@@ -139,8 +112,8 @@ object KineticMotion {
     else spring(dampingRatio = dampingRatio, stiffness = stiffness)
 
   /**
-   * Whether the streak-milestone overlay should appear. False when reduce motion is on, per the
-   * mockup's accessibility note: the overlay is skipped entirely rather than shown flat.
+   * Whether the streak-milestone overlay shows. Under reduce motion it is skipped entirely, not
+   * shown flat.
    */
   fun shouldShowStreakMilestone(): Boolean = !reduceMotionEnabled()
 
@@ -154,10 +127,7 @@ object KineticMotion {
    */
   fun shouldAnimateBoardFeedback(): Boolean = !reduceMotionEnabled()
 
-  /**
-   * Springs with visible overshoot, reserved for the two gamification payoffs the "register, don't
-   * drift" law deliberately excludes: a correct answer and a streak milestone.
-   */
+  /** Overshooting springs for the two reward moments: a correct answer and a streak milestone. */
   object Celebratory {
     private const val CORRECT_ANSWER_DAMPING: Float = 0.4f
     private const val CORRECT_ANSWER_STIFFNESS: Float = 500f
@@ -176,10 +146,7 @@ object KineticMotion {
       )
   }
 
-  /**
-   * Fast springs and short tweens with no overshoot, for the interactions gamification does not
-   * touch. This is the "register, don't drift" law given concrete spec values.
-   */
+  /** Fast springs and short tweens with no overshoot, for everything that is not a reward. */
   object Routine {
     private const val WRONG_ANSWER_DURATION_MS: Int = 120
     private const val SCREEN_TRANSITION_DAMPING: Float = 0.8f
@@ -208,11 +175,7 @@ object KineticMotion {
     fun <T> bottomSheet(): FiniteAnimationSpec<T> =
       reducibleSpring(dampingRatio = BOTTOM_SHEET_DAMPING, stiffness = BOTTOM_SHEET_STIFFNESS)
 
-    /**
-     * Bottom nav icon pop on selection: a fast, settled bump to 1.12x and back. Reuses
-     * [screenTransition]'s spring since the mockup pins only the pop's amplitude, not its own
-     * spring curve.
-     */
+    /** Bottom nav icon pop on selection, sharing [screenTransition]'s spring. */
     fun <T> iconPop(): FiniteAnimationSpec<T> =
       reducibleSpring(
         dampingRatio = SCREEN_TRANSITION_DAMPING,

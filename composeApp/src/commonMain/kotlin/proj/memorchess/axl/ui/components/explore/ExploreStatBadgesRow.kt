@@ -27,19 +27,9 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
- * Compact 3-badge stat row: eval / position count / retention.
+ * Three-up stat row (eval, position count, retention) with placeholder values.
  *
- * The artboards draw three separate cards, not one segmented bar, so each badge carries its own
- * 12.dp shape and 1.5.dp stroke and the row itself is a plain three-up with a gutter. That is why
- * this does not reuse the top bar's `KineticTopBarPill`, whose flush left stripe would read as a
- * doubled edge once every badge has a frame of its own.
- *
- * Not currently wired into either explore layout: `PortraitExploreLayout` intentionally omits it
- * (see its KDoc), and `LandscapeExploreLayout` does not consume the
- * `ExploreLayoutContent.statBadges` slot either, so this row is unreachable at runtime today.
- *
- * Values are placeholders for v1; wiring to real evaluation/position/retention data is left for a
- * follow-up wave.
+ * Not used by either explore layout yet.
  *
  * @param modifier External modifier applied to the row.
  */
@@ -69,8 +59,7 @@ fun ExploreStatBadgesRow(modifier: Modifier = Modifier) {
 }
 
 /**
- * One stat card of [ExploreStatBadgesRow]: a 44.dp `panel` card with a 12.dp shape and a 1.5.dp
- * `line` stroke, stacking an uppercase [label] over a Baloo 2 [value].
+ * One stat card: an uppercase [label] over a bold [value].
  *
  * @param label Small uppercase caption, e.g. `"EVAL"`.
  * @param value Big display value, e.g. `"+0.0"`.

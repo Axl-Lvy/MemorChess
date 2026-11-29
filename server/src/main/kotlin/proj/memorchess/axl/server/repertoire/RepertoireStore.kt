@@ -37,9 +37,7 @@ internal data class RepertoireRow(
   val publishedAt: Instant,
 )
 
-/**
- * The caller-supplied fields of a publish call, grouped so [RepertoireStore] can pass them as one.
- */
+/** The caller-supplied fields of one publish. */
 private data class PublishInput(
   val id: String,
   val title: String,
@@ -85,24 +83,20 @@ internal sealed class SetStatusOutcome {
   data object NotFound : SetStatusOutcome()
 }
 
-/**
- * Result of a page read: the rows and the cursor to pass for the next page, or `null` when done.
- */
+/** One page of rows, with the cursor for the next page, or `null` when done. */
 internal data class RepertoirePage(val rows: List<RepertoireRow>, val nextCursor: String?)
 
 /**
  * The server side of published repertoires, over a Postgres database.
  *
- * A version is its `repertoire_version` row plus one `repertoire_edge` row per move, written in one
- * transaction. Every lookup reads the **latest version** of an id and its status. An older
- * version's status is never consulted once a newer one exists.
+ * Every lookup reads an id's **latest version**; an older version's status is never consulted.
  *
  * @param dataSource Pooled connections. Each call takes one and returns it.
  * @param maxMoves Cap on one publish's move count.
  * @param maxPlyDepth Cap on how deep from the starting position a published move may start.
  * @param maxRepertoiresPerUser Cap on how many non removed repertoires one author may own.
  * @param maxTotalMovesPerUser Cap on the summed move count of one author's non removed repertoires.
- * @param ioDispatcher Where the blocking JDBC work runs. Injected so a caller can substitute one.
+ * @param ioDispatcher Where the blocking JDBC work runs.
  */
 internal class RepertoireStore(
   private val dataSource: DataSource,
@@ -116,10 +110,8 @@ internal class RepertoireStore(
   /**
    * Validates and stores a new version of [id], authored by [authorId].
    *
-   * The moves are validated with [RepertoireMovesValidator] before anything is written. A first
-   * publish of [id] creates version 1. A later publish by the same author creates the next version
-   * and never mutates an earlier one. A publish by a different author than the one who already owns
-   * [id] is refused, never silently reassigned.
+   * Earlier versions are never mutated. A publish by an author other than the id's owner is
+   * refused.
    */
   suspend fun publish(
     authorId: UserId,
@@ -157,11 +149,8 @@ internal class RepertoireStore(
   }
 
   /**
-   * Inserts the version row and its moves in one transaction.
-   *
-   * The transaction holds [acquireRepertoireLock] on [input]'s id for its whole duration, so two
-   * concurrent publishes (or a double click) for the same id never compute the same next version
-   * number.
+   * Inserts the version row and its moves in one transaction, under [acquireRepertoireLock] so two
+   * concurrent publishes of one id never compute the same next version number.
    */
   private suspend fun doPublish(
     authorId: UserId,
@@ -176,9 +165,8 @@ internal class RepertoireStore(
         return@inTransaction PublishOutcome.Forbidden
       }
 
-      // A removed id counts against the quota the same as a brand new one: without this, an
-      // author at the cap can free a slot by removing a repertoire and then republish the same id
-      // to occupy it again, over and over, never actually reducing their footprint.
+      // A removed id counts against the quota like a new one, so removing and republishing cannot
+      // free a slot.
       val republishingRemoved = existing != null && existing.status == RepertoireStatus.REMOVED
       val (otherCount, otherMoves) = connection.authorFootprint(authorId, excludingId = id)
       if ((existing == null || republishingRemoved) && otherCount >= maxRepertoiresPerUser) {
@@ -192,9 +180,7 @@ internal class RepertoireStore(
           "publishing would use $projectedMoves of your $maxTotalMovesPerUser move quota",
         )
       }
-      // A moderator's removal is a latch, not a mutable flag an author can clear by republishing.
-      // setStatus refuses the same reversal from the moderation side; this is its publish side
-      // counterpart.
+      // A moderator's removal is a latch that republishing cannot clear.
       if (republishingRemoved) {
         return@inTransaction PublishOutcome.Removed
       }
@@ -218,10 +204,9 @@ internal class RepertoireStore(
   }
 
   /**
-   * Marks every version of [id] as removed, so none of them is listed or downloadable any more.
+   * Marks every version of [id] as removed, so none of them is listed or downloadable.
    *
-   * Every version, not only the latest: an old version's row would otherwise keep its original
-   * `published` status forever, and its moves would stay downloadable after the id is taken down.
+   * Old versions are included, or their moves would stay downloadable.
    */
   suspend fun remove(authorId: UserId, id: String): RemoveOutcome = inTransaction { connection ->
     connection.acquireRepertoireLock(id)
@@ -237,17 +222,14 @@ internal class RepertoireStore(
   }
 
   /**
-   * Moderation kill switch: sets [id]'s status to [status] regardless of author. When [status] is
-   * `removed`, this cascades to every version of [id], for the reason explained on [remove]'s KDoc.
-   * Any other status only ever touches the latest version, matching [get] and [listPublished],
-   * which never consult an older version's status once a newer one exists.
+   * Moderation override: sets [id]'s status regardless of author. Removing cascades to every
+   * version; other statuses only touch the latest version, like [get].
    */
   suspend fun setStatus(id: String, status: RepertoireStatus): SetStatusOutcome =
     inTransaction { connection ->
       connection.acquireRepertoireLock(id)
       val existing = connection.lockLatestVersion(id)
-      // Removal is a latch: moving a removed repertoire back to published or unlisted is treated
-      // the same as an unknown id rather than as a resurrection the moderator has to know to avoid.
+      // Removal is a latch: a removed repertoire is treated as an unknown id.
       if (existing == null || existing.status == RepertoireStatus.REMOVED) {
         return@inTransaction SetStatusOutcome.NotFound
       }
@@ -268,7 +250,7 @@ internal class RepertoireStore(
     }
 
   /**
-   * One page of published repertoires (one row per id, its latest version), ordered by id.
+   * One page of published repertoires, one row per id (its latest version), ordered by id.
    *
    * @param cursor The last id of the previous page, or `null` for the first page.
    * @param limit Maximum rows to return. Must be strictly positive.
@@ -292,8 +274,8 @@ internal class RepertoireStore(
     }
 
   /**
-   * The moves of [id]'s [version] with their markings, or `null` when that version does not exist
-   * or was removed.
+   * The moves of [id]'s [version] with their markings, or `null` when that version is unknown or
+   * removed.
    */
   suspend fun moves(id: String, version: Int): List<RepertoireMove>? =
     withContext(ioDispatcher) {
@@ -305,11 +287,8 @@ internal class RepertoireStore(
     }
 
   /**
-   * Records one more anonymous install of [id], for the popularity hint the catalog's
-   * `downloadCount` field carries. Keyed by [id] alone (not `(id, version)`), so a later republish
-   * under a new version does not reset the count. [id] need not be a currently published
-   * repertoire; recording one anyway is harmless (see the `repertoire_install_count` table's own
-   * comment in `schema.sql`).
+   * Records one anonymous install of [id]. Keyed by id alone, so republishing does not reset the
+   * count.
    */
   suspend fun recordInstall(id: String) {
     withContext(ioDispatcher) {
@@ -317,11 +296,7 @@ internal class RepertoireStore(
     }
   }
 
-  /**
-   * The recorded install count of every id in [ids], defaulting to `0` for one with no
-   * [recordInstall] call yet. The returned map has exactly one entry per (distinct) id in [ids],
-   * regardless of order.
-   */
+  /** The install count of every id in [ids], `0` for ids with none recorded. */
   suspend fun countsFor(ids: List<String>): Map<String, Long> {
     if (ids.isEmpty()) return emptyMap()
     val distinctIds = ids.distinct()
@@ -345,13 +320,10 @@ internal class RepertoireStore(
 }
 
 /**
- * Serializes every publish, remove and status change for [id] against each other for the rest of
- * the transaction, released on commit or rollback.
+ * Serializes publishes, removals and status changes for [id] until the transaction ends.
  *
- * Postgres's default READ COMMITTED isolation does not by itself stop two concurrent transactions
- * from both reading the same "current latest version" and computing the same next version number,
- * which then collides on the `(id, version)` primary key. Taking this lock first, before either
- * transaction reads anything, forces the second one to wait and see the first one's write.
+ * READ COMMITTED alone lets two transactions compute the same next version number, which then
+ * collides on the `(id, version)` primary key.
  */
 private fun Connection.acquireRepertoireLock(id: String) {
   prepareStatement("SELECT pg_advisory_xact_lock(hashtext(?))").use { statement ->
@@ -360,9 +332,7 @@ private fun Connection.acquireRepertoireLock(id: String) {
   }
 }
 
-/**
- * Locks and returns the latest version row for [id], or `null` when [id] has never been published.
- */
+/** Locks and returns the latest version row for [id], or `null` if it was never published. */
 private fun Connection.lockLatestVersion(id: String): RepertoireRow? =
   prepareStatement(
       "SELECT $ROW_COLUMNS FROM repertoire_version WHERE id = ? ORDER BY version DESC LIMIT 1 FOR UPDATE",
@@ -382,10 +352,7 @@ private fun Connection.latestVersion(id: String): RepertoireRow? =
       statement.executeQuery().use { rows -> if (rows.next()) rows.toRow() else null }
     }
 
-/**
- * The count and summed move count of [authorId]'s non removed repertoires, one per id (its latest
- * version), excluding [excludingId].
- */
+/** Count and summed move count of [authorId]'s non removed repertoires, excluding [excludingId]. */
 private fun Connection.authorFootprint(authorId: UserId, excludingId: String): Pair<Int, Int> =
   prepareStatement(
       "SELECT count(*), COALESCE(sum(move_count), 0) FROM (" +
@@ -404,9 +371,7 @@ private fun Connection.authorFootprint(authorId: UserId, excludingId: String): P
     }
 
 /**
- * Upserts [id]'s row in `repertoire_install_count`, starting at 1 or incrementing an existing row.
- * The `ON CONFLICT` clause resolves entirely inside Postgres, so two concurrent calls for the same
- * [id] never race the way a separate read-then-write would.
+ * Increments [id]'s install count, creating its row at 1. The `ON CONFLICT` upsert is race free.
  */
 private fun Connection.incrementInstallCount(id: String) {
   prepareStatement(
@@ -582,11 +547,7 @@ private fun sideFromDb(dbValue: String): RepertoireColor =
   RepertoireColor.entries.firstOrNull { it.dbValue() == dbValue }
     ?: error("unknown side '$dbValue'")
 
-/**
- * Converts without losing precision, duplicated from `sync/SyncStore.kt` rather than shared with
- * it: `kotlin.time.Instant` carries nanoseconds and `timestamptz` carries microseconds, so a
- * millisecond round trip would silently move a timestamp.
- */
+/** Converts without losing precision: `Instant` carries nanoseconds, `timestamptz` microseconds. */
 private fun Instant.toSqlTimestamp(): Timestamp =
   Timestamp.from(java.time.Instant.ofEpochSecond(epochSeconds, nanosecondsOfSecond.toLong()))
 

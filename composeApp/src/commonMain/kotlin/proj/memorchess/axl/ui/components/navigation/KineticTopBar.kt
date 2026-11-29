@@ -60,13 +60,10 @@ data class KineticTopBarNavItem(
 )
 
 /**
- * Kinetic top bar — mirrors `.topbar`, `.brand`, `.topnav`, `.top-meta` from
- * `design-proposals/kinetic-base.css`.
+ * Kinetic top bar: brand block on the left, nav items in the centre, optional meta pills on the
+ * right.
  *
- * Three-column layout: brand block (left), nav items (center), optional meta pills (right). A 1.dp
- * bottom border on `line` is laid down inside the row; a 1.dp gradient underline (transparent ->
- * streak -> action -> streak -> transparent at alpha 0.5) is drawn on top via [drawWithContent] so
- * it appears flush with the bar's bottom edge.
+ * A bottom border with a gradient underline sits flush with the bar's bottom edge.
  *
  * @param navItems Nav entries shown in the center strip.
  * @param activeRoute Route currently selected; matched against [KineticTopBarNavItem.route].
@@ -109,14 +106,12 @@ fun KineticTopBar(
         .height(barHeight)
         .drawWithContent {
           drawContent()
-          // 1.dp bottom border on `line`
           val borderPx = 1.dp.toPx()
           drawRect(
             color = palette.line,
             topLeft = Offset(0f, size.height - borderPx),
             size = Size(size.width, borderPx),
           )
-          // Gradient underline at alpha 0.5, flush with the bottom edge.
           drawRect(
             brush = gradientBrush,
             topLeft = Offset(0f, size.height - borderPx),
@@ -127,29 +122,25 @@ fun KineticTopBar(
         .padding(horizontal = 24.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    // LEFT — brand block
     BrandBlock(markSize = markSize)
 
-    // CENTER — nav items, fills remaining space, items left-aligned at start.
     Row(
       modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 32.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
       navItems.forEach { item ->
-        // The back stack route is the serial name in lower case. Nav item routes use the
-        // capitalised label, so match ignoring case against every route the item owns.
+        // Matches ignoring case, since the back stack uses lower-case serial names.
         val active = item.ownedRoutes.any { it.equals(activeRoute, ignoreCase = true) }
         TopNavLink(
           item = item,
           active = active,
-          // No-op when already on this route — don't re-navigate to the current screen.
+          // No-op on the current route.
           onClick = { if (!active) onNavigate(item.route) },
         )
       }
     }
 
-    // RIGHT — meta pills slot.
     Row(
       modifier = Modifier.fillMaxHeight(),
       verticalAlignment = Alignment.CenterVertically,
@@ -159,7 +150,7 @@ fun KineticTopBar(
   }
 }
 
-/** Brand block: skewed violet mark + "MEMOR/CHESS" wordmark with a slash in the action colour. */
+/** Brand block: the mark and the "MEMOR/CHESS" wordmark. */
 @Composable
 private fun BrandBlock(markSize: androidx.compose.ui.unit.Dp) {
   val palette = LocalKineticPalette.current
@@ -227,11 +218,7 @@ private fun TopNavLink(item: KineticTopBarNavItem, active: Boolean, onClick: () 
 }
 
 /**
- * Meta pill rendered in the top bar's right-hand slot. Mirrors `.pill` / `.pill.hot` from
- * `design-proposals/kinetic-base.css`.
- *
- * Vertically stacks a small [label] over a Baloo 2 [value], with a 1.dp `line` left border and
- * 14.dp horizontal padding so consecutive pills sit flush against one another.
+ * Meta pill for the top bar's right-hand slot, stacking a small [label] over a [value].
  *
  * @param label Small uppercase caption, e.g. `"EVAL"`.
  * @param value Big display value, e.g. `"+0.4"`.

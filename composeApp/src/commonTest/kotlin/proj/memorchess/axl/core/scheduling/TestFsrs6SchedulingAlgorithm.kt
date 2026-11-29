@@ -17,13 +17,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
-/**
- * Unit tests for [Fsrs6SchedulingAlgorithm].
- *
- * Numeric checks recompute expected values from the same formulas as the TypeScript reference
- * (https://github.com/open-spaced-repetition/ts-fsrs); the tests therefore verify behavior, not
- * literal magic numbers.
- */
+/** Unit tests for [Fsrs6SchedulingAlgorithm], checking behavior rather than literal constants. */
 class TestFsrs6SchedulingAlgorithm {
 
   private val now = Instant.parse("2026-05-20T10:00:00Z")
@@ -83,9 +77,8 @@ class TestFsrs6SchedulingAlgorithm {
 
   @Test
   fun firstReviewWithAgainCountsAsLapseInLongTermMode() {
-    // The long term path graduates the first review straight to REVIEW, so a fresh AGAIN there is a
-    // forgotten review and counts a lapse. The short term default instead opens learning and counts
-    // no lapse until a graduated card is forgotten — see newCardAgainStaysOnFirstStep.
+    // The long term path graduates the first review to REVIEW, so a fresh AGAIN counts a lapse.
+    // The short term default does not (see newCardAgainStaysOnFirstStep).
     val state = longTerm.schedule(previous = null, grade = ReviewGrade.AGAIN, now = now)
     state.lapses shouldBe 1
     state.reps shouldBe 1
@@ -141,22 +134,14 @@ class TestFsrs6SchedulingAlgorithm {
 
   @Test
   fun freshCardAgainProducesOneDayIntervalInLongTermMode() {
-    // With the short term scheduler off, AGAIN on a brand new card graduates straight to a day
-    // grained interval. weights[0] = 0.212 for AGAIN initial stability; with the default FACTOR
-    // this
-    // rounds to 1 day. (With the short term scheduler on, the same grade instead yields a sub-day
-    // learning step — see newCardAgainStaysOnFirstStep.)
+    // Long term AGAIN graduates a new card to a day interval (weights[0] = 0.212 rounds to 1 day).
+    // With the short term scheduler on it is a sub-day step, see newCardAgainStaysOnFirstStep.
     val state = longTerm.schedule(previous = null, grade = ReviewGrade.AGAIN, now = now)
     state.phase shouldBe CardPhase.REVIEW
     (state.dueDate - now).inWholeDays shouldBe 1L
   }
 
-  /**
-   * A GOOD review with lower retrievability (more elapsed time) yields more stability, so stability
-   * is strictly monotonic in elapsed time. A half day review landing strictly between the zero day
-   * and one day reviews proves the elapsed count is fractional, not truncated to an integer
-   * (truncation would make the half day case identical to the zero day case).
-   */
+  /** Stability grows strictly with elapsed time, fractional days included. */
   @Test
   fun fractionalElapsedDaysSitBetweenTheBoundingIntegerDays() {
     val first = algorithm.schedule(previous = null, grade = ReviewGrade.GOOD, now = now)
@@ -172,10 +157,7 @@ class TestFsrs6SchedulingAlgorithm {
     atOneYear.stability shouldBeGreaterThan atOneDay.stability
   }
 
-  /**
-   * Negative elapsed time (clock skew or a re-grade) must not blow up the forgetting curve; it is
-   * clamped to zero, so the result matches a same-instant review.
-   */
+  /** Negative elapsed time is clamped to zero, matching a same-instant review. */
   @Test
   fun reviewingBeforeLastReviewClampsElapsedDaysToZero() {
     val first = algorithm.schedule(previous = null, grade = ReviewGrade.GOOD, now = now)
@@ -187,8 +169,7 @@ class TestFsrs6SchedulingAlgorithm {
     before.stability shouldBe atZero.stability
   }
 
-  // Fuzz on with a constant midpoint pick, so the fuzzed interval is deterministic and exercises
-  // the fuzz path without depending on a particular RNG draw.
+  // Fuzz on with a fixed midpoint pick, so the fuzzed interval is deterministic.
   private val fuzzy = Fsrs6SchedulingAlgorithm(enableFuzz = { true }, nextFuzz = { 0.5 })
 
   private val longTermFuzzy =
@@ -201,9 +182,7 @@ class TestFsrs6SchedulingAlgorithm {
     (state.dueDate - now).inWholeDays shouldBe 8L
   }
 
-  /**
-   * Two algorithms sharing the same RNG seed produce the same fuzzed interval: it is reproducible.
-   */
+  /** The same RNG seed gives the same fuzzed interval. */
   @Test
   fun fuzzIsReproducibleUnderAFixedSeed() {
     val a = Fsrs6SchedulingAlgorithm(enableFuzz = { true }, nextFuzz = Random(42)::nextDouble)
@@ -213,12 +192,7 @@ class TestFsrs6SchedulingAlgorithm {
     stateA.dueDate shouldBe stateB.dueDate
   }
 
-  /**
-   * The whole point of fuzz: identical fresh cards graded the same way on the same day must not all
-   * land on one due day. Scheduling the same fresh EASY card repeatedly off a shared advancing RNG
-   * produces more than one distinct interval — the old per-card-state hash gave every fresh card
-   * the same value and so failed to de-bunch them.
-   */
+  /** Fresh cards graded the same way must not all land on one due day. */
   @Test
   fun fuzzSpreadsIdenticalFreshCardsAcrossDifferentDays() {
     val rng = Random(1)
@@ -270,11 +244,7 @@ class TestFsrs6SchedulingAlgorithm {
     good.dueDate shouldBeLessThanOrEqualTo easy.dueDate
   }
 
-  // Phase 3: short term scheduler and CardPhase state machine (issue #134 gaps 1 and 2).
-
-  /**
-   * A new card answered GOOD advances onto the second learning step (ten minutes), not to review.
-   */
+  /** A new card answered GOOD advances to the second learning step, not to review. */
   @Test
   fun newCardGoodEntersLearning() {
     val state = algorithm.schedule(previous = null, grade = ReviewGrade.GOOD, now = now)
@@ -283,10 +253,7 @@ class TestFsrs6SchedulingAlgorithm {
     (state.dueDate - now) shouldBe 10.minutes
   }
 
-  /**
-   * A new card answered AGAIN sits on the first learning step (one minute). Failing during initial
-   * learning is not a lapse — canonical FSRS counts a lapse only for a forgotten graduated card.
-   */
+  /** AGAIN on a new card stays on the first learning step, which is not a lapse. */
   @Test
   fun newCardAgainStaysOnFirstStep() {
     val state = algorithm.schedule(previous = null, grade = ReviewGrade.AGAIN, now = now)

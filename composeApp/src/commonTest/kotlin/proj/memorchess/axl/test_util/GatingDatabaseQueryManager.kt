@@ -6,14 +6,9 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 
 /**
- * [DatabaseQueryManager] decorator that holds [getPosition] open for [gatedKey] until [gate]
- * completes, so a test can interleave a mutation with a load already in flight. Every other
- * operation delegates unchanged.
- *
- * The row is read **before** the gate, so the gated load carries the state the database held at the
- * moment it started rather than the state the interleaved mutation left behind.
- *
- * @property gate Released by the test to let the gated load finish.
+ * [DatabaseQueryManager] decorator that holds [getPosition] for [gatedKey] until [gate] completes,
+ * so a test can interleave a mutation with an in-flight load. The row is read before the gate, so
+ * the load sees the state from when it started. Other operations delegate unchanged.
  */
 class GatingDatabaseQueryManager(
   private val delegate: DatabaseQueryManager,

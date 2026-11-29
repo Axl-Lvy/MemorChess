@@ -141,7 +141,7 @@ class TestRepertoireView : TestWithKoin() {
       val (catalog, client) = mockCatalog(pgn)
       seedTreeStore(treeStore)
       setTestContent { InitializeApp { RepertoireView("test-rep", catalog, client) } }
-      // Wait for the async PGN load to render the board before asserting (issue #228).
+      // The PGN loads asynchronously, so wait for the board before asserting.
       waitUntilBoardAppears()
       block()
     } finally {
@@ -314,10 +314,6 @@ class TestRepertoireView : TestWithKoin() {
     }
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // LibraryCatalogState coverage
-  // ---------------------------------------------------------------------------------------------
-
   @Test
   fun loadingStateShowsSkeletons() = runLibraryTest {
     setLibraryContent(catalogState = LibraryCatalogState.Loading)
@@ -385,13 +381,8 @@ class TestRepertoireView : TestWithKoin() {
     onNodeWithTag(cardTag(descriptor)).assertExists()
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // RepertoireInstallState coverage. Every case here uses a two entry catalog and only ever puts
-  // `secondDescriptor` into an install state, leaving `descriptor` not installed; with both
-  // carrying the same (default 0) downloadCount, pickHeroRepertoire's tie-break lands on
-  // `descriptor` as the hero, so it never collides on name or tag with the card under test
-  // (`secondDescriptor`).
-  // ---------------------------------------------------------------------------------------------
+  // Only `secondDescriptor` gets an install state, so the hero is `descriptor` (ties break by
+  // catalog order) and never collides with the card under test.
 
   @Test
   fun notInstalledShowsInstallButtonAndNewBadge() = runLibraryTest {
@@ -736,9 +727,7 @@ class TestRepertoireView : TestWithKoin() {
 
   @Test
   fun heroRendersTheSameWhenTheFallbackPickIsInstalled() = runLibraryTest {
-    // A single-entry catalog where that one entry is already installed: pickHeroRepertoire's
-    // exclusion has nowhere else to fall back to but this installed pick, exercising the card
-    // ignoring its own install state (see HeroPackCard's own KDoc) for real, rather than trivially.
+    // Single entry, already installed: the hero falls back to it and must still render.
     setLibraryContent(
       catalogState = LibraryCatalogState.Loaded(listOf(descriptor), isStale = false),
       installStates = mapOf(descriptor.id to RepertoireInstallState.Installed(summary = null)),
@@ -746,9 +735,7 @@ class TestRepertoireView : TestWithKoin() {
     onNodeWithTag("library_hero_card").assertExists()
     onNode(hasText("PICKED FOR YOU").and(hasAnyAncestor(hasTestTag("library_hero_card"))))
       .assertExists()
-    // The CTA's Text child merges into the KineticButton's own semantics node, so the tagged node
-    // itself carries both the tag and the label rather than the label living on a separate
-    // descendant.
+    // The CTA label merges into the KineticButton node, so tag and label sit on one node.
     onNode(hasTestTag("library_hero_card:cta").and(hasText("Add to my training"))).assertExists()
   }
 
@@ -954,13 +941,8 @@ class TestRepertoireView : TestWithKoin() {
     }
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Install-progress bar transitions (issue #282 round-2 review, extended by #309's real
-  // fractions): a static render of each RepertoireInstallState (above) never exercises the
-  // animated hand-off *between* states, which is exactly where a hoisted Animatable can sweep the
-  // wrong way. These mutate installStates across recompositions with the clock paused, so the
-  // assertions cover direction, not just the settled value.
-  // ---------------------------------------------------------------------------------------------
+  // Animated hand-off between install states, sampled mid-glide so the direction is checked,
+  // not just the settled value.
 
   @Test
   fun installBarFillsForwardAndBadgeFlipsAcrossFetchingImportingInstalled() = runComposeUiTest {
@@ -1093,10 +1075,6 @@ class TestRepertoireView : TestWithKoin() {
       koinTearDown()
     }
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Filter chip coverage
-  // ---------------------------------------------------------------------------------------------
 
   @Test
   fun filterChipsShowLiveCountsForMixedCatalog() = runLibraryTest {

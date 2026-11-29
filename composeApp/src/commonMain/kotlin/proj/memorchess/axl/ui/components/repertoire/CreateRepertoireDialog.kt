@@ -25,13 +25,11 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.ui.components.popup.KineticDialog
 
 /**
- * Create-repertoire dialog: a name, a side picker (white/black/mixed — `null` backs mixed), and an
- * optional PGN paste to seed it with moves immediately. Submit is disabled only while [name] is
- * blank; server-side style failures (a taken id, a malformed paste) are reported back through
- * [errorMessage] once the caller's submit attempt returns.
+ * Create-repertoire dialog: a name, a side picker (`null` means mixed), and an optional PGN paste
+ * to seed moves. Submit is disabled while [name] is blank. Failures come back through
+ * [errorMessage].
  *
- * Fields reset to blank every time [visible] turns true, so a dialog reopened after a cancel or a
- * completed create starts fresh rather than keeping a stale edit.
+ * Fields reset whenever [visible] turns true.
  */
 @Composable
 fun CreateRepertoireDialog(

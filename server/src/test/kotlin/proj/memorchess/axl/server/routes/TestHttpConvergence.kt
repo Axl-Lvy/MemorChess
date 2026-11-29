@@ -80,10 +80,7 @@ class TestHttpConvergence {
       jwksUrl = URI("https://issuer.test/jwks.json"),
     )
 
-  /**
-   * Runs [block] with two devices on one account, both reaching the server over HTTP, and a server
-   * clock the test moves.
-   */
+  /** Runs [block] with two devices on one account, reaching the server over HTTP. */
   private fun twoDevices(
     block: suspend (TestDevice, SyncTransport, TestDevice, SyncTransport, ServerClock) -> Unit,
   ) = testApplication {
@@ -101,8 +98,7 @@ class TestHttpConvergence {
     }
     val client = createClient { install(ContentNegotiation) { json(SYNC_JSON) } }
     val token = key.token(subject = user.value)
-    // Registration is a prerequisite for pulling, and its own route arrives with the device
-    // endpoints. Until then the store is primed directly, which is what the client does over HTTP.
+    // Pulling requires a registered device, so the store is primed directly.
     for (device in listOf(DEVICE_A, DEVICE_B)) {
       store.registerDevice(
         user,

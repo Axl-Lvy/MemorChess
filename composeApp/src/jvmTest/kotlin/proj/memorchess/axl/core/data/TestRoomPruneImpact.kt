@@ -11,11 +11,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
-/**
- * Room backed coverage of [DatabaseQueryManager.pruneImpact]. Mirrors the convergence rule, cap
- * boundary, and review history cases of the in-memory reference against a real isolated SQLite
- * database, proving the point queries drive the same bounded breadth first walk.
- */
+/** Room-backed [DatabaseQueryManager.pruneImpact] coverage on an isolated SQLite database. */
 class TestRoomPruneImpact {
 
   private val database: CustomDatabase = freshDatabase()

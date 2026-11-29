@@ -52,9 +52,8 @@ class TestSyncRowMappers {
         existingCreatedAt = node.createdAt,
       )
 
-    // DataNode.equals() deliberately excludes depth/hasGoodOutgoing/createdAt/originDevice/
-    // deviceSeq/updatedAt (see its own EssentialData), so a plain `shouldBe node` would pass even
-    // if the mapper silently dropped one of those. Check them explicitly.
+    // DataNode.equals() ignores depth, hasGoodOutgoing, createdAt, originDevice, deviceSeq and
+    // updatedAt, so a plain equality check would miss a dropped column. Check them explicitly.
     roundTripped shouldBe node
     roundTripped.depth shouldBe node.depth
     roundTripped.hasGoodOutgoing shouldBe node.hasGoodOutgoing

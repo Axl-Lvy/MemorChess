@@ -105,8 +105,7 @@ class TestLichessExplorerClient {
         headers = headersOf("Content-Type", "application/json"),
       )
     }
-    // wasmJs sends none: a browser owns the wire User-Agent, and a script supplied override
-    // fails explorer.lichess.ovh's CORS preflight on Firefox.
+    // wasmJs sends none: the browser owns the User-Agent, and an override fails CORS on Firefox.
     val client = buildClient(engine, userAgentProvider = { null })
 
     client.fetch(ExplorerSource.MASTERS, fen = Fen("rnb fen"))

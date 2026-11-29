@@ -5,10 +5,8 @@ import androidx.room.Index
 import kotlin.time.Instant
 
 /**
- * Room entity backing the `NodeRepertoireTrainable` derived projection: existence means
- * [positionKey] has a live good outgoing edge tagged [repertoireId]. Owned entirely by
- * [proj.memorchess.axl.core.graph.TreeStore], recomputed the same way [NodeEntity.hasGoodOutgoing]
- * is, and never synced.
+ * Room entity for the `NodeRepertoireTrainable` projection: a position with a live good outgoing
+ * edge tagged [repertoireId]. Derived by [proj.memorchess.axl.core.graph.TreeStore], never synced.
  */
 @Entity(
   tableName = "NodeRepertoireTrainableEntity",

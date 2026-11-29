@@ -14,7 +14,6 @@ class TestDateUtil {
   fun testNowReturnsRecentInstant() {
     val now = DateUtil.now()
     val systemNow = Clock.System.now()
-    // Should be within 5 seconds
     assertTrue(now.epochSeconds - systemNow.epochSeconds in -5..5)
   }
 

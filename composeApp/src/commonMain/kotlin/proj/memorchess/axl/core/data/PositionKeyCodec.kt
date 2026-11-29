@@ -1,21 +1,18 @@
 package proj.memorchess.axl.core.data
 
 /**
- * Lossless binary storage form of a [PositionKey], used as the key column of every local position
- * table.
+ * Lossless binary form of a [PositionKey], used as the key column of the local position tables.
  *
- * A key packs into the layout of Lichess `BinaryFen` without its counters: an 8 byte big-endian
- * occupancy bitboard (`a1` is bit 0) followed by one nibble per occupied square, low nibble first,
- * at most 24 bytes. Anything that does not survive that round trip exactly (malformed text, a
- * castling right without its rook) is stored escaped: 8 zero bytes then the key's UTF-8 text. A
- * packed key always has a non zero occupancy, so the two forms never collide.
+ * A key packs as an 8 byte occupancy bitboard plus one nibble per piece, falling back to the UTF-8
+ * text, escaped by 8 zero bytes, for anything that does not round trip exactly. A packed key never
+ * has a zero occupancy, so the two forms cannot collide.
  */
 object PositionKeyCodec {
 
   /** Ascending order of the encoded bytes, compared unsigned and shorter first. */
   val ORDER: Comparator<PositionKey> = Comparator { a, b -> compareUnsigned(encode(a), encode(b)) }
 
-  /** Encodes [key], packed when it round trips exactly and escaped otherwise. */
+  /** Encodes [key], packed when that round trips exactly and escaped otherwise. */
   fun encode(key: PositionKey): ByteArray {
     val packed = pack(key.value)
     return if (packed != null && unpack(packed) == key.value) packed else escape(key.value)
@@ -47,7 +44,7 @@ object PositionKeyCodec {
   private fun isEscaped(bytes: ByteArray): Boolean =
     bytes.size >= OCCUPANCY_BYTES && (0 until OCCUPANCY_BYTES).all { bytes[it] == 0.toByte() }
 
-  /** Packs a cropped FEN, or returns `null` when it cannot be parsed into the packed layout. */
+  /** Packs the FEN, or returns `null` when it does not fit the packed layout. */
   private fun pack(fen: String): ByteArray? {
     val fields = fen.split(' ')
     if (fields.size !in 3..4) return null
@@ -191,7 +188,7 @@ object PositionKeyCodec {
         }
     }
 
-    /** A pawn on rank 4 is white and was pushed from rank 2; otherwise it is black on rank 5. */
+    /** A pawn on rank 4 is a white en passant pawn; otherwise it is black. */
     private fun placeEnPassantPawn(square: Int): Char {
       val white = square < 32
       enPassant = if (white) square - 8 else square + 8

@@ -1,12 +1,8 @@
 package proj.memorchess.axl.core.auth
 
 /**
- * Platform side of the OAuth flow: opens [authorizationUrl] in the system browser, waits for the
- * user to be redirected back to [redirectUri], and returns the captured authorization code.
- *
- * Implementations should also validate that the redirect carries the [expectedState] CSRF token.
- *
- * @return the authorization code on success, or a [OAuthLaunchError] describing the failure.
+ * Platform side of the OAuth flow: opens [authorizationUrl] in the browser and returns the code
+ * from the redirect to [redirectUri], checking that its state equals [expectedState].
  */
 expect class OAuthLauncher() {
   suspend fun launch(
@@ -18,7 +14,7 @@ expect class OAuthLauncher() {
 
 /** Outcome of [OAuthLauncher.launch]. */
 sealed class OAuthLaunchResult {
-  /** User authorized the request; [code] is the authorization code to exchange for a token. */
+  /** The user authorized the request; [code] is the authorization code. */
   data class Ok(val code: String) : OAuthLaunchResult()
 
   /** User cancelled or closed the browser before authorizing. */
@@ -41,16 +37,9 @@ enum class OAuthLaunchError {
 }
 
 /**
- * Lichess client identifier sent in the OAuth authorize request.
- *
- * Lichess accepts any descriptive id for public PKCE clients; no registration is required.
+ * Lichess client id for the OAuth request. Lichess accepts any descriptive id for public clients.
  */
 const val LICHESS_CLIENT_ID: String = "memorchess.app"
 
-/**
- * Platform specific redirect URI passed to Lichess.
- *
- * Native platforms use a custom scheme (`memorchess://oauth`). JVM uses a loopback URL. wasm uses
- * the current page origin with a callback path so the popup can navigate back to it.
- */
+/** Platform specific redirect URI registered with Lichess. */
 expect val LICHESS_REDIRECT_URI: String

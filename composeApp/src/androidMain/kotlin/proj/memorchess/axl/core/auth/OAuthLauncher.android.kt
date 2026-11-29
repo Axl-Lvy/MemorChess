@@ -6,13 +6,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.CompletableDeferred
 import proj.memorchess.axl.AndroidContextProvider
 
-/**
- * Android OAuth launcher.
- *
- * Opens [authorizationUrl] in a Chrome Custom Tab. When Lichess redirects back to
- * `memorchess://oauth?...`, [LichessOAuthRedirectActivity] catches the redirect and forwards the
- * URI through [PendingOAuth].
- */
+/** Opens the authorization URL in a Custom Tab. The redirect comes back through [PendingOAuth]. */
 actual class OAuthLauncher {
 
   actual suspend fun launch(
@@ -39,10 +33,7 @@ actual class OAuthLauncher {
   }
 }
 
-/**
- * Holds the in flight OAuth deferred so [LichessOAuthRedirectActivity] can complete it when the
- * browser bounces back.
- */
+/** Holds the pending OAuth result, which the redirect activity completes. */
 internal object PendingOAuth {
   private var expectedState: String? = null
   private var deferred: CompletableDeferred<OAuthLaunchResult>? = null

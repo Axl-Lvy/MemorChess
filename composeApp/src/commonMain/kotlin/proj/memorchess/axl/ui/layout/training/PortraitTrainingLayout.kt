@@ -13,11 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Portrait Training layout — single centered column matching the Kinetic mobile design.
- *
- * Vertical stack: counters row → progress rail → moves trail → board (filling the remaining height,
- * centered) → control bar. Padding is intentionally tighter than [LandscapeTrainingLayout] so the
- * board can dominate the available height on phone-shaped screens.
+ * Portrait Training layout: a single centred column, with the board filling the remaining height.
  *
  * @param modifier Modifier applied to the outer [Column].
  * @param content Slot bag rendered into this layout.

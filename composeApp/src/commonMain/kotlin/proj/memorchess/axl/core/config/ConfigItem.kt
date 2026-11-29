@@ -2,7 +2,7 @@ package proj.memorchess.axl.core.config
 
 import org.koin.core.component.KoinComponent
 
-/** A configuration item. */
+/** A typed configuration item that persists its value. */
 interface ConfigItem<T : Any> : KoinComponent {
 
   /** Name of the item. It will be used to store the value in settings. */

@@ -8,12 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import proj.memorchess.axl.core.config.getInstantOrNull
 import proj.memorchess.axl.core.config.putInstant
 
-/**
- * Persists the sync session (access token, refresh token, expiry and the signed in account).
- *
- * Backed by [Settings], same as [OAuthTokenStore]: unencrypted at rest, acceptable for a token
- * scoped to this app's own API rather than a third party's broader account.
- */
+/** Persists the sync session: tokens, expiry and the signed in account. Unencrypted at rest. */
 class OidcTokenStore(private val settings: Settings) {
 
   private val _currentAccount = MutableStateFlow(loadAccount())
@@ -33,9 +28,8 @@ class OidcTokenStore(private val settings: Settings) {
   fun getExpiresAt(): Instant? = settings.getInstantOrNull(KEY_EXPIRES_AT)
 
   /**
-   * Persists a token set. A `null` [refreshToken] clears any previously stored one (the issuer did
-   * not renew it, so the old value should not be treated as still valid). A `null` [account] leaves
-   * the previously known account untouched, since a refresh response typically carries no id token.
+   * Persists a token set. A `null` [refreshToken] clears the stored one, since the issuer did not
+   * renew it. A `null` [account] keeps the known account, since refreshes carry none.
    */
   fun save(
     accessToken: AccessToken,

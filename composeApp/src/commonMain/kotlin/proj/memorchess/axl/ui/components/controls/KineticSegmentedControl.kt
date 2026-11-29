@@ -34,24 +34,13 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
- * Kinetic segmented control. Mirrors `.segs`, `.segs.two`, `.segs.three`, `.seg`, `.seg.active`,
- * and `.seg small` from `design-proposals/kinetic-base.css`.
+ * Kinetic segmented control: equal-width segments in a rounded container, with the selected one
+ * filled.
  *
- * Renders [options] as a horizontal row of equal-width segments inside a 14.dp-rounded `bg2`
- * container with a 4.dp inset and a 5.dp gap between segments — the full 1f/1l/1n recipe
- * (`background:bg; border-radius:14px; padding:4px; gap:5px`), which has **no** border and **no**
- * dividers between segments; those would clash with the 11.dp-rounded active pill wherever a
- * straight divider met a rounded corner. Each segment shows a Baloo 2 display label (600 12sp idle,
- * 700 12sp when active) produced by [label]; if [subtext] is provided, a `labelSm` caption is
- * rendered below the label and the segment's minimum height grows from 36.dp to 44.dp. That row
- * height is a floor, not a fixed value: a label too wide for its segment wraps, and every segment
- * grows together to fit the tallest one rather than clipping its second line.
+ * Each segment shows a [label], plus an optional [subtext] caption that makes the row taller. A
+ * label too wide for its segment wraps, and every segment grows together rather than clipping.
  *
- * The currently [selected] segment is filled with `action` and switches its content color to
- * `onAction` (subtext at 0.7 alpha); idle segments use `ink3` for the label and `ink4` for the
- * subtext. When [enabled] is false the whole control is dimmed to 0.5 alpha and clicks are
- * suppressed. Press/hover indication is picked up from [LocalIndication] so each platform's
- * surrounding Material theme decides the ripple style.
+ * When [enabled] is false the control dims and ignores clicks.
  *
  * @param T value type backing each segment — typically an enum or sealed subclass.
  * @param options the segments to render, in display order.
@@ -77,24 +66,20 @@ fun <T> KineticSegmentedControl(
   val palette = LocalKineticPalette.current
   val hasSubtext = subtext != null
   val rowHeight = if (hasSubtext) 44.dp else 36.dp
-  // 1f/1l/1n literal: container border-radius:14px.
   val containerShape = RoundedCornerShape(14.dp)
 
   Row(
     modifier =
       modifier
-        // IntrinsicSize.Min lets every segment's fillMaxHeight() below match the tallest one — the
-        // one whose label wrapped to two lines — instead of that segment being clipped to
-        // rowHeight.
+        // Sizes to the tallest segment, so a wrapped label is not clipped.
         .height(IntrinsicSize.Min)
         .heightIn(min = rowHeight)
         .alpha(if (enabled) 1f else 0.5f)
         .clip(containerShape)
         .background(color = palette.bg2, shape = containerShape)
-        // 1f/1l/1n literal: container padding:4px.
         .padding(4.dp),
-    // 1f/1l/1n literal: container gap:5px. No dividers — the mockup relies on the gap alone to
-    // separate segments, so the active pill's rounded corners never meet a straight edge.
+    // No dividers: the gap alone separates segments, so the active pill's rounded corners never
+    // meet a straight edge.
     horizontalArrangement = Arrangement.spacedBy(5.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -136,9 +121,7 @@ private fun RowScope.KineticSegment(
   val subtextColor = if (isActive) palette.onAction.copy(alpha = 0.7f) else palette.ink4
   val labelWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
   val interactionSource = remember { MutableInteractionSource() }
-  // 1f/1l/1n literal: active-segment border-radius:11px. Given its own shape (rather than relying
-  // on the container's clip) so a middle selection — not just the first/last segment — still
-  // renders rounded.
+  // Its own shape, so a middle selection renders rounded too, not only an edge one.
   val segmentShape = RoundedCornerShape(11.dp)
 
   Box(

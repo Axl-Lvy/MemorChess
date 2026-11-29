@@ -10,22 +10,11 @@ import proj.memorchess.axl.core.config.REPERTOIRE_MANIFEST_FETCHED_AT_SETTING
 import proj.memorchess.axl.core.date.DateUtil
 
 /**
- * Combines the network [RepertoireCatalogClient] with a persisted manifest cache so that opening
- * the library does not require network on every visit.
+ * Wraps [RepertoireCatalogClient] with a settings backed manifest cache, so opening the library
+ * does not need the network each time. The cached manifest is served as stale when a refresh fails.
+ * A cached entry that no longer decodes is treated as absent.
  *
- * On [getManifest] the cache is consulted first. An entry younger than [ttl] is returned
- * immediately. Otherwise the manifest is refreshed from the network; if the refresh fails for any
- * reason, the cached entry is returned with the staleness flagged so the UI can show a warning.
- *
- * Storage choice: the manifest is a few kilobytes at most, so instead of the Room and IndexedDB
- * machinery used by the explorer cache it is persisted as a plain JSON string plus a fetch
- * timestamp in two Multiplatform Settings backed config items ([REPERTOIRE_MANIFEST_CACHE_SETTING]
- * and [REPERTOIRE_MANIFEST_FETCHED_AT_SETTING]). This works identically on every target including
- * wasm, needs no schema and therefore no migrations, and is cleared by the settings reset flow. A
- * cached entry that no longer decodes is silently treated as absent.
- *
- * @param client The network client used to refresh the manifest.
- * @param ttl Time before a cached manifest is considered stale, default [DEFAULT_TTL].
+ * @param ttl Time before a cached manifest is considered stale.
  */
 class CachedRepertoireCatalog(
   private val client: RepertoireCatalogClient,
@@ -43,11 +32,7 @@ class CachedRepertoireCatalog(
     return fetchAndCache(cached, bypassCache = false)
   }
 
-  /**
-   * Fetches the manifest from the network now, whatever the age of the cache and bypassing HTTP
-   * caches, so a repertoire published moments ago shows up. Falls back to the cached manifest as
-   * [CachedManifestResult.Stale] when the fetch fails.
-   */
+  /** Fetches the manifest from the network, falling back to the cache as stale on failure. */
   suspend fun refresh(): CachedManifestResult = fetchAndCache(readCache(), bypassCache = true)
 
   private suspend fun fetchAndCache(
@@ -65,7 +50,7 @@ class CachedRepertoireCatalog(
       is CatalogResult.HttpError ->
         cached?.let { CachedManifestResult.Stale(it.manifest) }
           ?: CachedManifestResult.HttpError(result.status)
-      // MalformedRepertoire never occurs for manifest fetches; included for exhaustiveness.
+      // MalformedRepertoire never occurs for manifest fetches; listed for exhaustiveness.
       is CatalogResult.MalformedManifest,
       is CatalogResult.MalformedRepertoire -> {
         val message =

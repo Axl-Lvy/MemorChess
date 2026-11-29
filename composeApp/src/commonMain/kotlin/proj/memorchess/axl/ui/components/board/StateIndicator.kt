@@ -25,9 +25,7 @@ import proj.memorchess.axl.core.graph.NodeState
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 
 /**
- * State indicator
- *
- * This shows an indication of the node state.
+ * Shows the node [state] as an icon and label.
  *
  * @param state The state of the node.
  */

@@ -28,8 +28,7 @@ class TestBoardUtils {
 
   @Test
   fun destinationSquareOnACaptureCombinedWithPromotionSurvivesBothTransforms() {
-    // Both the '=' suffix and a non-trailing 'x' capture marker must survive the
-    // substringBefore('=') + takeLast(2) pair together.
+    // Covers both the '=' suffix and a non-trailing 'x' capture marker.
     assertEquals(BoardLocation(7, 3), BoardUtils.destinationSquare("exd8=Q", mover = Player.WHITE))
   }
 
@@ -54,8 +53,7 @@ class TestBoardUtils {
 
   @Test
   fun destinationSquareOnARealCastleConfirmsChessCoreUsesTheLetterOForCastling() {
-    // Rests the whole wrong-answer path for a castled repertoire move on this one fact: chess-core
-    // notates castling with the letter 'O', not the digit '0'.
+    // chess-core writes castling with the letter 'O', not the digit '0'.
     val engine = GameEngine(PositionKey("4k3/8/8/8/8/8/8/R3K2R w KQ"))
     val san = engine.playCoordinateMove(Pair(0, 4), Pair(0, 6))
 

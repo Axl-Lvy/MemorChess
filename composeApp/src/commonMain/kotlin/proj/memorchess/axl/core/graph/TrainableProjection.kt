@@ -4,26 +4,15 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 
 /**
- * Projection of a position's live, good, tagged outgoing edges into its `NodeRepertoireTrainable`
- * row set.
- *
- * Reads its tags straight from [DatabaseQueryManager.getTags] rather than through
- * [RepertoireTagStore], whose own tag write recomputes this projection. Depending the other way
- * would close a cycle between the two.
- *
- * @param database Persistence backend.
- * @param cache Cache the origin is resolved through.
+ * Keeps each position's trainable repertoire rows in step with its live good outgoing edges. Reads
+ * tags straight from the database, so it does not depend on [RepertoireTagStore].
  */
 class TrainableProjection(
   private val database: DatabaseQueryManager,
   private val cache: NodeCache,
 ) {
 
-  /**
-   * Rewrites [origin]'s entire row set: one row per repertoire with at least one live, good
-   * outgoing edge tagged with it, each stamped with [origin]'s current card state review date. A no
-   * op when [origin] cannot be resolved.
-   */
+  /** Rewrites [origin]'s trainable rows, one per repertoire with a live good outgoing edge. */
   suspend fun recompute(origin: PositionKey) {
     val resolved = cache.resolve(origin).node ?: return
     val repertoireIds = mutableSetOf<String>()

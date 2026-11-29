@@ -29,9 +29,7 @@ import proj.memorchess.axl.ui.components.controls.KineticToggleRow
  * Engine & Analysis settings section content. Renders two toggle rows (evaluation bar, best-move
  * arrow) and a slider for engine max depth.
  *
- * The depth slider snaps to integer values; selecting the maximum (26) maps to "infinite" depth,
- * persisted as `0` and shown as "∞" to mirror the contract documented on
- * [ENGINE_MAX_DEPTH_SETTING].
+ * The maximum depth is stored as `0` (infinite) and shown as the infinity sign.
  *
  * @param reloadKey value used to force re-reading the persisted settings on external reloads.
  */

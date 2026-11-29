@@ -4,18 +4,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Fire and forget one ply warm of a resolved node's neighbours, so the next navigation step is a
- * cache hit.
+ * Loads the immediate neighbours of a node in the background, so the next navigation step is a
+ * cache hit. Does not recurse.
  *
- * Never recurses: a warm resolves through [NodeCache] directly and does not fan out again, so a
- * miss reaches the immediate neighbours and stops, bounded by the branching factor.
- *
- * @param cache Cache the warms resolve through.
- * @param scope Background scope the warms are launched on.
+ * @param scope Background scope the loads are launched on.
  */
 class Prefetcher(private val cache: NodeCache, private val scope: CoroutineScope) {
 
-  /** Launches a warm of every distinct neighbour of [node], excluding [node] itself. */
+  /** Starts loading each neighbour of [node]. */
   fun warmNeighbors(node: Node) {
     val targets =
       (node.outgoing.values.map { it.to } + node.incoming.values.map { it.from })

@@ -7,10 +7,8 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
 /**
- * Room backed [DatabaseQueryManager] for non-JS platforms.
- *
- * Takes its [CustomDatabase] explicitly so the production singleton wires the shared file while
- * tests can drive an isolated database through the same public API.
+ * Room-backed [DatabaseQueryManager] for non-JS platforms. It takes its [CustomDatabase]
+ * explicitly, so tests can drive an isolated database through the same public API.
  */
 internal class NonJsLocalDatabaseQueryManager(private val database: CustomDatabase) :
   DatabaseQueryManager {
@@ -151,9 +149,8 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   }
 
   /**
-   * Non-deleted children of [origin] whose only non-deleted incoming edge comes from within the
-   * subtree (incoming count at most one), resolved with point queries. A convergent position
-   * reachable through an outside parent is excluded.
+   * Live children of [origin] with at most one live incoming edge, looked up by point queries.
+   * Convergent children are excluded.
    */
   private suspend fun liveSingleParentChildren(origin: PositionKey): List<PositionKey> {
     val dao = database.getNodeEntityDao()

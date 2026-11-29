@@ -14,12 +14,7 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
-/**
- * Room backed coverage of the bounded scheduling query surface. Mirrors the predicate, ordering and
- * boundary cases of the in-memory reference against a real isolated SQLite database, proving the
- * `WHERE` / `ORDER BY` / `LIMIT` / `COUNT` clauses and the projection to
- * [proj.memorchess.axl.core.graph.TrainingEntry] match the reference semantics.
- */
+/** Room-backed coverage of the bounded scheduling queries, matching the in-memory reference. */
 class TestRoomSchedulingQueries {
 
   private val database: CustomDatabase = freshDatabase()
@@ -161,10 +156,7 @@ class TestRoomSchedulingQueries {
       depth = 1_000_000,
       createdAt = Instant.fromEpochSeconds(100),
     )
-    // Built through the public DataNode constructor with depth omitted, so this exercises the
-    // real default rather than the insert() helper's own. Its createdAt is earlier than every
-    // other node here, so a passing test proves the sentinel wins on depth alone and is never
-    // rescued to the front by the createdAt tiebreak.
+    // Depth uses the real default, and createdAt is earliest, so the sentinel must win on depth.
     manager.insertNodes(
       DataNode(
         positionKey = PositionKey("depthOmitted"),
@@ -274,8 +266,6 @@ class TestRoomSchedulingQueries {
   fun getSchedulingCounts_emptyStoreIsAllZero() = runTest {
     manager.getSchedulingCounts(dayStart, dayEnd) shouldBe SchedulingCounts(0, 0, 0, 0, 0)
   }
-
-  // --- getNodesPage -------------------------------------------------------------------------
 
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
   private suspend fun pageAllKeys(limit: Int): List<PositionKey> {
@@ -390,8 +380,6 @@ class TestRoomSchedulingQueries {
     manager.findEligibleAmong(emptyList(), dayEnd) shouldBe null
     manager.findEligibleAmong(listOf(PositionKey("notDue")), dayEnd) shouldBe null
   }
-
-  // --- Scoped scheduling queries -----------------------------------------------------------
 
   @Test
   fun nextDueNewCard_scopedToARepertoireExcludesAnUntaggedCard() = runTest {

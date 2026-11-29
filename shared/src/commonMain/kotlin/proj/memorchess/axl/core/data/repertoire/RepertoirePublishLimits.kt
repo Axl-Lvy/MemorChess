@@ -1,9 +1,8 @@
 package proj.memorchess.axl.core.data.repertoire
 
 /**
- * Repertoire publish caps and shape rules shared by `:server` (which enforces them) and
- * `:composeApp` (which pre checks them before submitting, so a client side rejection can never
- * drift from what the server actually enforces).
+ * Publish caps and shape rules shared by `:server`, which enforces them, and `:composeApp`, which
+ * pre-checks them.
  */
 object RepertoirePublishLimits {
 

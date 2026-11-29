@@ -34,12 +34,8 @@ private fun balooFamily(): FontFamily =
   )
 
 /**
- * Nunito — Kinetic body font.
- *
- * ExtraBold (800) and Black (900) are registered even though no [KineticTypography] role defaults
- * to them: the nav labels ask for those weights per-call, and without a matching face Compose would
- * resolve both down to Bold (700) and synthesise nothing (synthesis only fakes bold below W600), so
- * the active/inactive weight contrast would silently vanish.
+ * Nunito, the Kinetic body font. ExtraBold and Black are registered because nav labels request them
+ * per call; without the faces, the active/inactive weight contrast would silently vanish.
  */
 @Composable
 private fun nunitoFamily(): FontFamily =
@@ -67,25 +63,25 @@ private fun jetbrainsMonoFamily(): FontFamily =
  */
 @Immutable
 data class KineticTypography(
-  /** Brand wordmark — Baloo 2 700 20sp -0.03em. */
+  /** Brand wordmark. */
   val brand: TextStyle,
-  /** Section heading — Baloo 2 800 24sp -0.03em. */
+  /** Section heading. */
   val displayLg: TextStyle,
-  /** Inline display heading — Baloo 2 700 16sp -0.02em. */
+  /** Inline display heading. */
   val display: TextStyle,
-  /** Small display label — Baloo 2 700 12sp. */
+  /** Small display label. */
   val displaySm: TextStyle,
-  /** Body — Nunito 400 13sp, 1.45 line-height. */
+  /** Body text. */
   val body: TextStyle,
-  /** Small body — Nunito 400 11sp. */
+  /** Small body text. */
   val bodySm: TextStyle,
-  /** Label — Nunito 700 11sp, 0.02em tracking. */
+  /** Label text. */
   val label: TextStyle,
-  /** Small uppercase label — Nunito 700 9sp, 0.1em tracking. */
+  /** Small uppercase label. */
   val labelSm: TextStyle,
-  /** Mono — JetBrains Mono 500 11sp, 0.02em tracking. Chess notation only. */
+  /** Chess notation in monospace. */
   val mono: TextStyle,
-  /** Small uppercase mono — JetBrains Mono 500 9sp, 0.1em tracking. Chess notation only. */
+  /** Small uppercase monospace for chess notation. */
   val monoSm: TextStyle,
 )
 
@@ -123,7 +119,7 @@ internal fun kineticTypography(): KineticTypography {
         fontFamily = body,
         fontWeight = FontWeight.Normal,
         fontSize = 13.sp,
-        lineHeight = 18.85.sp, // 13 * 1.45
+        lineHeight = 18.85.sp,
       ),
     bodySm = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 11.sp),
     label =
@@ -180,11 +176,7 @@ internal fun kineticM3Typography(kinetic: KineticTypography): Typography =
     labelSmall = kinetic.labelSm,
   )
 
-/**
- * The distinct custom [FontFamily]s [KineticTypography]'s styles draw from (Baloo 2, Nunito,
- * JetBrains Mono), for eagerly preloading all three ahead of first paint rather than one text style
- * at a time.
- */
+/** The distinct font families of [KineticTypography], for preloading before first paint. */
 fun KineticTypography.fontFamilies(): List<FontFamily> =
   listOfNotNull(brand.fontFamily, body.fontFamily, mono.fontFamily).distinct()
 

@@ -13,10 +13,8 @@ import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
 
 /**
- * The same property `:shared` proves against fakes, re-run against real Postgres.
- *
- * A failure here means the SQL disagrees with the semantics `:shared` proved, which no cheaper test
- * can catch. Fifty seeds rather than two hundred: every operation is a real database round trip.
+ * The `:shared` convergence property, re-run against real Postgres, with fewer seeds because each
+ * operation is a database round trip.
  */
 internal class TestServerConvergence {
 

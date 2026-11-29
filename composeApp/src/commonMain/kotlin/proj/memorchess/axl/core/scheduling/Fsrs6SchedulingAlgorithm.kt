@@ -14,37 +14,20 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
- * Free Spaced Repetition Scheduler, version 6 (long term variant).
+ * Free Spaced Repetition Scheduler, version 6 (long term variant), ported from ts-fsrs.
  *
- * Ported from the TypeScript reference at https://github.com/open-spaced-repetition/ts-fsrs (files
- * `packages/fsrs/src/constant.ts`, `packages/fsrs/src/algorithm.ts`, and
- * `packages/fsrs/src/abstract_scheduler.ts`). The long term variant grants every review a day
- * grained interval, which fits the chess opening trainer where reviews are always spaced by at
- * least one day.
- *
- * FSRS 6 differs from FSRS 5 in two ways that matter here: the parameter vector has 21 elements
- * (the last one being the decay coefficient), and the FACTOR used when computing the next interval
- * is derived from that decay rather than the fixed 19 over 81 of FSRS 5.
+ * Every review gets a day grained interval. Settings suppliers are read on each [schedule] call.
  *
  * @property weights 21 element parameter vector. Defaults to the canonical FSRS 6 weights.
  * @property requestRetention Desired probability of recall when the next review is scheduled.
  * @property maximumInterval Hard cap, in days, on the next interval.
- * @property enableFuzz Supplier read on every [schedule] call deciding whether the canonical FSRS
- *   interval fuzz is applied. Defaults to off, matching ts-fsrs' `default_enable_fuzz = false`. It
- *   is a supplier rather than a flat flag so a user toggling the setting takes effect immediately
- *   on the long lived singleton without a restart.
- * @property nextFuzz Source of the per-review fuzz pick, a unit value in `[0, 1)` drawn once per
- *   [schedule] call and shared across the four candidate grades so the spread is keyed on the
- *   review event, not the grade. Defaults to a fresh draw from [Random.Default]; production seeds a
- *   single process-wide [Random] from the wall clock at app start so that two cards graded
- *   identically on the same day still scatter across their fuzz band. Tests inject a fixed-seed
- *   [Random] for reproducibility.
- * @property enableShortTerm Supplier read on every [schedule] call deciding whether the short term
- *   (learning steps) scheduler runs. Defaults to on, matching ts-fsrs' `default_enable_short_term =
- *   true`. When off, every review graduates straight to a day grained [CardPhase.REVIEW] interval,
- *   reproducing the original long term only behavior. Same supplier rationale as [enableFuzz].
- * @property learningSteps Sub-day intervals a new card walks through before graduating. A correct
- *   answer advances one step; passing the last step graduates the card to [CardPhase.REVIEW].
+ * @property enableFuzz Whether the interval fuzz is applied. Off by default.
+ * @property nextFuzz Source of the per-review fuzz pick, a unit value in `[0, 1)`. Drawn once per
+ *   [schedule] call and shared by the four candidate grades, so the spread follows the review, not
+ *   the grade. Tests inject a fixed-seed [Random].
+ * @property enableShortTerm Whether learning steps run. When off, every review graduates straight
+ *   to a day grained [CardPhase.REVIEW] interval.
+ * @property learningSteps Sub-day intervals a new card walks through before graduating.
  * @property relearningSteps Sub-day intervals a lapsed review card walks through before returning
  *   to [CardPhase.REVIEW].
  */
@@ -65,18 +48,10 @@ class Fsrs6SchedulingAlgorithm(
     }
   }
 
-  /**
-   * Decay coefficient. ts-fsrs stores the absolute value at index 20 and negates inside its
-   * forgetting curve; we precompute the negated form so that the rs-fsrs flavored formulas below
-   * can use it directly.
-   */
+  // ts-fsrs stores the absolute value at index 20 and negates it inside the curve; this is negated.
   private val decay: Double = -weights[20]
 
-  /**
-   * Forgetting curve FACTOR derived from the active decay so that R(stability, stability) =
-   * [requestRetention]. Used both inside the forgetting curve and when converting a target
-   * stability back to a day interval.
-   */
+  /** Forgetting curve factor, derived so that retention equals [requestRetention] at stability. */
   private val factor: Double = requestRetention.pow(1.0 / decay) - 1.0
 
   override fun initial(now: Instant): CardState =
@@ -109,13 +84,7 @@ class Fsrs6SchedulingAlgorithm(
     return Retrievability(forgettingCurve(elapsedDays, card.stability))
   }
 
-  /**
-   * Short term path: advances the FSRS memory state exactly as the long term path does, then routes
-   * the card through the learning, review or relearning steps based on its current
-   * [CardState.phase] to pick the next due moment. Sub-day steps keep the card in the active
-   * session; graduating to [CardPhase.REVIEW] produces a day grained interval and removes it from
-   * the session.
-   */
+  /** The short term path: updates memory state, then routes through the learning steps. */
   private fun shortTermReview(base: CardState, grade: ReviewGrade, now: Instant): CardState {
     val lastReview = base.lastReview
     val elapsedDays =
@@ -135,8 +104,7 @@ class Fsrs6SchedulingAlgorithm(
       if (lastReview == null) initDifficulty(grade) else nextDifficulty(base.difficulty, grade)
     val fuzz = nextFuzz()
     val outcome = route(base.phase, base.step, grade, stability, elapsedDays, fuzz)
-    // A lapse is a forgotten *graduated* card, matching canonical FSRS. Failing during initial
-    // learning or while already relearning does not add another lapse.
+    // Only a graduated card that is forgotten counts as a lapse.
     val isLapse = grade == ReviewGrade.AGAIN && base.phase == CardPhase.REVIEW
     return CardState(
       dueDate = now + outcome.delay,
@@ -151,7 +119,7 @@ class Fsrs6SchedulingAlgorithm(
     )
   }
 
-  /** Routes a graded review to its next due delay, phase and step within the state machine. */
+  /** Routes a graded review to its next due delay, phase and step. */
   private fun route(
     phase: CardPhase,
     step: Int,
@@ -182,11 +150,7 @@ class Fsrs6SchedulingAlgorithm(
         }
     }
 
-  /**
-   * Walks a card through a learning or relearning [steps] ladder. AGAIN drops back to the first
-   * step, HARD repeats the current step, GOOD advances one (graduating past the last), and EASY
-   * graduates immediately. An empty ladder graduates on any grade.
-   */
+  /** Walks a card through a learning or relearning [steps] ladder. */
   private fun learningRoute(
     steps: List<Duration>,
     step: Int,
@@ -212,9 +176,7 @@ class Fsrs6SchedulingAlgorithm(
     }
   }
 
-  /**
-   * Produces a graduated [CardPhase.REVIEW] outcome with a day grained interval from [stability].
-   */
+  /** A graduated [CardPhase.REVIEW] outcome with a day grained interval. */
   private fun graduate(stability: Double, elapsedDays: Double, fuzz: Double): StepOutcome =
     StepOutcome(intervalDays(stability, elapsedDays, fuzz).days, CardPhase.REVIEW, 0)
 
@@ -350,28 +312,14 @@ class Fsrs6SchedulingAlgorithm(
     return max(next, MIN_STABILITY)
   }
 
-  /**
-   * Interval in days from a target stability, before monotonic ordering or maximum clamp. Applies
-   * the canonical fuzz when [enableFuzz] is on; otherwise rounds the raw stability over factor
-   * ratio exactly as the unfuzzed path always did.
-   *
-   * @param fuzz Deterministic unit value in `[0, 1)` shared across the four grades of a single
-   *   review so that the fuzz spread is keyed on the card, not on the grade.
-   */
+  /** Interval in days for a target [stability], fuzzed when [enableFuzz] is on. */
   private fun intervalDays(stability: Double, elapsedDays: Double, fuzz: Double): Long {
     val raw = stability / factor
     return if (enableFuzz()) applyFuzz(raw, elapsedDays, fuzz)
     else round(raw).toLong().coerceAtLeast(1L)
   }
 
-  /**
-   * Canonical FSRS interval fuzz, ported from ts-fsrs (`help.ts` `get_fuzz_range` and
-   * `algorithm.ts` `apply_fuzz`). Intervals below [FUZZ_MIN_INTERVAL] days are returned unfuzzed.
-   * Otherwise the interval is spread by a band that widens with the interval ([FUZZ_RANGES]), then
-   * a deterministic [fuzz] factor picks a day inside `[minIvl, maxIvl]`. The `interval >
-   * elapsedDays` guard keeps the fuzzed interval from scheduling the card before it was actually
-   * due.
-   */
+  /** Spreads [interval] days by the FSRS fuzz, never scheduling before the card is due. */
   private fun applyFuzz(interval: Double, elapsedDays: Double, fuzz: Double): Long {
     if (interval < FUZZ_MIN_INTERVAL) return round(interval).toLong().coerceAtLeast(1L)
     var delta = 1.0
@@ -389,11 +337,7 @@ class Fsrs6SchedulingAlgorithm(
     if (this < lo) lo else if (this > hi) hi else this
 
   companion object {
-    /**
-     * Default FSRS 6 weights, taken verbatim from https://github.com/open-spaced-repetition/ts-fsrs
-     * (file `packages/fsrs/src/constant.ts`, constant `default_w`). The last element is the
-     * absolute value of the decay coefficient.
-     */
+    /** Default FSRS 6 weights from ts-fsrs. The last element is the decay coefficient. */
     val DEFAULT_WEIGHTS: DoubleArray =
       doubleArrayOf(
         0.212,
@@ -423,21 +367,11 @@ class Fsrs6SchedulingAlgorithm(
     private const val DIFFICULTY_MIN: Double = 1.0
     private const val DIFFICULTY_MAX: Double = 10.0
 
-    /**
-     * Milliseconds in one day, used to derive fractional elapsed days from a
-     * [kotlin.time.Duration].
-     */
     private const val MILLIS_PER_DAY: Double = 86_400_000.0
 
-    /**
-     * Intervals strictly below this many days are never fuzzed (ts-fsrs `apply_fuzz` threshold).
-     */
     private const val FUZZ_MIN_INTERVAL: Double = 2.5
 
-    /**
-     * Fuzz bands from ts-fsrs (`help.ts` `FUZZ_RANGES`). The spread factor shrinks as intervals
-     * grow: 15% in `[2.5, 7)`, 10% in `[7, 20)`, 5% from 20 days onward.
-     */
+    /** Fuzz bands from ts-fsrs, narrowing as intervals grow. */
     private val FUZZ_RANGES: List<FuzzRange> =
       listOf(
         FuzzRange(start = 2.5, end = 7.0, factor = 0.15),
@@ -448,10 +382,10 @@ class Fsrs6SchedulingAlgorithm(
     const val DEFAULT_REQUEST_RETENTION: Double = 0.9
     const val DEFAULT_MAXIMUM_INTERVAL: Int = 36500
 
-    /** Default learning steps for a new card, matching ts-fsrs' `default_learning_steps`. */
+    /** Default learning steps for a new card. */
     val DEFAULT_LEARNING_STEPS: List<Duration> = listOf(1.minutes, 10.minutes)
 
-    /** Default relearning steps for a lapsed card, matching ts-fsrs' `default_relearning_steps`. */
+    /** Default relearning steps for a lapsed card. */
     val DEFAULT_RELEARNING_STEPS: List<Duration> = listOf(10.minutes)
   }
 

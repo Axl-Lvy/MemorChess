@@ -11,14 +11,7 @@ import kotlin.time.Instant
 @Dao
 interface NodeEntityDao {
 
-  /**
-   * Inserts a new node with its moves into the database, queuing each node's own outbox entry in
-   * the same transaction as the row write it names.
-   *
-   * If the node already exists, it will be replaced. Same for the moves.
-   *
-   * @param nodes The node with its next and previous moves to insert.
-   */
+  /** Inserts nodes with their moves, queuing each node's outbox entry in the same transaction. */
   @Transaction
   suspend fun insertNodeAndMoves(nodes: Collection<NodeWithMoves>) {
     nodes.forEach {
@@ -33,9 +26,8 @@ interface NodeEntityDao {
   }
 
   /**
-   * Queues an outbox entry, keeping the higher of the stored and new `deviceSeq` on a repeat mark.
-   * Duplicates [OutboxDao.upsert]'s query so it can share a `@Transaction` with the row write it
-   * names, since Room cannot span one `@Transaction` default method across two `@Dao` interfaces.
+   * Queues an outbox entry, keeping the higher `deviceSeq`. Duplicates [OutboxDao.upsert]'s query
+   * because Room cannot share one `@Transaction` across two `@Dao` interfaces.
    */
   @Query(
     "INSERT INTO OutboxEntryEntity (kind, key1, key2, key3, deviceSeq) " +
@@ -50,31 +42,14 @@ interface NodeEntityDao {
     deviceSeq: Long,
   )
 
-  /**
-   * Inserts a new node into the database.
-   *
-   * If the node already exists, it will be replaced.
-   *
-   * @param item The node to insert.
-   */
+  /** Inserts a node, replacing any existing row with the same key. */
   @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertNode(item: NodeEntity)
 
-  /**
-   * Inserts moves into the database.
-   *
-   * If a move already exists, it will be replaced.
-   *
-   * @param items The collection of moves to insert.
-   */
+  /** Inserts moves, replacing any existing row with the same key. */
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertMoves(items: Collection<MoveEntity>)
 
-  /**
-   * Soft deletes a move by flipping its `isDeleted` flag and stamping the sync fields.
-   *
-   * @param origin The move's origin.
-   * @param move The move's notation.
-   */
+  /** Soft deletes a move, stamping its sync fields. */
   @Query(
     "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
       "WHERE isDeleted IS FALSE AND origin = :origin AND move = :move",
@@ -94,10 +69,8 @@ interface NodeEntityDao {
   suspend fun liveMoveDestination(origin: ByteArray, move: String): ByteArray?
 
   /**
-   * Soft deletes [origin]/[move] and queues its edge for push, atomically: the destination is read
-   * before the row is flipped so the outbox entry names the edge that was actually tombstoned, in
-   * the same transaction as the flip. A no-op, including no outbox write, when the move is missing
-   * or already deleted.
+   * Soft deletes [origin]/[move] and queues its edge for push. A no-op when the move is missing or
+   * already deleted. The destination is read before the flip so the outbox names the edge.
    */
   @Transaction
   suspend fun softDeleteMoveAndMarkDirty(
@@ -117,12 +90,7 @@ interface NodeEntityDao {
     )
   }
 
-  /**
-   * Soft deletes all moves leaving [origin] by flipping their `isDeleted` flag and stamping the
-   * sync fields.
-   *
-   * @param origin The packed origin position.
-   */
+  /** Soft deletes every move leaving [origin], stamping the sync fields. */
   @Query(
     "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
       "WHERE isDeleted IS FALSE AND origin = :origin",
@@ -134,12 +102,7 @@ interface NodeEntityDao {
     deviceSeq: Long,
   )
 
-  /**
-   * Soft deletes all moves arriving at [destination] by flipping their `isDeleted` flag and
-   * stamping the sync fields.
-   *
-   * @param destination The packed destination position.
-   */
+  /** Soft deletes every move arriving at [destination], stamping the sync fields. */
   @Query(
     "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
       "WHERE isDeleted IS FALSE AND destination = :destination",
@@ -155,20 +118,12 @@ interface NodeEntityDao {
   @Query("SELECT * FROM NodeEntity WHERE positionKey = :positionKey AND isDeleted IS FALSE")
   suspend fun getNode(positionKey: ByteArray): NodeWithMoves?
 
-  /**
-   * [getNode] without the `isDeleted IS FALSE` filter, for conflict resolution against a pulled
-   * sync row that may need to compare against a local tombstone.
-   */
+  /** [getNode] including tombstones, for conflict resolution against pulled sync rows. */
   @Transaction
   @Query("SELECT * FROM NodeEntity WHERE positionKey = :positionKey")
   suspend fun getNodeIncludingDeleted(positionKey: ByteArray): NodeWithMoves?
 
-  /**
-   * Soft deletes a node row by flipping its `isDeleted` flag and stamping the sync fields.
-   *
-   * @return The number of rows flipped: `1` when the node was live, `0` when it was missing or
-   *   already deleted.
-   */
+  /** Soft deletes a node row. Returns 1 when the node was live, 0 otherwise. */
   @Query(
     "UPDATE NodeEntity SET isDeleted = TRUE, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
       "WHERE isDeleted IS FALSE AND positionKey = :positionKey",
@@ -185,10 +140,8 @@ interface NodeEntityDao {
   suspend fun liveMoveOrigins(destination: ByteArray): List<ByteArray>
 
   /**
-   * Soft deletes [positionKey]'s node and every incident move, queuing the node (when it was live)
-   * and each tombstoned edge for push, all in the same transaction as the row changes: the incident
-   * live edges are read before the flips so the outbox entries name exactly the edges tombstoned by
-   * this call.
+   * Soft deletes a position and its incident moves, queuing the changes for push. Live incident
+   * edges are read before the flips so the outbox names exactly the edges tombstoned here.
    */
   @Transaction
   suspend fun softDeletePositionAndMarkDirty(
@@ -228,18 +181,12 @@ interface NodeEntityDao {
   /** Hard wipes every move row. */
   @Query("DELETE FROM MoveEntity") suspend fun eraseAllMoves()
 
-  /**
-   * First bounded page of non deleted nodes ordered by position key ascending. See
-   * [DatabaseQueryManager.getNodesPage].
-   */
+  /** First page of non deleted nodes, ordered by position key. */
   @Transaction
   @Query("SELECT * FROM NodeEntity WHERE isDeleted IS FALSE ORDER BY positionKey ASC LIMIT :limit")
   suspend fun getNodesPage(limit: Int): List<NodeWithMoves>
 
-  /**
-   * Bounded page of non deleted nodes whose position key is strictly greater than [cursor], ordered
-   * by position key ascending. See [DatabaseQueryManager.getNodesPage].
-   */
+  /** Page of non deleted nodes after [cursor], ordered by position key. */
   @Transaction
   @Query(
     "SELECT * FROM NodeEntity WHERE isDeleted IS FALSE AND positionKey > :cursor " +
@@ -251,10 +198,7 @@ interface NodeEntityDao {
 
   @Query("SELECT MAX(updatedAt) FROM MoveEntity") suspend fun getLastMoveUpdate(): Instant?
 
-  /**
-   * Next ready in session card: mid learning and due on or before [now], earliest due first. See
-   * [DatabaseQueryManager.nextReadyLearningCard].
-   */
+  /** Next learning card due on or before [now], earliest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
@@ -265,10 +209,7 @@ interface NodeEntityDao {
   )
   suspend fun nextReadyLearningCard(now: Instant, repertoireId: String? = null): NodeCardProjection?
 
-  /**
-   * Next pending in session card: mid learning and due strictly after [now], earliest due first.
-   * See [DatabaseQueryManager.nextPendingLearningCard].
-   */
+  /** Next learning card due after [now], earliest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
@@ -282,10 +223,7 @@ interface NodeEntityDao {
     repertoireId: String? = null,
   ): NodeCardProjection?
 
-  /**
-   * Next due review card: graduated and due before [dayEndExclusive], shallowest first. See
-   * [DatabaseQueryManager.nextDueReviewCard].
-   */
+  /** Next due review card before [dayEndExclusive], shallowest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'REVIEW' " +
@@ -299,10 +237,7 @@ interface NodeEntityDao {
     repertoireId: String? = null,
   ): NodeCardProjection?
 
-  /**
-   * Next due new card: brand new and due before [dayEndExclusive], shallowest then earliest created
-   * first. See [DatabaseQueryManager.nextDueNewCard].
-   */
+  /** Next due new card before [dayEndExclusive], shallowest then oldest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'NEW' " +
@@ -357,12 +292,7 @@ interface NodeEntityDao {
   )
   suspend fun countInSession(repertoireId: String? = null): Int
 
-  /**
-   * Computes the day's five scheduling tallies in one transaction. See
-   * [DatabaseQueryManager.getSchedulingCounts]. Every helper's `repertoireId` resolves to its
-   * default `null`, reproducing today's unscoped behavior exactly: the daily caps stay global
-   * regardless of scope (see [DatabaseQueryManager.getScopedCounts]'s own doc).
-   */
+  /** Computes the day's scheduling tallies in one transaction, unscoped. */
   @Transaction
   suspend fun getSchedulingCounts(dayStart: Instant, dayEndExclusive: Instant): SchedulingCounts =
     SchedulingCounts(
@@ -385,11 +315,7 @@ interface NodeEntityDao {
       inSession = countInSession(repertoireId),
     )
 
-  /**
-   * Eligible projections among an explicit bounded key set: trainable and either mid learning or
-   * due before [dayEndExclusive]. The caller orders the result by candidate order. See
-   * [DatabaseQueryManager.findEligibleAmong].
-   */
+  /** Eligible projections among [keys]: learning, or due before [dayEndExclusive]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND positionKey IN (:keys) " +
@@ -403,19 +329,11 @@ interface NodeEntityDao {
     repertoireId: String? = null,
   ): List<NodeCardProjection>
 
-  /**
-   * Destinations of every non deleted move leaving [origin]. Used by the bounded descendant count
-   * to expand one node's children with a single indexed point query (`origin` is indexed). See
-   * [DatabaseQueryManager.pruneImpact].
-   */
+  /** Destinations of every non deleted move leaving [origin]. */
   @Query("SELECT destination FROM MoveEntity WHERE isDeleted = 0 AND origin = :origin")
   suspend fun childrenOf(origin: ByteArray): List<ByteArray>
 
-  /**
-   * Number of non deleted move edges arriving at [destination] (`destination` is indexed). Used by
-   * the bounded descendant count to honour the convergence rule. See
-   * [DatabaseQueryManager.pruneImpact].
-   */
+  /** Number of non deleted moves arriving at [destination]. */
   @Query("SELECT COUNT(*) FROM MoveEntity WHERE isDeleted = 0 AND destination = :destination")
   suspend fun incomingCount(destination: ByteArray): Int
 

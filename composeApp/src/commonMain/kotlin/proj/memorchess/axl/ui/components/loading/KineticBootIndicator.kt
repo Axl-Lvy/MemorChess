@@ -31,13 +31,11 @@ private const val SEGMENT_FRACTION = 0.28f
 private const val SWEEP_PERIOD_MS = 900
 
 /**
- * Kinetic "power-on" loading indicator: a hard-edged action segment that sweeps along a thin rail,
- * replacing the generic circular spinner with something true to the instrument aesthetic.
+ * Kinetic "power-on" loading indicator: a bright segment sweeping along a thin rail.
  *
- * The sweep is an infinite transition whose value is read **inside the [Canvas] draw lambda**, so
- * it animates entirely in the draw phase without recomposing. Centered in the available space.
+ * The sweep is read inside the [Canvas] draw lambda, so it animates without recomposing.
  *
- * @param modifier Modifier for the indicator; fills its space and centers the rail.
+ * @param modifier Modifier for the indicator; fills its space and centres the rail.
  */
 @Composable
 fun KineticBootIndicator(modifier: Modifier = Modifier) {

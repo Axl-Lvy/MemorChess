@@ -2,16 +2,13 @@ package proj.memorchess.axl.core.data
 
 import kotlinx.datetime.LocalDate
 
-/**
- * Local only persistence seam for [DailyActivityRecord], one row per local calendar date. Never
- * reaches the sync outbox.
- */
+/** Local only storage of [DailyActivityRecord]s, one per calendar day. Not synced. */
 interface DailyActivityStore {
 
   /** Reads [date]'s record, or `null` when no review has ever been recorded for it. */
   suspend fun getRecord(date: LocalDate): DailyActivityRecord?
 
-  /** Replaces [DailyActivityRecord.date]'s row wholesale. */
+  /** Stores [record], replacing any record for the same date. */
   suspend fun putRecord(record: DailyActivityRecord)
 
   /** Hard wipes every recorded date. */

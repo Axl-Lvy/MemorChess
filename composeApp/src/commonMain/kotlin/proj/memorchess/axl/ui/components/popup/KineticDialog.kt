@@ -23,23 +23,15 @@ import proj.memorchess.axl.ui.theme.KineticMotion
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.kineticShadow
 
-/**
- * Space reserved on the panel's shadow side so the hard offset shadow ([kineticShadow] with `big =
- * true`, a 12.dp offset plus a 1.dp border) renders fully inside the dialog window instead of being
- * clipped by its tight content-wrapping bounds.
- */
+/** Space on the shadow side, so the offset shadow is not clipped by the dialog window. */
 private val SHADOW_ROOM = 14.dp
 
 /**
- * Kinetic "power-on" dialog: a hard-edged panel with a flat offset shadow and a bright accent strip
- * along its top edge, that registers in and out with [KineticMotion.hudEnter] / [hudExit] instead
- * of snapping. The platform scrim appears immediately under it.
+ * Kinetic "power-on" dialog: a hard-edged panel with an offset shadow and an accent strip on top,
+ * animated in and out.
  *
- * The underlying [Dialog] is kept mounted for the whole enter **and** exit transition by driving an
- * [AnimatedVisibility] off a [MutableTransitionState]; the window is only torn down once the exit
- * has fully settled. That is what lets the panel animate *out* (a raw `Dialog` otherwise vanishes
- * the instant its flag flips) while still being completely absent from the tree afterwards — which
- * the settings dialog tests rely on.
+ * The [Dialog] stays mounted through the exit, so the panel can animate out before the window is
+ * torn down. Once the exit settles the dialog is fully absent, which the settings tests rely on.
  *
  * @param visible Whether the dialog should be shown.
  * @param onDismissRequest Invoked when the user dismisses via scrim tap or system back.
@@ -70,19 +62,13 @@ fun KineticDialog(
         enter = KineticMotion.hudEnter(),
         exit = KineticMotion.hudExit(),
       ) {
-        // Reserve room on the shadow side so the hard offset block renders in full. The Dialog
-        // window wraps its content tightly; without this padding the bottom/right shadow strip
-        // falls outside the window and is clipped — which both looked broken at rest and made the
-        // shadow appear to "snap in" only once the enter scale settled. With the padding inside the
-        // AnimatedVisibility subtree the shadow now scales and fades together with the panel.
+        // Room for the offset shadow, inside the animated subtree so it scales with the panel.
         Box(modifier = Modifier.padding(end = SHADOW_ROOM, bottom = SHADOW_ROOM)) {
           Column(
-            // kineticShadow must precede background so the hard offset block is drawn *behind* the
-            // panel fill (the panel then paints over the overlap, leaving only the offset strip).
-            // With background first the shadow painted on top of the panel.
+            // kineticShadow must precede background, or the shadow paints over the panel.
             modifier = modifier.fillMaxWidth().kineticShadow(big = true).background(palette.panel),
           ) {
-            // Bright HUD strip flush to the top edge.
+            // Accent strip flush to the top edge.
             Box(Modifier.fillMaxWidth().height(2.dp).background(palette.actionGlow))
             Column(modifier = Modifier.padding(20.dp)) {
               content()

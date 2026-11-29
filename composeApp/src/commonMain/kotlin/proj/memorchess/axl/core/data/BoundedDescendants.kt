@@ -1,17 +1,12 @@
 package proj.memorchess.axl.core.data
 
 /**
- * Capped breadth-first descendant walk shared by every [DatabaseQueryManager] backend.
+ * Breadth-first walk over the positions a recursive delete from [root] would remove, stopping at
+ * [cap]. Shared by every [DatabaseQueryManager] backend. [root] must exist and be live.
  *
- * Returns [root] plus every position a recursive delete from it would remove, bounded by [cap]
- * (holds exactly [cap] positions once reached, so callers can render "[cap]+").
- * [liveSingleParentChildren] yields, for a position, the non-deleted child positions whose only
- * incoming parent is within this subtree (the convergence rule: a position reachable through an
- * outside parent survives a delete and is left alone). The walk holds only the visited set and the
- * frontier queue, so it stays bounded regardless of repertoire size and never reads the whole
- * graph.
- *
- * Assumes [root] exists and is live; backends return an empty impact themselves when it does not.
+ * The result holds exactly [cap] positions once reached, so callers can render "[cap]+".
+ * [liveSingleParentChildren] yields the live children of a position whose only parent is inside the
+ * subtree; a position an outside parent also reaches survives a delete and is left alone.
  */
 internal suspend fun cappedDescendants(
   root: PositionKey,

@@ -1,28 +1,15 @@
 package proj.memorchess.axl.core.pgn
 
 /**
- * Pure Kotlin parser for PGN documents.
- *
- * Supports tag pairs, SAN movetext with nested variations of arbitrary depth, brace comments
- * (anywhere, including inside variations), rest-of-line comments introduced by `;`, escape lines
- * starting with `%`, NAGs (`$1` style and annotation glyphs like `!?`), move numbers in any common
- * layout (`1.`, `1...`, glued or spaced), and result markers (`1-0`, `0-1`, `1/2-1/2`, `*`).
- *
- * The parser is liberal about whitespace and newline layout, so any standard export (for example a
- * lichess study chapter) parses without preprocessing. Malformed input is reported through
- * [PgnParseException] with line and column information.
+ * Pure Kotlin parser for PGN documents, including nested variations, comments, NAGs and any common
+ * move-number layout. Malformed input throws [PgnParseException] with line and column.
  */
 object PgnParser {
 
   /**
-   * Parses a PGN document that may contain multiple games.
+   * Parses a PGN document that may contain several games. A headers-only game yields empty
+   * [PgnGame.moves].
    *
-   * Games are separated by result markers or by a new tag pair section after movetext. A
-   * headers-only section (with or without a result marker) yields a game with empty
-   * [PgnGame.moves]. Empty input yields an empty list.
-   *
-   * @param text the full PGN document.
-   * @return the parsed games in document order.
    * @throws PgnParseException if the document is malformed.
    */
   fun parse(text: String): List<PgnGame> = Parser(text).parseAllGames()
@@ -293,10 +280,7 @@ private class Parser(private val text: String) {
     }
   }
 
-  /**
-   * Reads a whitespace-delimited word and classifies it. Returns null when the word is
-   * insignificant (a move number or continuation dots) so lexing continues.
-   */
+  /** Reads a word and classifies it. Returns null for a move number or continuation dots. */
   private fun readWord(): Token? {
     val startLine = line
     val startColumn = column

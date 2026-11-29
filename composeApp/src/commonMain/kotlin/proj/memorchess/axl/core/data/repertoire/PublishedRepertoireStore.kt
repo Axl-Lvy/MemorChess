@@ -3,12 +3,9 @@ package proj.memorchess.axl.core.data.repertoire
 import proj.memorchess.axl.core.config.PUBLISHED_REPERTOIRES_SETTING
 
 /**
- * Records, per local repertoire id, the public slug it was last published under.
- *
- * Local only bookkeeping, never verified against the server on load: a second device publishing the
- * same repertoire under the same default slug still succeeds as a version bump (the server only
- * checks that the same author owns the id), so the worst case of this being stale is a row that
- * offers "Publish" once more instead of "Update", never a failure.
+ * Records, per local repertoire id, the public slug it was last published under. Local only, and
+ * never checked against the server: a stale row only offers "Publish" instead of "Update", since a
+ * second device republishing under the same slug still succeeds as a version bump.
  */
 class PublishedRepertoireStore {
 

@@ -10,20 +10,14 @@ import proj.memorchess.axl.core.scheduling.Retrievability
 /**
  * A stored move from the current position.
  *
- * @property move Move in standard algebraic notation.
- * @property review Review state of the card that trains this move, or `null` when no card does.
+ * @property review Review state of the card that trains the move, or `null` if none does.
  */
 data class Continuation(val move: String, val review: ContinuationReview?)
 
-/**
- * Review state of the card behind a [Continuation].
- *
- * @property recall Probability that the user recalls the card now, or `null` when never reviewed.
- * @property dueDate Moment the card is next due for review.
- */
+/** Review state of the card behind a [Continuation]. [recall] is `null` if never reviewed. */
 data class ContinuationReview(val recall: Retrievability?, val dueDate: Instant) {
 
-  /** Calendar days from [today] to [dueDate] in [timeZone], zero when due today or overdue. */
+  /** Calendar days from [today] until [dueDate], never negative. */
   fun daysUntilDue(today: LocalDate, timeZone: TimeZone): Int =
     today.daysUntil(dueDate.toLocalDateTime(timeZone).date).coerceAtLeast(0)
 }

@@ -62,10 +62,6 @@ class TestTrainingScheduler {
     return SchedulerFixture(store, scheduler, tagStore)
   }
 
-  /**
-   * What [newScheduler] hands back. A data class rather than a `Pair` so a case that tags edges can
-   * destructure the tag store as a third component while the others keep taking only two.
-   */
   private data class SchedulerFixture(
     val store: TreeStore,
     val scheduler: TrainingScheduler,
@@ -129,9 +125,7 @@ class TestTrainingScheduler {
 
   @Test
   fun gradeRecordsAPositionSyncedFromAnotherDeviceAsTodaysOnlyLocalReview() = runTest {
-    // posA's card state carries a lastReview from earlier today, as if SyncEngine had pulled it
-    // from another device that already reviewed it. This device's streak store has nothing for
-    // today yet, so this grade is this device's first local review of the day and must count.
+    // Lets this device's first local review of the day count, despite a pulled lastReview.
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
     store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
     val today = DateUtil.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
@@ -181,9 +175,7 @@ class TestTrainingScheduler {
 
   @Test
   fun gradeRecordsUnderTheConfiguredZonesDayNotTheSystemDefault() = runTest {
-    // 26 hours apart, so their current calendar dates can never coincide, and the system's own
-    // zone can match at most one of them. A scheduler built with either zone must record under
-    // that zone's own day, never the other one's and never the system's.
+    // 26h apart, so the system zone matches at most one. Each scheduler must use its own zone.
     val zoneAhead = UtcOffset(hours = 14).asTimeZone()
     val zoneBehind = UtcOffset(hours = -12).asTimeZone()
     val (storeAhead, schedulerAhead, streakAhead) = newSchedulerWithStreak(zoneAhead)
@@ -244,7 +236,6 @@ class TestTrainingScheduler {
   fun nextDueSkipsFutureDueDates() = runTest {
     val (store, scheduler) = newScheduler()
     store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    // Push the start position into the future
     val futureState = CardStateFactory.new(DateUtil.now() + 5.days)
     store.updateCardState(startPos, futureState)
     assertNull(scheduler.nextDue())
@@ -253,7 +244,6 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterPrefersReachableDestination() = runTest {
     val (store, scheduler) = newScheduler()
-    // Two reachable children from startPos
     store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
     store.addMove(from = startPos, move = "d4", to = posB, isGood = true, fromDepth = 0)
     // Each child has its own next move so it is trainable
@@ -273,8 +263,6 @@ class TestTrainingScheduler {
     store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
     assertEquals(2, scheduler.pendingCount())
   }
-
-  // Phase 3 propagation: the tiered selection over CardPhase states (issue #134 gaps 1 and 2).
 
   @Test
   fun readyLearningCardWithEarlierDueComesFirst() = runTest {
@@ -328,10 +316,7 @@ class TestTrainingScheduler {
 
   @Test
   fun nextDuePicksNewCardsByDepthThenCreatedAt() = runTest {
-    // New-card ordering is the approximate fallback: shallower positions first, ties broken by the
-    // earliest creation. The e4 line is older (smaller createdAt) but reaches posB at depth 2; the
-    // d4 line is newer but reaches posC at depth 1. Once startPos and posA are no longer due, the
-    // shallower posC must surface before the deeper posB, even though its line was added later.
+    // New cards order by depth, not creation time: shallower posC wins over the older, deeper posB.
     val t1 = Instant.parse("2026-01-01T00:00:00Z")
     val t2 = Instant.parse("2026-01-02T00:00:00Z")
     val endOfOldLine = PositionKey("endOld w K")
@@ -366,8 +351,6 @@ class TestTrainingScheduler {
     store.updateCardState(posA, CardStateFactory.new(now + 5.days))
     assertEquals(posC, scheduler.nextDue()?.positionKey)
   }
-
-  // Daily caps: how many new moves and how many total moves are served per day.
 
   @Test
   fun newLimitZeroServesNoNewCards() = runTest {
@@ -607,12 +590,7 @@ class TestTrainingScheduler {
 
   @Test
   fun pendingCountDefaultsToTheSchedulersOwnZoneNotTheSystemZone() = runTest {
-    // 26 hours apart, so their current local dates can never coincide, and a system zone default
-    // could agree with the wrong window for at most one of the two. posC was already trained at
-    // the real "now", which always falls inside its own zone's current day by definition, so the
-    // cap holds under the fix. If the default day instead came from the system zone, the window
-    // handed to at least one of these schedulers would miss "now" entirely, posC would stop
-    // consuming the single slot, and pendingCount would surface the still new startPos card.
+    // 26h apart: the system zone matches at most one. Each scheduler must use its own day.
     val zoneAhead = UtcOffset(hours = 14).asTimeZone()
     val zoneBehind = UtcOffset(hours = -12).asTimeZone()
     val (storeAhead, schedulerAhead) = newScheduler(maxTotal = 1, timeZone = zoneAhead)
@@ -696,8 +674,6 @@ class TestTrainingScheduler {
       step = 0,
     )
 
-  // --- Scoped scheduling -------------------------------------------------------------------
-
   @Test
   fun nextAfterOnlyOffersADestinationTaggedWithTheActiveScope() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
@@ -713,10 +689,7 @@ class TestTrainingScheduler {
     store.addMove(destinationB, "d5", leafB, isGood = true, fromDepth = 1)
     tagStore.tag(startPos, destinationA, "italian-game")
     tagStore.tag(startPos, destinationB, "queens-gambit")
-    // destinationA/destinationB must each be trainable within the scope too (their own outgoing
-    // edge tagged the same way), not merely reached by a tagged edge: see the design's
-    // NodeRepertoireTrainable
-    // note on findEligibleAmong's own scope check.
+    // Each destination must be trainable in scope too, via its own tagged outgoing edge.
     tagStore.tag(destinationA, leafA, "italian-game")
     tagStore.tag(destinationB, leafB, "queens-gambit")
 

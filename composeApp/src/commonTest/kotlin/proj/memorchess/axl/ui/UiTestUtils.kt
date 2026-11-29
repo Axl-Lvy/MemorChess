@@ -32,13 +32,9 @@ import proj.memorchess.axl.test_util.getTileDescription
 import proj.memorchess.axl.ui.theme.KineticTheme
 import proj.memorchess.axl.ui.util.hasClickLabel
 
-// CONTENT
-
 /**
  * Sets the test content and suspends until it has settled, resources included. Use it instead of
  * [ComposeUiTest.setContent], whose content may still be loading when it returns on wasmJs.
- *
- * @param content The composable under test.
  */
 suspend fun ComposeUiTest.setTestContent(content: @Composable () -> Unit) {
   setContent { ProvideTestResourceReader(content) }
@@ -49,25 +45,13 @@ suspend fun ComposeUiTest.setTestContent(content: @Composable () -> Unit) {
   }
 }
 
-// THEME
-
 /**
- * Sets the test content wrapped in [KineticTheme] so Composables that read the Kinetic theme locals
- * ([proj.memorchess.axl.ui.theme.LocalKineticPalette],
- * [proj.memorchess.axl.ui.theme.LocalKineticTypography]) resolve instead of crashing at their
- * `staticCompositionLocalOf` default.
- *
- * Unlike [proj.memorchess.axl.ui.theme.AppTheme], [KineticTheme] reads no config and needs no Koin,
- * so it is safe for tests that render fragments in isolation without a Koin container. A fixed
- * light theme keeps rendering deterministic across hosts.
- *
- * @param content The composable under test.
+ * Sets the test content inside a fixed light [KineticTheme], so Kinetic theme locals resolve
+ * without Koin.
  */
 suspend fun ComposeUiTest.setKineticContent(content: @Composable () -> Unit) {
   setTestContent { KineticTheme(darkTheme = false) { content() } }
 }
-
-// BOARD
 
 /**
  * Clicks on a chess board tile with the specified name.
@@ -186,8 +170,6 @@ suspend fun ComposeUiTest.waitUntilBoardAppears(timeOut: Duration = BOARD_LOAD_T
 private suspend fun ComposeUiTest.waitUntilTileAppears(tileName: String): SemanticsNodeInteraction =
   waitUntilNodeExists(hasClickLabel(getTileDescription(tileName)))
 
-// GENERAL
-
 /**
  * Asserts that a UI element with the specified tag exists and returns it.
  *
@@ -230,20 +212,12 @@ suspend fun ComposeUiTest.assertNodeWithTextDoesNotExists(text: String) {
   waitUntilNodeDoesNotExist(hasText(text))
 }
 
-/**
- * Slides a slider far to right. Don't reaches the end, but almost.
- *
- * @param sliderTestTag The tag of the slider to slide
- */
+/** Slides a slider close to its right end. */
 suspend fun ComposeUiTest.slideToRight(sliderTestTag: String) {
   slide(sliderTestTag, 0.80f)
 }
 
-/**
- * Slides a slider far to left. Don't reaches the end, but almost.
- *
- * @param sliderTestTag The tag of the slider to slide
- */
+/** Slides a slider close to its left end. */
 suspend fun ComposeUiTest.slideToLeft(sliderTestTag: String) {
   slide(sliderTestTag, 0.10f)
 }
@@ -256,16 +230,8 @@ private suspend fun ComposeUiTest.slide(sliderTestTag: String, widthFactor: Floa
 }
 
 /**
- * Like [ComposeUiTest.waitUntil] but accepts a suspending condition.
- *
- * [ComposeUiTest.waitUntil] takes a plain lambda, which forces conditions that need suspend APIs
- * (such as the database) to spin up a nested `runTest`. That cannot work on wasmJs where nothing
- * can block: the nested test body runs asynchronously and the condition reads a stale value. Tests
- * running inside the suspending `runComposeUiTest` block call this instead and poll the suspend API
- * directly, pumping composition between polls.
- *
- * @param timeOut The maximum time to wait for the condition to become true
- * @param condition The suspending condition to poll
+ * Like [ComposeUiTest.waitUntil] but accepts a suspending condition, polled between composition
+ * pumps. A nested `runTest` for a plain lambda cannot resolve on wasmJs.
  */
 suspend fun ComposeUiTest.waitUntilSuspending(
   timeOut: Duration = TEST_TIMEOUT,
@@ -351,8 +317,6 @@ private suspend fun ComposeUiTest.pumpUntil(
     awaitIdle()
   }
 }
-
-// DATABASE
 
 /** Clicks the "Save Good" button to mark the current position as a good move. */
 suspend fun ComposeUiTest.clickOnSave() {

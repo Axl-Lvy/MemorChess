@@ -16,9 +16,8 @@ private const val DEV_USER = "dev-user"
 private val DEV_TOKEN_LIFETIME = 30.days
 
 /**
- * Starts a local dev server for `./gradlew :server:devRun` and writes the session a dev client
- * reads to sign in to it. Falls back to a free port when [preferredPort] is taken, so two
- * worktrees' servers can run side by side; the session always holds the real URL.
+ * Starts a dev server and writes the session file a dev client signs in with. Falls back to a free
+ * port when [preferredPort] is taken, so the session always holds the real URL.
  */
 fun startDevServer(preferredPort: Int, sessionFile: Path): E2eServer {
   val server =

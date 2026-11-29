@@ -3,10 +3,7 @@ package proj.memorchess.axl.core.sync
 import com.russhwolf.settings.Settings
 import kotlin.time.Instant
 
-/**
- * State of the [SyncEngine]'s driving job, persisted so an app killed mid backoff resumes the
- * correct wait instead of retrying immediately or losing the schedule.
- */
+/** State of the [SyncEngine]'s driving job, persisted across restarts. */
 enum class SyncJobStatus {
   /** Nothing scheduled. */
   IDLE,
@@ -14,30 +11,18 @@ enum class SyncJobStatus {
   /** A cycle is scheduled to run at [SyncJobState.nextAttemptAt]. */
   SCHEDULED,
 
-  /**
-   * A cycle is in progress. A value read back as this at startup is a crash, not a resumable state:
-   * see [SyncEngine]'s startup recovery.
-   */
+  /** A cycle is in progress. Read back at startup, it means the process crashed. */
   RUNNING,
 
-  /**
-   * The previous cycle failed transiently; retrying at [SyncJobState.nextAttemptAt] with
-   * exponential backoff.
-   */
+  /** The previous cycle failed transiently and is retried at [SyncJobState.nextAttemptAt]. */
   BACKING_OFF,
 
-  /**
-   * The last token refresh was rejected by the issuer. No retry timer; resumes only on a fresh sign
-   * in.
-   */
+  /** The token refresh was rejected. Resumes only after a fresh sign in. */
   PAUSED_NO_AUTH,
 
   /**
-   * The last push would have exceeded a per user storage quota. No retry timer, since retrying the
-   * same outbox can never succeed on its own. A dirty write does not resume it either, same as
-   * every other paused or backing off state, and doubly so here: a further local write only makes
-   * the quota worse, never better. Resumes only on an explicit [SyncEngine.syncNow] or
-   * [SyncEngine.onAppForeground].
+   * The push exceeded the storage quota. A dirty write does not resume it, since more writes only
+   * worsen the quota; it resumes only on an explicit sync request.
    */
   PAUSED_QUOTA_EXCEEDED,
 }
@@ -50,10 +35,7 @@ data class SyncJobState(val status: SyncJobStatus, val nextAttemptAt: Instant?, 
   }
 }
 
-/**
- * Persists [SyncEngine]'s job state across process restarts. Backed by [Settings], same mechanism
- * as [proj.memorchess.axl.core.auth.OidcTokenStore].
- */
+/** Persists [SyncEngine]'s job state across process restarts. */
 class SyncJobStore(private val settings: Settings) {
 
   /** The current state, or [SyncJobState.IDLE] if nothing has ever been written. */
@@ -78,8 +60,8 @@ class SyncJobStore(private val settings: Settings) {
   }
 
   /**
-   * Whether this device wiped its synced data while signed out and has not yet told the server, so
-   * the next registration reports it as reset and the device downloads everything again.
+   * Whether a wipe made while signed out still has to be reported to the server, so the next
+   * registration reports a reset and the device downloads everything again.
    */
   var resetPending: Boolean
     get() = settings.getBoolean(KEY_RESET_PENDING, false)

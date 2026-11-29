@@ -22,14 +22,8 @@ import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.Fen
 
 /**
- * HTTP client for the Lichess Opening Explorer API.
- *
- * Serializes requests with a [Mutex] and enforces a [minGap] between consecutive calls to stay well
- * below Lichess's published rate limits. On HTTP 429 responses, retries up to [maxAttemptsOn429]
- * times with exponential backoff before giving up and returning [ExplorerResult.RateLimited].
- *
- * Returns [ExplorerResult.NetworkError] for any other failure so callers can show a friendly
- * message without inspecting Ktor exceptions.
+ * HTTP client for the Lichess Opening Explorer API. Requests are serialized and spaced by [minGap],
+ * and HTTP 429 responses are retried with backoff.
  */
 class LichessExplorerClient(
   private val httpClient: HttpClient,
@@ -77,8 +71,7 @@ class LichessExplorerClient(
           parameter("moves", plies)
           parameter("topGames", 0)
           if (source == ExplorerSource.LICHESS) {
-            // Restrict the Lichess online corpus to the strongest rating bucket. Masters does not
-            // accept this parameter.
+            // Masters rejects this parameter.
             parameter("ratings", "2500")
           }
         }
@@ -140,11 +133,7 @@ class LichessExplorerClient(
     private const val BASE_URL = "https://explorer.lichess.ovh"
     private const val DEFAULT_PLIES = 12
 
-    /**
-     * Identifies MemorChess to the Lichess explorer service. The Lichess team asks every API client
-     * to set a descriptive User-Agent so they can contact maintainers if something goes wrong;
-     * their CDN rejects requests with a generic library User-Agent on the explorer host.
-     */
+    /** Descriptive User-Agent, required by the explorer host instead of a generic one. */
     internal const val USER_AGENT = "MemorChess (https://github.com/Axl-Lvy/MemorChess)"
 
     /** Minimum interval between consecutive requests. */
@@ -166,12 +155,7 @@ sealed class ExplorerResult {
   /** Lichess returned HTTP 429 and the retry budget was exhausted. */
   data object RateLimited : ExplorerResult()
 
-  /**
-   * No token available or token rejected by Lichess (HTTP 401).
-   *
-   * The explorer requires OAuth authentication since Lichess gated `explorer.lichess.ovh` behind
-   * sign in. Callers should prompt the user to sign in.
-   */
+  /** No token is available or Lichess rejected it (HTTP 401). The user should sign in. */
   data object Unauthorized : ExplorerResult()
 
   /** Any other failure (network, parse, server error). */

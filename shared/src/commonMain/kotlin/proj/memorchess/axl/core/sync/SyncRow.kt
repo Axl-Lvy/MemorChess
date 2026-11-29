@@ -11,11 +11,8 @@ import kotlinx.serialization.encoding.Encoder
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 
 /**
- * One synchronized row, in the shape it travels over the wire.
- *
- * Only facts travel. Derived projections owned by [proj.memorchess.axl.core.graph.TreeStore], such
- * as a node's depth, `hasGoodOutgoing` and `createdAt`, are recomputed after a pull rather than
- * merged, because merging them independently produces a store that disagrees with itself.
+ * One synchronized row in its wire shape. Only facts travel: derived fields such as a node's depth
+ * are recomputed after a pull, because merging them independently yields an inconsistent store.
  */
 sealed interface SyncRow {
 
@@ -26,12 +23,9 @@ sealed interface SyncRow {
   val originDevice: DeviceId
 
   /**
-   * Per device counter, strictly increasing with every local write that device makes.
-   *
-   * For two versions written by the same device this is the **only** thing [resolve] compares, and
-   * [updatedAt] is ignored. A counter cannot move backwards, whereas a clock can, so this is what
-   * keeps a device's own newer write from losing to its own older one. Only comparable between rows
-   * carrying the same [originDevice]; counters from different devices are unrelated.
+   * Per device write counter. For versions written by the same device [resolve] compares this
+   * instead of [updatedAt], since a counter never moves backwards. Only comparable between rows
+   * with the same [originDevice].
    */
   val deviceSeq: Long
 
@@ -42,18 +36,11 @@ sealed interface SyncRow {
 /**
  * A position and its scheduling state.
  *
- * @property positionKey Cropped FEN, as a plain string rather than a
- *   [proj.memorchess.axl.core.data.PositionKey], because an inline value class on the wire adds
- *   surprise without benefit. Conversion happens at the client and server boundaries.
- * @property dueDate Moment the card is next due.
- * @property lastReview Moment of the most recent review, or `null` for a brand new card.
- * @property firstReview Moment of the very first review, or `null` for a never reviewed card.
- * @property stability FSRS stability of the memory trace, in days.
- * @property difficulty FSRS card difficulty.
- * @property reps Total number of recorded reviews.
- * @property lapses Total number of times the card has been forgotten.
- * @property phase Name of the card's phase in the FSRS state machine.
- * @property step Index into the active learning or relearning step ladder.
+ * @property positionKey Cropped FEN as a plain string, since an inline value class adds surprise on
+ *   the wire.
+ * @property lastReview Moment of the most recent review, or `null` for a new card.
+ * @property firstReview Moment of the first review, or `null` for a card never reviewed.
+ * @property stability FSRS stability in days.
  */
 @Serializable
 data class NodeSyncRow(
@@ -75,12 +62,7 @@ data class NodeSyncRow(
 
 /**
  * The user's manual hold on a move between two positions. A tombstone means the user no longer
- * holds the move; installed repertoires may still hold it through their tags.
- *
- * @property origin Cropped FEN of the origin position.
- * @property destination Cropped FEN of the destination position.
- * @property move The move in standard algebraic notation.
- * @property isGood The user's own marking: whether the move has to be learned.
+ * holds it, though installed repertoires may still hold it through their tags.
  */
 @Serializable
 data class EdgeSyncRow(
@@ -94,12 +76,7 @@ data class EdgeSyncRow(
   override val deviceSeq: Long,
 ) : SyncRow
 
-/**
- * One persisted setting.
- *
- * @property key Identifier of the setting.
- * @property value Its serialized value.
- */
+/** One persisted setting: a [key] and its serialized value. */
 @Serializable
 data class SettingSyncRow(
   val key: String,
@@ -114,10 +91,8 @@ data class SettingSyncRow(
  * A repertoire's identity: display name and perspective.
  *
  * @property id Slug: a catalog descriptor id, or a slugified user chosen name.
- * @property name Display name shown in the library and picker.
- * @property color Perspective, or `null` when the repertoire mixes both sides (a two sided import
- *   such as a Lichess study). Travels as the [RepertoireColor.name], and a name this build has
- *   never heard of decodes as `null`.
+ * @property color Perspective, or `null` when the repertoire mixes both sides. An unknown name from
+ *   a newer build decodes as `null`.
  * @property installedVersion Catalog version installed under this id, or `null` for a repertoire
  *   the user created.
  */
@@ -134,16 +109,12 @@ data class RepertoireSyncRow(
 ) : SyncRow
 
 /**
- * One edge tagged as belonging to one repertoire. Many to many: the same edge can carry more than
- * one row, one per repertoire it belongs to.
+ * One edge tagged as belonging to a repertoire. Many-to-many: an edge carries one row per
+ * repertoire it belongs to.
  *
- * @property origin Cropped FEN of the origin position.
- * @property destination Cropped FEN of the destination position.
- * @property repertoireId The repertoire this edge belongs to.
- * @property move The tagged move in standard algebraic notation, so a device that has never seen
- *   the move can create it.
- * @property isGood The author's marking for a tag written by an install, which makes the repertoire
- *   a holder of the move, or `null` for a tag that only records membership.
+ * @property move The tagged move, so a device that has never seen it can create it.
+ * @property isGood The marking written by an install, or `null` for a tag that only records
+ *   membership.
  */
 @Serializable
 data class EdgeRepertoireTagSyncRow(

@@ -12,13 +12,8 @@ import org.junit.Assume.assumeTrue
 private const val CATALOG_URL_ENV = "MEMORCHESS_CATALOG_URL"
 
 /**
- * Live canary that downloads the real catalog of a deployed `:server` and the moves of every
- * repertoire it lists.
- *
- * It runs only when [CATALOG_URL_ENV] is set, which the nightly `catalog-canary.yml` workflow does.
- * Otherwise JUnit reports it as skipped, so pull request CI never depends on a deployment being up.
- * The catalog is populated by users publishing their own repertoires, so an empty manifest is a
- * valid outcome and not itself a failure.
+ * Live canary against a deployed `:server` catalog, run only when [CATALOG_URL_ENV] is set. An
+ * empty catalog is a valid outcome, not a failure.
  */
 class TestRepertoireCatalogIntegration {
 

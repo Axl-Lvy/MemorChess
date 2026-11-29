@@ -6,9 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.sync.DeviceIdentity
 
-/**
- * The four sync fields for one setting key, mirroring [proj.memorchess.axl.core.data.DataNode]'s.
- */
+/** The sync fields of one setting key. */
 internal data class SettingSyncMetadata(
   val isDeleted: Boolean,
   val updatedAt: Instant,
@@ -16,35 +14,19 @@ internal data class SettingSyncMetadata(
   val deviceSeq: Long,
 )
 
-/**
- * Sync metadata for setting keys, held as sibling keys in the same [Settings] store a setting's
- * value lives in. A setting has no row of its own the way a node or edge does, so this is the
- * closest equivalent: one [stamp] call per [ConfigItem] write.
- */
+/** Sync metadata for setting keys, stored beside each setting's value. */
 class SettingSyncMetadataStore(
   private val settings: Settings,
   private val deviceIdentity: DeviceIdentity,
 ) {
 
-  // Guards the whole stamp critical section (sequence allocation plus all four writes), not just
-  // the writes: without it, two concurrent stamp() calls for the same key can allocate seq 1 and
-  // seq 2, then race to write their four fields, and the seq-1 writer finishing last would leave
-  // stale metadata behind even though seq-2 is what is actually stored. A non-suspend spinlock
-  // (Mutex.tryLock/unlock) so stamp can be called inline from the non-suspend
-  // proj.memorchess.axl.core.config.ConfigItem.setValue and reset.
+  // Spinlock over the whole stamp, so concurrent stamps of one key cannot leave stale fields. Not
+  // suspending, so stamp can be called from the synchronous ConfigItem.setValue and reset.
   private val lock = Mutex()
 
   /**
-   * Stamps [key] as written just now by this device, marking it deleted when [isDeleted].
-   *
-   * Sequence allocation and all four writes happen under one lock, so a concurrent stamp of the
-   * same key can never finish out of order and leave stale metadata behind. The four fields are
-   * written with `updatedAt` last: [read] gates on `updatedAt` alone, so a crash mid-stamp leaves a
-   * reader seeing the previous, fully consistent value instead of a half-updated one.
-   *
-   * @return The `deviceSeq` this call allocated, so a caller that also needs to enqueue an outbox
-   *   entry (see [proj.memorchess.axl.core.data.DatabaseQueryManager.markDirty]) stamps and queues
-   *   at the same sequence without allocating a second one.
+   * Stamps [key] as written now by this device. Returns the allocated `deviceSeq`, so the caller
+   * can queue an outbox entry with the same sequence.
    */
   fun stamp(key: String, isDeleted: Boolean = false): Long {
     while (!lock.tryLock()) {
@@ -55,6 +37,7 @@ class SettingSyncMetadataStore(
       settings.putBoolean(isDeletedKey(key), isDeleted)
       settings.putString(originDeviceKey(key), deviceIdentity.originDevice.value)
       settings.putLong(deviceSeqKey(key), seq)
+      // Written last: read() gates on updatedAt, so a crash mid-stamp leaves the old value visible.
       settings.putInstant(updatedAtKey(key), DateUtil.now())
       return seq
     } finally {

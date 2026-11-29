@@ -431,12 +431,7 @@ class TestGraphSerializer {
     shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize("") }
   }
 
-  /**
-   * Turns an in memory node list into a bounded page producer that mimics
-   * [proj.memorchess.axl.core.data.DatabaseQueryManager.getNodesPage]: live rows ordered by
-   * position key ascending, returning `positionKey > cursor` capped at the page size, with
-   * `nextCursor` set only when a full page was returned.
-   */
+  /** A [DatabaseQueryManager.getNodesPage] stand-in over in-memory nodes, with the same cursor. */
   private fun pagedProducer(
     nodes: List<DataNode>,
   ): suspend (cursor: String?, limit: Int) -> NodesPage {
@@ -513,9 +508,8 @@ class TestGraphSerializer {
     val nodes = complexGraphNodes
     val expected = GraphSerializer.serialize(nodes)
 
-    // Several page sizes, including one that splits the store across multiple pages, one that holds
-    // the whole store in a single page, an exact divisor that ends on a trailing empty page, and a
-    // limit larger than the store.
+    // Page sizes: a split store, a single page, an exact divisor with a trailing empty page, and
+    // a limit above the store size.
     for (pageSize in listOf(1, 2, nodes.size, nodes.size + 5)) {
       val streamed = GraphSerializer.serializeStreaming(pageSize, pagedProducer(nodes))
       streamed shouldBe expected

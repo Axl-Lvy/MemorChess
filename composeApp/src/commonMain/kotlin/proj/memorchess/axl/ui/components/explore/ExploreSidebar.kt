@@ -62,20 +62,10 @@ enum class ExploreInfoTab {
 }
 
 /**
- * Info panel rendered on the right rail (desktop / landscape) or below the board (portrait /
- * compact). The same Composable feeds both layouts — there's no behavioural or wording difference
- * between orientations, only the parent's [modifier] decides the panel's footprint. The panel is a
- * 20.dp card with a 1.5.dp stroke.
+ * Info panel for the right rail or below the board. The parent's [modifier] sets its footprint.
  *
- * A [PositionStatsBar] above the tabs summarizes how the current position goes in real games.
- *
- * Three tabs:
- * - **Continuations** — saved next moves at the current position, wrapped in a [FlowRow] of 12.dp
- *   mono SAN pills with a 1.5.dp stroke, so they reflow without a hard column count. Behaves well
- *   on a 280.dp landscape strip and on a 420.dp desktop column alike. Each pill can carry a recall
- *   bar and due label.
- * - **Lichess** — embedded [LichessExplorerPanel] driven by [explorerViewModel].
- * - **Notes** — placeholder for future personal annotations.
+ * A [PositionStatsBar] sits above three tabs: continuations, the embedded [LichessExplorerPanel]
+ * and a notes placeholder.
  *
  * @param continuations Stored moves at the current position, with their review state.
  * @param onPlayMove Invoked with the SAN when the user taps one of the continuation chips.
@@ -108,8 +98,7 @@ fun ExploreSidebar(
   val notesLabel = stringResource(Res.string.explore_tab_notes)
   val panelShape = MaterialTheme.shapes.medium
 
-  // No clip: the 12.dp padding is applied after the border, so every child is inset from the
-  // 20.dp corners and none of them can paint into one.
+  // Padding comes after the border, so no child can paint into the corners.
   Column(
     modifier =
       modifier
@@ -162,10 +151,7 @@ fun ExploreSidebar(
   }
 }
 
-/**
- * Flowing row of 12.dp mono SAN pills, 1.5.dp stroke, for the Continuations tab. Pills turn pink
- * when [markedForPruning].
- */
+/** Flowing row of SAN pills for the Continuations tab. Pills turn pink when [markedForPruning]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ContinuationsContent(
@@ -205,10 +191,8 @@ private fun ContinuationsContent(
   ) {
     continuations.forEach { continuation ->
       val san = continuation.move
-      // The clip must precede `clickable`: the indication's state layer paints the node's square
-      // bounds, so without it the ripple squares off the 12.dp corners. Keeping `clickable` and
-      // `testTag` adjacent keeps the click and the tag on one semantics node, which the board and
-      // repertoire tests resolve through.
+      // Clip before clickable, or the ripple squares off the rounded corners. Keep clickable and
+      // testTag adjacent so the click and the tag share one semantics node, which tests resolve.
       Box(
         modifier =
           Modifier.background(chipBackground, chipShape)

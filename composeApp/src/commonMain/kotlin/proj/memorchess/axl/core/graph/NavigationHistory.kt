@@ -2,14 +2,7 @@ package proj.memorchess.axl.core.graph
 
 import proj.memorchess.axl.core.data.PositionKey
 
-/**
- * Tracks navigation through positions with full back and forward history.
- *
- * Holds [PositionKey]s and [Edge]s only. No live references to a tree; consumers ask
- * [TreeStore.current] when they need graph context.
- *
- * @param startPosition The initial position to start navigating from.
- */
+/** Back and forward navigation history over positions and the edges between them. */
 class NavigationHistory(startPosition: PositionKey) {
 
   /** The current position. */
@@ -20,10 +13,9 @@ class NavigationHistory(startPosition: PositionKey) {
   var arrivedVia: Edge? = null
     private set
 
-  /** Back history: stack of (positionWeWereAt, edgeWePlayedToLeave). */
   private val backStack = ArrayDeque<Pair<PositionKey, Edge>>()
 
-  /** Forward history: stack of (edgeToReplay, positionItLeadsTo). Filled by [back]. */
+  /** Edges undone by [back], to replay with [forward]. */
   private val forwardStack = ArrayDeque<Pair<Edge, PositionKey>>()
 
   /** Walks forward to a new position by playing [edge]. */
@@ -34,7 +26,7 @@ class NavigationHistory(startPosition: PositionKey) {
     arrivedVia = edge
   }
 
-  /** Walks one step backward. Returns (positionWeWentBackTo, edgeWeUndid) or `null` at root. */
+  /** Walks one step back, or returns `null` at the root. */
   fun back(): Pair<PositionKey, Edge>? {
     val (previousPosition, edgePlayedFromThere) = backStack.removeLastOrNull() ?: return null
     forwardStack.addLast(edgePlayedFromThere to current)

@@ -1,12 +1,7 @@
 package proj.memorchess.axl.core.util
 
 /**
- * Interface for objects that can provide a display name.
- *
- * @property displayName Name to display.
- *
- * Note that it is intentionally not called `name` to avoid confusion with the `name` property of
- * Kotlin enums.
+ * Something with a [displayName] to show in the UI. Not named `name`, to avoid clashing with enums.
  */
 interface CanDisplayName {
   val displayName: String

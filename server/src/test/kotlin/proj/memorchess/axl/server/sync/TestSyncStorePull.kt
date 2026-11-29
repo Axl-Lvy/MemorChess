@@ -229,9 +229,8 @@ internal class TestSyncStorePull {
       serverNow,
     )
 
-    // With limit 2 the settings page fills and its ceiling is the second setting's revision, which
-    // is BELOW both node revisions. The nodes must therefore be withheld entirely, or the caller
-    // would advance its cursor past settings it never received.
+    // The settings page fills, so its ceiling sits below both node revisions. The nodes must be
+    // withheld, or the caller would advance its cursor past settings it never received.
     val page = pull(user, limit = 2)
     page.settings.map { it.key } shouldBe listOf("a", "b")
     page.nodes.shouldBeEmpty()

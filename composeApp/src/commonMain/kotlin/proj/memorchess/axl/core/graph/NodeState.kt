@@ -1,33 +1,23 @@
 package proj.memorchess.axl.core.graph
 
-/**
- * Represents the state of a node according to the database.
- *
- * @property saved Whether the node has been saved to the database.
- * @property good Whether the node is good.
- * @property previousMoveKnown Whether the previous move is known.
- */
+/** The state of a node as seen from the path the user arrived by. */
 enum class NodeState(
   private val saved: Boolean,
   private val good: Boolean,
   private val previousMoveKnown: Boolean,
 ) {
-  /** This node the first one. */
+  /** The root position. */
   FIRST(true, true, true),
-  /** Node not stored. */
+  /** Not stored. */
   UNKNOWN(false, false, false),
-  /** Node stored as good. Its previous move is also stored. */
+  /** Stored as good, reached by a stored move. */
   SAVED_GOOD(true, true, true),
-  /** Node stored as bad. Its previous move is also stored. */
+  /** Stored as bad, reached by a stored move. */
   SAVED_BAD(true, false, true),
-  /** Node stored as good but from another move. */
+  /** Stored as good, but reached by a move that is not stored. */
   SAVED_GOOD_BUT_UNKNOWN_MOVE(true, true, false),
-  /** Node stored as bad but from another move. */
+  /** Stored as bad, but reached by a move that is not stored. */
   SAVED_BAD_BUT_UNKNOWN_MOVE(true, false, false),
-  /**
-   * Node in a bad state. For example if a bad move and a good move lead to it.
-   *
-   * It should be removed.
-   */
+  /** Reached by both good and bad moves, so it should be removed. */
   BAD_STATE(true, false, true),
 }

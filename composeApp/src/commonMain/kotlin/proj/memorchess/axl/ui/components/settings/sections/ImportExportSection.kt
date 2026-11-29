@@ -71,11 +71,6 @@ private const val EXPORT_PAGE_SIZE = 256
  * trees are serialized to / loaded from `.memorchess` files on the device's filesystem. Below them,
  * a text field imports a public Lichess study by URL or id; this calls the Lichess API but needs no
  * account.
- *
- * Earlier revisions included a 4-cell placeholder meta grid (positions / lines / last backup /
- * size) but every cell rendered as `"—"` because the persistence layer doesn't expose those metrics
- * without touching `core/`. The grid was visual noise and was removed; surface it again once the
- * real metrics are available.
  */
 @Composable
 fun ImportExportSection(
@@ -101,8 +96,7 @@ private fun FileButtonsRow(
 ) {
   val coroutineScope = rememberCoroutineScope()
 
-  // IntrinsicSize.Min lets fillMaxHeight() below match the taller of the two buttons — the one
-  // whose label wrapped to two lines — instead of the other button stretching to its own height.
+  // Match the taller button, so the other one does not stretch to its own height.
   Row(
     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -110,8 +104,7 @@ private fun FileButtonsRow(
     KineticButton(
       onClick = {
         coroutineScope.launch {
-          // Stream the export through bounded pages so the whole store is never held in memory at
-          // once; the serialized bytes are identical to an eager serialize of every node.
+          // Stream in bounded pages, so the whole store is never held in memory.
           val content =
             GraphSerializer.serializeStreaming(EXPORT_PAGE_SIZE) { cursor, limit ->
               database.getNodesPage(cursor, limit)
@@ -136,9 +129,7 @@ private fun FileButtonsRow(
             dlg.show(getString(Res.string.settings_import_confirm, file.name)) {
               coroutineScope.launch {
                 val nodes = GraphSerializer.deserialize(content)
-                // Routed through TreeStore, the graph's single mutation chokepoint, so the import
-                // is stamped with this device's identity instead of the wire format's placeholder
-                // one and its moves are queued for sync like any other write.
+                // Goes through TreeStore, so the import is stamped with this device and synced.
                 treeStore.importNodes(nodes)
               }
             }
@@ -176,7 +167,7 @@ internal fun LichessStudyImportField(
   var importing by remember { mutableStateOf(false) }
   var resultMessage by remember { mutableStateOf<String?>(null) }
   var repertoires by remember { mutableStateOf<List<DataRepertoire>>(emptyList()) }
-  // null means "no repertoire": the import is not tagged at all, same as today's behavior.
+  // null: the import is not tagged.
   var selectedRepertoireId by remember { mutableStateOf<String?>(null) }
   var newRepertoireName by remember { mutableStateOf("") }
 

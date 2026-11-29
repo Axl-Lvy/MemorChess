@@ -23,25 +23,15 @@ sealed class RepertoireExportResult {
 
 /**
  * Turns a repertoire's tagged edges into the move list it is published as, the reverse of
- * [RepertoireMoveImporter].
- *
- * A line that transposes into already known theory can have one or more untagged edges between the
- * starting position and a tagged one further down (`LinesExplorer` only tags an edge the first time
- * it is newly played). Exporting tagged edges alone would leave such a tagged edge disconnected
- * from the start. This keeps an edge when it is itself tagged with the repertoire or leads to a
- * position some live tagged edge is reachable from, so every exported line stays whole and
- * playable. Those positions are found by walking back from the tagged edges, so only the
- * repertoire's own lines and their ancestors are loaded, never the rest of the graph. An untagged
- * move back into a position already on the current line is dropped, and a move only explored, never
- * saved, is never exported. Each move is exported in canonical SAN, so a legacy over-disambiguated
- * spelling still publishes.
+ * [RepertoireMoveImporter]. Untagged edges that connect a tagged edge to the start are kept so
+ * every exported line stays playable. Moves are exported in canonical SAN.
  */
 class RepertoireMoveExporter(
   private val treeStore: TreeStore,
   private val tagStore: RepertoireTagStore,
 ) {
 
-  /** Exports every line reachable from a tagged edge of [repertoireId]. See the class doc. */
+  /** Exports the lines of [repertoireId]. */
   suspend fun export(repertoireId: String): RepertoireExportResult {
     val taggedEdges =
       tagStore.edgesTaggedWith(repertoireId).map { it.origin to it.destination }.toSet()
@@ -76,7 +66,7 @@ class RepertoireMoveExporter(
     return RepertoireExportResult.Moves(exported, exported.maxOf { depths.getValue(it.from) })
   }
 
-  /** Every position some live edge of [taggedEdges] is reachable from, mapped to its node. */
+  /** The positions that lead to a tagged edge, found by walking back from the tagged edges. */
   private suspend fun nodesLeadingTo(
     taggedEdges: Set<Pair<PositionKey, PositionKey>>,
   ): Map<PositionKey, Node> {
@@ -100,10 +90,10 @@ class RepertoireMoveExporter(
     return nodes
   }
 
-  /** A saved, not deleted edge; an edge only explored has no marking and is never persisted. */
+  /** A saved edge that is not deleted. Explored-only edges have no marking. */
   private fun Edge.isLive(): Boolean = !isDeleted && isGood != null
 
-  /** [edge]'s move as the board spells it, or as stored when its origin cannot be replayed. */
+  /** The move as the board spells it, or as stored if it cannot be replayed. */
   private fun canonical(edge: Edge): String =
     try {
       GameEngine(edge.from).playSanMove(edge.move)

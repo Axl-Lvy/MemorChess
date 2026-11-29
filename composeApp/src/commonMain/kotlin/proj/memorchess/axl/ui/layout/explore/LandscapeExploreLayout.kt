@@ -17,14 +17,11 @@ import androidx.compose.ui.unit.dp
 private val COMPACT_HEIGHT_THRESHOLD = 480.dp
 
 /**
- * Desktop / landscape Kinetic explore layout. Composes the moves trail, board (with optional eval
- * rail), and control bar in a tall left column; the [ExploreLayoutContent.sideInfo] slot fills a
- * fixed-width right rail.
+ * Landscape explore layout: the moves trail, board and control bar in a left column, with the side
+ * info in a fixed-width right rail.
  *
- * Two variants based on available height:
- * - **Tall (height >= 480.dp)**: 28.dp paddings, 420.dp side panel — desktop and tablet.
- * - **Compact (height < 480.dp)**: 12.dp paddings, 280.dp side panel — phone landscape, where the
- *   board is the priority and the side info gets a tighter strip.
+ * Two variants by height: a tall one for desktops and tablets, and a compact one for phone
+ * landscape.
  */
 @Composable
 fun LandscapeExploreLayout(modifier: Modifier = Modifier, content: ExploreLayoutContent) {

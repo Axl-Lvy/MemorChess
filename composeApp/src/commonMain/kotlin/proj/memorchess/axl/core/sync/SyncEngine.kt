@@ -25,9 +25,8 @@ import proj.memorchess.axl.core.data.OutboxEntry
 import proj.memorchess.axl.core.data.PositionKey
 
 /**
- * Drives the sync push+pull cycle: debounces local writes into one attempt, retries a transient
- * failure with backoff, and pauses entirely when the session has no valid auth. See the sync design
- * doc section 4 for the full state machine.
+ * Drives the sync push+pull cycle: debounces local writes, retries transient failures with backoff,
+ * and pauses when the session has no valid auth.
  */
 interface SyncEngine {
   /** Current job status, for the UI. */
@@ -46,17 +45,14 @@ interface SyncEngine {
   fun syncNow()
 
   /**
-   * Erases the user's synced data on the server then this device, or this device only when signed
-   * out, then runs a cycle when it succeeded. Never deletes locally when the server erase did not
-   * succeed; suspends past a running cycle.
+   * Erases synced data on the server then locally, or locally only when signed out, then runs a
+   * cycle on success. Nothing is deleted locally when the server erase fails. Waits for a running
+   * cycle.
    */
   suspend fun eraseEverywhere(): EraseOutcome
 }
 
-/**
- * Outcome of one push+pull cycle, decoupled from HTTP/token specifics so the state machine can be
- * tested without a real [proj.memorchess.axl.core.auth.AuthProvider] or [SyncApiClient].
- */
+/** Outcome of one push+pull cycle. */
 internal sealed class CycleOutcome {
   data object Success : CycleOutcome()
 
@@ -64,28 +60,14 @@ internal sealed class CycleOutcome {
 
   data object PausedNoAuth : CycleOutcome()
 
-  /**
-   * A push would exceed the server's per user storage quota. Distinct from [Transient]: retrying
-   * the same outbox can never succeed until the user frees space, so [DefaultSyncEngine] pauses
-   * instead of backing off.
-   */
+  /** The push would exceed the storage quota, so the engine pauses instead of retrying. */
   data object QuotaExceeded : CycleOutcome()
 
-  /**
-   * The server refused this device until it wipes its synced local state. Internal to the cycle:
-   * [DefaultSyncEngine] never sees it, because the cycle performs the wipe itself and reports
-   * [Transient] so the next attempt starts clean.
-   */
+  /** The server requires a local wipe. Handled inside the cycle, which reports [Transient]. */
   data object ResyncRequired : CycleOutcome()
 }
 
-/**
- * @param jobStore Persists state across restarts.
- * @param scope Coroutine scope the driving loop runs on.
- * @param now Clock, injectable for tests.
- * @param runErase The erase behind [eraseEverywhere]; never runs concurrently with [runCycle].
- * @param runCycle The actual push+pull cycle; internal so only this module wires it.
- */
+/** @param runErase The erase behind [eraseEverywhere]; never runs concurrently with [runCycle]. */
 internal class DefaultSyncEngine(
   private val jobStore: SyncJobStore,
   private val scope: CoroutineScope,
@@ -105,16 +87,12 @@ internal class DefaultSyncEngine(
   private val cycleMutex = Mutex()
 
   override fun start() {
-    // A foreground hook can begin a cycle before this runs, because a resume effect fires during
-    // composition while this call is dispatched. That cycle is in flight, not a crashed one, and
-    // recovering over it would leave a second cycle running beside it. A stored RUNNING from a
-    // previous process is still recovered below, since a fresh engine starts IDLE.
+    // A cycle already in flight must not be mistaken for a crashed one.
     if (_status.value == SyncJobStatus.RUNNING) return
     val stored = jobStore.read()
     val recovered =
       if (stored.status == SyncJobStatus.RUNNING) {
-        // Nothing can have been mid cycle across a process restart: a stored RUNNING is a crash,
-        // not a resumable state.
+        // A stored RUNNING is left by a crashed process, so it restarts as scheduled.
         SyncJobState(SyncJobStatus.SCHEDULED, now(), attempt = stored.attempt)
       } else {
         stored
@@ -122,12 +100,11 @@ internal class DefaultSyncEngine(
     jobStore.write(recovered)
     _status.value = recovered.status
     when (recovered.status) {
-      // BACKING_OFF too: its timer lived only in the dead process, and notifyDirty deliberately
-      // ignores dirt in that state, so without this the device would run no cycle at all.
+      // BACKING_OFF too: its timer died with the old process, and notifyDirty ignores dirt then.
       SyncJobStatus.SCHEDULED,
       SyncJobStatus.BACKING_OFF -> scheduleTimer(recovered.nextAttemptAt ?: now())
-      // An app relaunched into IDLE with a clean outbox would otherwise run no cycle at all, and a
-      // device that never pulls holds its user's garbage collection watermark down forever.
+      // Arms a heartbeat so an idle device still pulls and advances its garbage collection
+      // watermark.
       SyncJobStatus.IDLE -> armHeartbeat()
       else -> Unit
     }
@@ -145,8 +122,7 @@ internal class DefaultSyncEngine(
         schedule(if (proposed < cap) DEBOUNCE else cap - now())
       }
       SyncJobStatus.RUNNING -> {
-        // Handled when the in-flight cycle finishes: onCycleFinished re-checks this flag and
-        // reschedules a fresh burst instead of dropping the signal.
+        // Picked up when the in-flight cycle finishes.
         pendingRetriggerDuringRun = true
       }
       SyncJobStatus.BACKING_OFF,
@@ -161,8 +137,7 @@ internal class DefaultSyncEngine(
 
   override suspend fun eraseEverywhere(): EraseOutcome {
     val outcome = cycleMutex.withLock { runErase() }
-    // Pulls the erase's own tombstones right away: garbage collection purges them, and frees the
-    // quota they hold, only once every device has acknowledged them, this one included.
+    // Pulls the erase's tombstones so this device acknowledges them.
     if (outcome == EraseOutcome.Erased) syncNow()
     return outcome
   }
@@ -188,17 +163,13 @@ internal class DefaultSyncEngine(
   }
 
   private fun launchCycle() {
-    // The single place a cycle starts, which is why the guard lives here rather than in runNow:
-    // scheduleTimer calls this straight after its delay with no suspension point in between, so a
-    // cancel landing after that delay returns would not stop it.
+    // The guard lives here because a timer can fire after its job was cancelled.
     if (_status.value == SyncJobStatus.RUNNING) {
       pendingRetriggerDuringRun = true
       return
     }
     setState(SyncJobState(SyncJobStatus.RUNNING, null, attempt = jobStore.read().attempt))
-    // Cleared here rather than inside the launched body: the engine is RUNNING from the line
-    // above, so a signal arriving before that body is dispatched sets the flag, and clearing it
-    // in there would drop it.
+    // Cleared before the launch so a signal arriving before the body runs is not dropped.
     pendingRetriggerDuringRun = false
     scope.launch {
       val outcome =
@@ -234,19 +205,13 @@ internal class DefaultSyncEngine(
       CycleOutcome.PausedNoAuth -> setState(SyncJobState(SyncJobStatus.PAUSED_NO_AUTH, null, 0))
       CycleOutcome.QuotaExceeded ->
         setState(SyncJobState(SyncJobStatus.PAUSED_QUOTA_EXCEEDED, null, 0))
-      // Never reaches here: runSyncCycle performs the wipe itself and reports Transient. Handled
-      // rather than merged into Transient so the compiler flags a future path that does escape.
+      // Unreachable today, since runSyncCycle wipes and reports Transient. Kept as its own arm so
+      // the compiler flags a future path that escapes.
       CycleOutcome.ResyncRequired -> onCycleFinished(CycleOutcome.Transient)
     }
   }
 
-  /**
-   * Schedules the next heartbeat cycle.
-   *
-   * Only ever fires out of `IDLE`. `BACKING_OFF` keeps its own timer, and the two paused states
-   * have none by design: a device parked in either one is legitimately frozen and only `syncNow` or
-   * `onAppForeground` leaves them.
-   */
+  /** Schedules the next heartbeat cycle, which only fires while idle. */
   private fun armHeartbeat() {
     timerJob?.cancel()
     timerJob = scope.launch {
@@ -274,12 +239,8 @@ private fun Double.pow(exp: Int): Double {
 }
 
 /**
- * Wires [DefaultSyncEngine] to the real push+pull cycle. `settings` outbox entries are read but not
- * yet pushed, and a pulled [SettingSyncRow] is not yet applied:
- * [proj.memorchess.axl.core.config.SettingSyncMetadataStore] has no generic "read/write this key's
- * current value as a string" surface for an arbitrary [proj.memorchess.axl.core.config.ConfigItem]
- * to hang a remote-apply path off of, and guessing one under time pressure risks silently
- * corrupting a user's settings — a real follow-up, not something this plan should paper over.
+ * Creates the sync engine wired to the real push+pull cycle. Settings are not synced yet: their
+ * outbox entries are not pushed and pulled setting rows are not applied.
  */
 fun SyncEngine(
   authProvider: AuthProvider,
@@ -341,8 +302,7 @@ internal suspend fun runSyncCycle(
     pushOutbox(token, deviceId, database, apiClient)?.let {
       when (it) {
         CycleOutcome.ResyncRequired -> resyncRequired = true
-        // Still pulls: a pull never raises quota use, and it acknowledges tombstones (an erase's
-        // among them) that garbage collection cannot purge, nor free quota, until every device has.
+        // Still pulls: a pull never raises quota use and acknowledges tombstones.
         CycleOutcome.QuotaExceeded -> quotaExceeded = true
         else -> return it
       }
@@ -363,10 +323,8 @@ internal suspend fun runSyncCycle(
 }
 
 /**
- * Registers this device, which gates both push and pull, reporting it as reset when
- * [SyncJobStore.resetPending] is set and clearing that once the server accepted it.
- *
- * `null` on success, a [CycleOutcome] to stop the cycle otherwise.
+ * Registers this device, gating push and pull. Returns `null` on success, otherwise the
+ * [CycleOutcome] that stops the cycle.
  */
 private suspend fun registerDevice(
   token: AccessToken,
@@ -393,11 +351,8 @@ private suspend fun registerDevice(
 }
 
 /**
- * Throws away everything this device holds from sync and starts it over at nothing seen.
- *
- * The wipe is reported to the server rather than assumed by it: a device that died between the
- * refusal and the wipe would otherwise pull the whole dataset on top of stale rows, and a local row
- * whose tombstone is already gone would survive that merge and could be pushed back.
+ * Discards this device's sync state and reports the wipe to the server. Otherwise a device that
+ * died before wiping would pull everything on top of stale rows and could push back a deleted row.
  */
 private suspend fun resync(
   token: AccessToken,
@@ -413,8 +368,7 @@ private suspend fun resync(
   if (reported != SyncRegisterOutcome.Ok) {
     LOGGER.w { "Reporting the wipe failed with $reported" }
   }
-  // Transient either way. The wipe is already done locally, and a cycle that could not report it
-  // is refused again next time and reports it then.
+  // Transient either way: an unreported wipe is refused and reported again on the next cycle.
   return CycleOutcome.Transient
 }
 
@@ -431,8 +385,8 @@ private suspend fun pushOutbox(
     val request = buildPushRequest(deviceId, database, batch)
     when (val outcome = apiClient.push(token, request)) {
       is SyncPushOutcome.Ok -> {
-        // Every pushed entry is cleared, rejected ones included: a RejectedRow is a permanent
-        // refusal per its own doc, so retrying it forever would spin the job indefinitely.
+        // Rejected rows are cleared too: the server refuses them permanently, so retrying never
+        // ends.
         database.clearDirty(batch)
       }
       SyncPushOutcome.Unauthorized -> return CycleOutcome.Transient
@@ -453,9 +407,7 @@ private suspend fun pushOutbox(
 }
 
 /**
- * Builds one push batch's rows from the outbox entries' current local state. Skips
- * [DirtyKey.SettingKey] entries (see [SyncEngine]'s own doc) and any key whose row has since
- * disappeared from the outbox's own view of the world (nothing left to push).
+ * Builds one push batch from the current local state of its outbox entries. Settings are skipped.
  */
 private suspend fun buildPushRequest(
   deviceId: DeviceId,
@@ -525,15 +477,13 @@ private suspend fun pullAll(
   apiClient: SyncApiClient,
   deviceId: DeviceId,
 ): CycleOutcome? {
-  // The token of the page this device has written, sent back so the server may confirm it. Null on
-  // the first request of a cycle, because nothing has been committed in it yet.
+  // Token of the last applied page, sent back to acknowledge it. Null on the first request.
   var ack: String? = null
   while (true) {
     when (val outcome = apiClient.pull(token, deviceId, ack, PULL_LIMIT)) {
       is SyncPullOutcome.Ok -> {
         val page = outcome.response
-        // The request that comes back empty is the one confirming the last page carrying rows,
-        // which is why the loop cannot stop on the page that carried them.
+        // Only an empty page ends the loop: it confirms the last page that carried rows.
         if (page.isEmpty()) return null
         applyPulledPage(page, applier)
         ack = page.pageToken

@@ -18,13 +18,10 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 
 /**
- * Unit tests for [NodeCache]: bounded LRU residency, single flight, and the stale read contract
- * documented on [NodeCache.resolve].
+ * Unit tests for [NodeCache]: bounded LRU residency, single flight and the stale read contract.
  *
- * Every case drives the cache against a plain [NodeLoader] lambda, so a gate is a
- * [kotlinx.coroutines.CompletableDeferred] the lambda awaits rather than a database decorator. The
- * load scope is an [UnconfinedTestDispatcher], so a released gate runs finalization and any retry
- * inline: after `gate.complete(Unit)` returns there is nothing left pending.
+ * A gate is a [CompletableDeferred] the loader awaits. The load scope is unconfined, so completing
+ * a gate runs finalization and retries inline: nothing is pending once `complete` returns.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestNodeCache {
@@ -173,7 +170,7 @@ class TestNodeCache {
 
   @Test
   fun aSyncApplyDuringALoadForcesARetryAndWinsIt() = runTest {
-    // Spec test 1. The first load returns the pre sync row; the retry returns the applied one.
+    // The first load returns the pre sync row; the retry returns the applied one.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val preSync = row(key(0), outgoing = listOf(move(key(0), "e4", key(1))))
@@ -206,8 +203,7 @@ class TestNodeCache {
 
   @Test
   fun anEdgeUpsertedDuringALoadSurvivesTheLoad() = runTest {
-    // Spec test 2, cache half. The loaded row carries to -> child and a real card state; the edge
-    // under test is a genuinely new incoming one.
+    // The loaded row carries to -> child and a real card state; the edge is a new incoming one.
     val to = key(0)
     val child = key(1)
     val from = key(2)
@@ -238,7 +234,6 @@ class TestNodeCache {
 
   @Test
   fun twoConcurrentResolvesShareOneLoad() = runTest {
-    // Spec test 3.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val cache =
@@ -268,7 +263,6 @@ class TestNodeCache {
 
   @Test
   fun aFailedLoadLeavesNoClaimBehind() = runTest {
-    // Spec test 4, first part.
     var calls = 0
     val cache =
       NodeCache(
@@ -287,7 +281,6 @@ class TestNodeCache {
 
   @Test
   fun aCancelledCallerDoesNotStopTheLoad() = runTest {
-    // Spec test 4, second part.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val cache =
@@ -311,7 +304,7 @@ class TestNodeCache {
 
   @Test
   fun aFailingRetryLeavesTheKeyNotResident() = runTest {
-    // Spec test 4, third part: the superseded first round candidate must not survive.
+    // The superseded first round candidate must not survive.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val cache =
@@ -340,7 +333,7 @@ class TestNodeCache {
 
   @Test
   fun ensureDuringALoadDoesNotLoseTheLoadedNode() = runTest {
-    // Spec test 5, first part: a create style ensure on a non resident key.
+    // A create style ensure on a non resident key.
     val gate = CompletableDeferred<Unit>()
     val loadedRow = row(key(0), outgoing = listOf(move(key(0), "e4", key(1))), depth = 3)
     val cache =
@@ -367,7 +360,7 @@ class TestNodeCache {
 
   @Test
   fun ensureDuringALoadLowersTheDepthAndKeepsTheEdges() = runTest {
-    // Spec test 5, second part: the mark fires and the depth drops.
+    // The mark fires and the depth drops.
     val gate = CompletableDeferred<Unit>()
     val loadedRow = row(key(0), outgoing = listOf(move(key(0), "e4", key(1))), depth = 9)
     val cache =
@@ -393,7 +386,7 @@ class TestNodeCache {
 
   @Test
   fun aRacedLoadDoesNotResurrectARemovedEdge() = runTest {
-    // Spec test 6, and the claim marked twice edge case.
+    // A claim marked twice.
     val to = key(0)
     val originA = key(1)
     val originB = key(2)
@@ -421,7 +414,7 @@ class TestNodeCache {
 
   @Test
   fun aRemovalIsReplayedWithNoCacheEntryAtAll() = runTest {
-    // Spec test 7: the plain deleteMove path, neither endpoint resident.
+    // The plain deleteMove path, neither endpoint resident.
     val to = key(0)
     val originA = key(1)
     val originB = key(2)
@@ -446,8 +439,7 @@ class TestNodeCache {
 
   @Test
   fun anInvalidationDoesNotSwallowAConcurrentRemoval() = runTest {
-    // Spec test 8, and the stale then edited merge order. Both reads return the same rows, which is
-    // what a database write that has not yet committed looks like.
+    // Stale then edited merge order. Both reads return the same rows, as an uncommitted write does.
     val to = key(0)
     val originA = key(1)
     val originB = key(2)
@@ -476,7 +468,7 @@ class TestNodeCache {
 
   @Test
   fun anInvalidationDoesNotPinAShell() = runTest {
-    // Spec test 9, and the edited then stale merge order.
+    // Edited then stale merge order.
     val to = key(0)
     val child = key(1)
     val from = key(2)
@@ -510,7 +502,7 @@ class TestNodeCache {
 
   @Test
   fun aMarkedDepthNeverRaisesTheLoadedDepth() = runTest {
-    // Spec test 10, plus the equal and below boundaries of the depth merge.
+    // The equal and below boundaries of the depth merge.
     val to = key(0)
     val from = key(1)
     suspend fun cachedDepthAfterUpsert(loadedDepth: Int, fromDepth: Int): Int {
@@ -539,7 +531,6 @@ class TestNodeCache {
 
   @Test
   fun theRetrySurvivesACancelledCaller() = runTest {
-    // Spec test 11, first part.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val applied = row(key(0), outgoing = listOf(move(key(0), "d4", key(2))))
@@ -569,9 +560,7 @@ class TestNodeCache {
 
   @Test
   fun clearDuringALoadLeavesTheKeyNotResident() = runTest {
-    // Spec test 11, second part: the eraseAll trace. The first attempt puts its pre erase
-    // candidate,
-    // the retry's null load removes it.
+    // The first attempt puts its pre erase candidate; the retry's null load removes it.
     val gate = CompletableDeferred<Unit>()
     var calls = 0
     val cache =

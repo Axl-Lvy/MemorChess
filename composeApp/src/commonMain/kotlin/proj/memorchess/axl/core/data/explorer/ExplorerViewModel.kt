@@ -20,19 +20,10 @@ import kotlinx.coroutines.launch
 import proj.memorchess.axl.core.engine.Fen
 
 /**
- * Drives the Lichess explorer panel.
+ * Drives the explorer panel: debounces position changes, fetches the stats of the latest position,
+ * and exposes the resulting [ExplorerState].
  *
- * Observes the current FEN from the explore screen, debounces rapid changes (so a fast click
- * through several moves does not trigger one fetch per move), and exposes a [StateFlow] of
- * [ExplorerState] that the UI renders.
- *
- * The active [ExplorerSource] is also exposed as state so the source toggle in the UI controls both
- * the request and the displayed result.
- *
- * Callers must:
- * 1. Provide a [CoroutineScope] tied to the screen's lifecycle (use `rememberCoroutineScope` in
- *    Compose).
- * 2. Push the current FEN via [setFen] whenever the explorer's board position changes.
+ * @param scope Scope tied to the screen's lifecycle.
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class ExplorerViewModel(
@@ -54,9 +45,7 @@ class ExplorerViewModel(
   val source: StateFlow<ExplorerSource> = sourceFlow.asStateFlow()
 
   /**
-   * The last loaded position totals, flagged as outdated once they have not matched the current
-   * position and source for the dim delay. Never goes back to [PositionStatsState.Hidden] once
-   * something has loaded.
+   * Totals of the last loaded position, marked outdated after [dimDelay] if they no longer match.
    */
   val positionStats: StateFlow<PositionStatsState> =
     combine(lastLoad, fenFlow, sourceFlow) { held, fen, source ->
@@ -68,8 +57,7 @@ class ExplorerViewModel(
             isCurrent = held.fen == fen && held.source == source,
           )
       }
-      // Outdated stats are reported only once they stay outdated, so stepping through cached
-      // positions doesn't blink the bar.
+      // Outdated stats are shown only once they stay outdated, so the bar does not blink.
       .transformLatest { stats ->
         if (stats is PositionStatsState.Shown && !stats.isCurrent) delay(dimDelay)
         emit(stats)
@@ -85,12 +73,12 @@ class ExplorerViewModel(
     }
   }
 
-  /** Updates the FEN to query. Safe to call frequently; calls within [debounce] are coalesced. */
+  /** Sets the position to query. Rapid calls are debounced. */
   fun setFen(fen: Fen) {
     fenFlow.value = fen
   }
 
-  /** Switches the source. Triggers an immediate refetch for the latest known FEN. */
+  /** Switches the source and refetches for the latest position. */
   fun setSource(source: ExplorerSource) {
     sourceFlow.value = source
   }
@@ -136,10 +124,7 @@ sealed class PositionStatsState {
   /** Nothing has loaded on this screen yet. */
   data object Hidden : PositionStatsState()
 
-  /**
-   * Totals from [source] for the last loaded position. [isCurrent] is `false` while they belong to
-   * another position or source than the one selected.
-   */
+  /** Totals of the last loaded position. [isCurrent] is `false` when they are outdated. */
   data class Shown(
     val source: ExplorerSource,
     val response: LichessExplorerResponse,
@@ -155,10 +140,7 @@ sealed class ExplorerState {
   /** A fetch is in progress for [fen] under [source]. */
   data class Loading(val fen: Fen, val source: ExplorerSource) : ExplorerState()
 
-  /**
-   * A response is available. [isStale] is `true` when the network refresh failed and the response
-   * comes from a cached entry past its TTL.
-   */
+  /** A response is available. [isStale] is `true` when it comes from an expired cache entry. */
   data class Loaded(
     val source: ExplorerSource,
     val response: LichessExplorerResponse,

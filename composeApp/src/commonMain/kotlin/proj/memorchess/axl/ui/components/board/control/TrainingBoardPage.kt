@@ -58,16 +58,11 @@ import proj.memorchess.axl.ui.theme.LocalKineticTypography
 import proj.memorchess.axl.ui.theme.goodTint
 import proj.memorchess.axl.ui.util.BasicReloader
 
-/**
- * Training board entry point. Selects the first card on entry. [repertoireId] narrows the session
- * to one repertoire, or `null` for the unscoped default.
- */
+/** Training session, narrowed to [repertoireId] or unscoped when `null`. */
 @Composable
 fun TrainingBoardPage(modifier: Modifier = Modifier, repertoireId: String? = null) {
   val trainingBoard = remember(repertoireId) { TrainingBoard(repertoireId) }
-  // The initial card selection is suspendable, so it runs inside the loading phase: the board only
-  // renders once the first card is chosen, avoiding a transient "nothing to train" flash before
-  // selection completes. The graph is demand paged, so no eager load is needed.
+  // The first card is chosen inside the loading phase, so no "nothing to train" flash shows first.
   LoadingWidget({ trainingBoard.choseNextNode() }) { trainingBoard.Draw(modifier = modifier) }
 }
 
@@ -88,16 +83,13 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
   private var chosenNode by mutableStateOf<Node?>(null)
   // Squares outlined by HINT / REVEAL for the current card.
   private var hintSquares by mutableStateOf(emptySet<BoardLocation>())
-  // Whether the current card was failed by a wrong move, a hint or a reveal. A failed card counts
-  // once as a fail and is retried until the right move is played, which then counts nothing.
+  // A failed card counts once as a fail, and is retried until the right move is played.
   private var failed by mutableStateOf(false)
   // Monotonic count of graded moves, driving the board feedback animations once per move.
   private var attempt by mutableStateOf(0)
   private val assistConfirmation = ConfirmationDialog()
 
-  // Session counters — live for the lifetime of this `TrainingBoard` instance (i.e. the lifetime
-  // of the page). When the user leaves Training and comes back, the page is recreated and these
-  // reset to 0.
+  // Session counters. Leaving Training recreates the page, which resets them.
   private var successCount by mutableStateOf(0)
   private var failCount by mutableStateOf(0)
 
@@ -140,11 +132,7 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
     }
   }
 
-  /**
-   * Selects the next card to train and updates [chosenNode]. Suspends because it queries the
-   * bounded scheduling surface. Called for the initial selection during the loading phase and after
-   * every move or skip.
-   */
+  /** Selects the next card to train into [chosenNode]. Suspends while querying the scheduler. */
   suspend fun choseNextNode() {
     // A failed card was graded AGAIN, so it collapses the days-in-advance window.
     state = if (failed) TrainingBoardState.FROM_WRONG_MOVE else state.toPlayableState()
@@ -167,11 +155,8 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
   @Composable
   private fun NoNodeToTrain(modifier: Modifier = Modifier) {
     if (!state.isCorrect && daysInAdvance > 1) {
-      // A failed review while training days in advance collapses the window back to one day, so
-      // the user reviews the forgotten card again soon instead of keeping on burning future days.
-      // This must also re-run node selection: writing daysInAdvance alone only recomposes, and
-      // when the deck at the collapsed window is empty the early return would otherwise leave the
-      // screen blank.
+      // A failed review collapses the window to one day. Node selection must re-run too: writing
+      // daysInAdvance alone only recomposes, and an empty deck would leave the screen blank.
       LaunchedEffect(Unit) {
         daysInAdvance = 1
         choseNextNode()
@@ -257,13 +242,8 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
       trainer.registerCallBack { reloader.reload() }
       trainer
     }
-    // Swap the trainer's node only when the training entry actually changes. Calling updateNode on
-    // every recomposition (e.g. when `state` flips to SHOW_CORRECT_MOVE right after the user's
-    // move)
-    // would re-trigger its "engine drifted past node" reset path — that's what caused the
-    // user-visible "move plays → rollback → both moves animate together" glitch: the rollback came
-    // from the reset, and the combined animation came from the next entry's updateNode diffing the
-    // pre-move position against the next training position.
+    // Update the trainer's node only when the entry changes: updating on every recomposition
+    // re-triggers its reset path, which rolled back the user's move.
     LaunchedEffect(nodeToLearn) { trainer.updateNode(nodeToLearn) }
     // A wrong move stays on screen for moveDelay, then the same position comes back for a retry.
     LaunchedEffect(state) {
@@ -273,9 +253,8 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
         trainer.retry()
       }
     }
-    // Derive the side to move from nodeToLearn, not from `trainer.engine`: the engine is swapped to
-    // the new entry only in the LaunchedEffect above, after composition, and is not snapshot state,
-    // so reading it here would keep the previous card's turn until something else recomposes.
+    // Read the side to move from nodeToLearn: trainer.engine is swapped only after composition
+    // and is not snapshot state, so it would keep the previous card's turn.
     val playerTurn =
       remember(nodeToLearn.positionKey) { GameEngine(nodeToLearn.positionKey).playerTurn }
     val inverted = playerTurn == Player.BLACK
@@ -321,8 +300,7 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
           },
           progress = { mod -> KineticProgressRail(progress = progress, modifier = mod) },
           movesTrail = { mod ->
-            // v1: empty trail. Acceptable per the Explore precedent; the Training visual port does
-            // not yet surface the line history.
+            // Empty: the training view does not show the line history yet.
             MovesTrail(moves = emptyList(), currentIndex = -1, onSeek = {}, modifier = mod)
           },
           controlBar = { mod ->

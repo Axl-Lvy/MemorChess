@@ -16,14 +16,9 @@ import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 
 /**
- * HTTP client for `:server`'s authenticated repertoire publish surface, mirroring
- * [proj.memorchess.axl.core.sync.SyncApiClient]'s typed outcome pattern: every failure maps to a
- * sealed outcome, never a thrown Ktor exception.
+ * HTTP client for publishing repertoires. Every failure maps to a sealed outcome.
  *
- * @param baseUrl Root URL of `/v1/repertoires`, without a trailing slash. Koin wires the real
- *   deployed server here; [DEFAULT_BASE_URL] is a deliberately unresolvable placeholder for callers
- *   that construct this client directly, same convention as [RepertoireCatalogClient]'s own
- *   default.
+ * @param baseUrl Root URL of `/v1/repertoires`, without a trailing slash.
  */
 class RepertoirePublishClient(
   private val httpClient: HttpClient,
@@ -92,20 +87,16 @@ class RepertoirePublishClient(
     }
 
   companion object {
-    /** Deliberately unresolvable; see the class doc. */
+    /** Unresolvable placeholder, so a missing URL override fails as an error. */
     const val DEFAULT_BASE_URL = "https://chess.invalid/v1/repertoires"
   }
 }
 
-/**
- * Whether this response's body names [code], defaulting to `false` on a body that fails to decode.
- */
+/** Whether the body names [code]. An undecodable body does not. */
 private suspend fun HttpResponse.namesCode(code: String): Boolean =
   runCatching { body<ApiError>() }.getOrNull()?.code == code
 
-/**
- * This response's error message, or a generic fallback when the body fails to decode as [ApiError].
- */
+/** The error message of the response, or a generic fallback. */
 private suspend fun HttpResponse.errorMessage(): String =
   runCatching { body<ApiError>() }.getOrNull()?.message ?: "HTTP ${status.value}"
 
@@ -120,7 +111,7 @@ sealed class PublishOutcome {
   /** This id belongs to a different author. */
   data object Forbidden : PublishOutcome()
 
-  /** This id was permanently removed by its author or a moderator and can never be republished. */
+  /** This id was permanently removed and can never be republished. */
   data object RemovedOnServer : PublishOutcome()
 
   data class QuotaExceeded(val reason: String) : PublishOutcome()
