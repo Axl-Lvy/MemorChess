@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeOut
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
+import proj.memorchess.axl.core.config.MoveAnimationSpeed
 import proj.memorchess.axl.core.config.REDUCE_MOTION_SETTING
 import proj.memorchess.axl.test_util.TestWithKoin
 
@@ -171,5 +175,25 @@ class TestKineticMotion : TestWithKoin() {
     REDUCE_MOTION_SETTING.setValue(true)
     KineticMotion.tabExit() shouldBe
       fadeOut(animationSpec = KineticMotion.Routine.screenTransition())
+  }
+
+  @kotlin.test.Test
+  fun `piece slide duration follows the move animation speed`() = test {
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NONE)
+    KineticMotion.pieceSlideDuration() shouldBe Duration.ZERO
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.FAST)
+    KineticMotion.pieceSlideDuration() shouldBe 200.milliseconds
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NORMAL)
+    KineticMotion.pieceSlideDuration() shouldBe 500.milliseconds
+  }
+
+  @kotlin.test.Test
+  fun `reduce motion collapses the piece slide to nothing at every speed`() = test {
+    REDUCE_MOTION_SETTING.setValue(true)
+
+    for (speed in MoveAnimationSpeed.entries) {
+      MOVE_ANIMATION_SPEED_SETTING.setValue(speed)
+      KineticMotion.pieceSlideDuration() shouldBe Duration.ZERO
+    }
   }
 }
