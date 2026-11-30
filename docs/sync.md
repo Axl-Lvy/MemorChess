@@ -1,3 +1,114 @@
 # Sync
 
-This page is being written.
+Sync is optional. Every device keeps its full data locally and works offline and without an account. A player who signs in can keep several devices in agreement through the MemorChess server. This page explains how a change leaves a device, how the server decides between conflicting changes, and how devices catch up and forget deletions.
+
+## The shape of a sync round
+
+[`SyncEngine`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncEngine.kt) runs one cycle at a time: register the device, push local changes, then pull remote changes.
+
+```mermaid
+sequenceDiagram
+    participant App as App (TreeStore, RepertoireTagStore)
+    participant DB as Local database
+    participant SE as SyncEngine
+    participant API as Server routes
+    participant SS as SyncStore (PostgreSQL)
+
+    App->>DB: write row + markDirty(key, deviceSeq)
+    App->>SE: notifyDirty()
+    Note over SE: debounce 2 s (at most 10 s in a burst)
+    Note over SE: needs a valid sign-in
+    SE->>API: PUT /v1/me/devices/{deviceId}
+    SE->>DB: getOutbox()
+    opt outbox not empty
+        SE->>API: POST /v1/sync (current rows for the dirty keys)
+        API->>SS: push: resolve each row, assign revisions
+        API-->>SE: highest revision, refused rows
+        SE->>DB: clearDirty(pushed entries)
+    end
+    loop until a page comes back empty
+        SE->>API: GET /v1/sync?device&limit=500[&ack=previous page token]
+        API->>SS: pull: rows above the device's position
+        API-->>SE: page of rows + page token
+        SE->>DB: SyncApplier applies the page
+    end
+```
+
+The engine also runs a cycle every 30 minutes when the app is idle. Without a valid sign-in, the engine pauses. A transient failure, including a transient token failure, retries with exponential backoff, up to 5 minutes.
+
+When a push would exceed a per-user cap, the server answers `403` with `quota_exceeded`. The engine still pulls, then pauses. While it is paused for quota, new local writes do not start a cycle. Only bringing the app to the foreground, a manual sync, or a successful erase runs another one. Restarting the app does not.
+
+## The outbox
+
+A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox table. See [Database schemas](database.md).
+
+- A [`DirtyKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DirtyKey.kt) names one row: a node, an edge, a setting, a repertoire or a tag. Repeated edits to the same key collapse into one entry.
+- At push time, the engine reads the current row for each key. A push therefore always sends the latest state, never a stale copy.
+- Each entry keeps the `deviceSeq` of the write that marked it. `clearDirty` removes an entry only if no newer write marked the key again while the push was in flight.
+- Remote rows are written through the `applyRemote*` methods of `DatabaseQueryManager`, which queue no outbox entry. Otherwise every pulled row would be pushed straight back.
+- Settings are not synced yet. Their keys reach the outbox, but the engine skips them when it builds a push, and it does not apply pulled setting rows. The server already has a `user_setting` table for them.
+
+## What travels on the wire
+
+The wire types live in `shared`, so the client and the server use the same classes: [`SyncRow.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncRow.kt) and [`SyncEnvelopes.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncEnvelopes.kt).
+
+- Only facts travel. Derived values, such as a node's depth or a move's effective marking, are recomputed after a pull. Merging derived values one by one would leave the store inconsistent.
+- An edge row carries the player's own marking only. A deleted edge row means the player no longer holds the move. Installed repertoires can still hold it through their tags.
+- The JSON configuration ignores unknown keys, so a newer peer can add fields.
+- Every row carries `updatedAt`, `originDevice` and `deviceSeq`, which the conflict rule uses.
+
+## Who wins a conflict
+
+[`resolve`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/ConflictResolver.kt) in `shared` decides every conflict, on the client and on the server. The server's SQL never orders by `updated_at` to pick a winner, so both sides always pick the same row.
+
+The rule is last write wins:
+
+1. A row present on one side only wins.
+2. Two versions from the same device: the higher `deviceSeq` wins, and `updatedAt` is ignored. A device's clock can move backwards, but its write counter cannot.
+3. Two versions from different devices: the later `updatedAt` wins. A tie goes to the greater `originDevice`.
+
+A deletion is a tombstone: a row with `isDeleted` set. It goes through the same rule as any other write.
+
+[`DeviceIdentity`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/DeviceIdentity.kt) provides `originDevice` and the monotonic `deviceSeq`. The id identifies the install, not the account. It lives in the platform settings storage, not in the database, so it survives a sign-out and an in-app erase. It changes only when the platform's app storage is cleared.
+
+The server refuses a row whose `updatedAt` is more than 5 minutes ahead of the server clock ([`ClockSkew.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/ClockSkew.kt)). It does not clamp the time, because a clamped row would differ from the author's copy forever. The refused row comes back in the `rejected` list of the push response. The client does not retry it today: it clears refused rows from the outbox with the others. The row goes out again only after the next local edit to it.
+
+## Revisions: what a device still has to download
+
+The server gives every stored row a `revision` from one global sequence. A pull returns this user's rows above the device's position, ordered by revision within each table.
+
+- The pull position is a revision, never a timestamp. A device with a slow clock would stamp rows behind a time another device had already passed, and those rows would never be returned.
+- Each page comes with a token. The device sends the token back as `ack` on its next pull, after it has written the page locally. The first pull of a cycle sends no `ack`.
+- When the `ack` matches the last token the server issued, the server records the served revision as acknowledged and continues from there. Otherwise it starts again from the last acknowledged revision, so a page that was served but never written is sent again. Applying a row twice is harmless.
+- The same row limit (500) applies to each table separately. The page stops at the lowest ceiling across the tables, so a table that is behind never gets skipped.
+- The client applies a page table by table: nodes, then edges, then repertoires, then tags.
+- The client stops when a page comes back empty. That last request is the one that acknowledges the previous page.
+
+[`SyncStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/sync/SyncStore.kt) keeps, for each device in `sync_device`, the highest revision it was served and the highest it acknowledged.
+
+## Forgetting deletions
+
+Tombstones cannot stay forever, but the server can only drop one after every device has seen it.
+
+- A nightly job, `collectTombstones`, runs at 05:00 UTC. For each user, it deletes the tombstones that every registered device of that user has acknowledged.
+- It counts the acknowledged revision, not the served one. A device that was served a page but crashed before writing it has not really seen it.
+- `sync_gc_floor` records, per user, the revision at or below which tombstones may already be gone.
+- A device that never acknowledges again holds the user's collection back, because the job waits for every registered device. No route or job removes a device today. `removed_at` in `sync_device` is set only by test code.
+- A removed device that comes back below the floor cannot catch up safely. The server answers `410` with `resync_required`, from register, push or pull. The client then wipes its local data and its outbox and registers again with `afterReset=true`. The server resets the device's position to zero, and the next cycle pulls everything.
+
+## Erase
+
+`POST /v1/me/erase` tombstones every live node, edge, repertoire and tag of the user. Settings are left alone. The server records the erase in `sync_erase_cutoff`. A device that has not acknowledged the erase revision yet can still push old rows. The server stores such a row as a tombstone when its `updatedAt` is before the erase time, unless the device that erased wrote it after the erase. [`SyncErase.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncErase.kt) drives the erase from the client. When the player is signed out, it erases locally and leaves a reset pending for the next sign-in.
+
+## Applying pulled rows
+
+[`SyncApplier`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncApplier.kt) resolves each pulled row against the local copy and writes the winner.
+
+- It keeps the local-only fields of an existing node, such as `depth`.
+- After a pulled move or tag, it derives the move's marking again from all its holders. See [Position graph](position-graph.md#good-bad-and-unclassified-moves).
+- A tag can arrive before its positions. It is stored without its move, and the move appears when the position arrives.
+- It invalidates every touched position in the node cache, so a load already in flight cannot put the old row back.
+
+## Authentication
+
+Every sync route needs a bearer token. [`JwtAuth.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/JwtAuth.kt) checks the issuer, the audience, the expiry and the signature, with no clock leeway. Every per-user row is keyed by the token's `sub`, never by anything the caller sends. The server also caps how many nodes, edges, repertoires and tags one user can own, and refuses a push that would exceed a cap.
