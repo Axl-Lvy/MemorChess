@@ -153,16 +153,22 @@ class TestSyncApplier {
 
   private val start = PositionKey.START_POSITION.value
 
-  private fun edge(origin: String, destination: String, move: String) =
+  private fun edge(
+    origin: String,
+    destination: String,
+    move: String,
+    isDeleted: Boolean = false,
+    deviceSeq: Long = 1L,
+  ) =
     EdgeSyncRow(
       origin = origin,
       destination = destination,
       move = move,
       isGood = true,
-      isDeleted = false,
+      isDeleted = isDeleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
-      deviceSeq = DeviceSeq(1L),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private suspend fun InMemoryDatabaseQueryManager.depthOf(key: String): Int? =
@@ -237,5 +243,50 @@ class TestSyncApplier {
     )
 
     database.depthOf("a") shouldBe 1
+  }
+
+  @Test
+  fun aPulledTombstoneOfTheShortLineRaisesThePositionAndItsDescendants() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = applier(database)
+    listOf(start, "a", "b", "c", "d").forEach { applier.applyNode(row(it)) }
+    applier.applyMove(edge(start, "a", "e4"))
+    applier.applyMove(edge("a", "b", "e5"))
+    applier.applyMove(edge("b", "c", "Nf3"))
+    applier.applyMove(edge("c", "d", "Nc6"))
+    applier.applyMove(edge(start, "c", "d4"))
+
+    applier.applyMove(edge(start, "c", "d4", isDeleted = true, deviceSeq = 2L))
+
+    listOf("c", "d").map { database.depthOf(it) } shouldBe listOf(3, 4)
+  }
+
+  @Test
+  fun aPositionRevivedByALongerLineTakesTheDepthOfThatLine() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = applier(database)
+    listOf(start, "a", "b", "x").forEach { applier.applyNode(row(it)) }
+    applier.applyMove(edge(start, "a", "e4"))
+    applier.applyMove(edge("a", "b", "e5"))
+    applier.applyMove(edge(start, "x", "d4"))
+    applier.applyMove(edge(start, "x", "d4", isDeleted = true, deviceSeq = 2L))
+    database.getPosition(PositionKey("x")) shouldBe null
+
+    applier.applyMove(edge("b", "x", "Nf3"))
+
+    database.depthOf("x") shouldBe 3
+  }
+
+  @Test
+  fun aPulledRowRevivingAPositionWithNoLiveMoveSortsLast() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = applier(database)
+    listOf(start, "x").forEach { applier.applyNode(row(it)) }
+    applier.applyMove(edge(start, "x", "d4"))
+    applier.applyMove(edge(start, "x", "d4", isDeleted = true, deviceSeq = 2L))
+
+    applier.applyNode(row("x", deviceSeq = 3L))
+
+    database.depthOf("x") shouldBe Int.MAX_VALUE
   }
 }

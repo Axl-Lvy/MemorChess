@@ -122,7 +122,7 @@ The diagram leaves out some columns. Every synced row also has `updatedAt`, `ori
 
 | Table | Purpose |
 |---|---|
-| `NodeEntity` | One row per position. It holds the position's flashcard state and two values that `TreeStore` derives: `depth` and `hasGoodOutgoing`. |
+| `NodeEntity` | One row per position. It holds the position's flashcard state and two derived values. `DepthSettler` derives `depth` (see [Nodes and edges](position-graph.md#nodes-and-edges)). `TreeStore` derives `hasGoodOutgoing`. |
 | `MoveEntity` | One row per move between two positions. `ownIsGood` is the user's own marking, or `null` when the user has not marked the move. `isGood` is the effective marking, which the app derives from `ownIsGood` and the repertoire tags. |
 | `RepertoireEntity` | One row per repertoire. `installedVersion` is the catalog version for an installed repertoire, and `null` for one the user created. |
 | `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `isGood`. A tag with `isGood = null` only records membership. |
