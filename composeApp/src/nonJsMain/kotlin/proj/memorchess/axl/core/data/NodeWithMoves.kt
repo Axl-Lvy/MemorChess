@@ -5,6 +5,8 @@ import androidx.room.Relation
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** Entity representing a node with its associated moves. */
 data class NodeWithMoves(
@@ -37,8 +39,8 @@ data class NodeWithMoves(
       node.isDeleted,
       node.hasGoodOutgoing,
       node.createdAt,
-      node.originDevice,
-      node.deviceSeq,
+      DeviceId(node.originDevice),
+      DeviceSeq(node.deviceSeq),
     )
   }
 
@@ -65,8 +67,8 @@ data class NodeWithMoves(
           createdAt = dataNode.createdAt,
           isDeleted = dataNode.isDeleted,
           updatedAt = dataNode.updatedAt,
-          originDevice = dataNode.originDevice,
-          deviceSeq = dataNode.deviceSeq,
+          originDevice = dataNode.originDevice.value,
+          deviceSeq = dataNode.deviceSeq.value,
         ),
         dataNode.previousAndNextMoves.previousMoves.map { MoveEntity.convertToEntity(it.value) },
         dataNode.previousAndNextMoves.nextMoves.map { MoveEntity.convertToEntity(it.value) },

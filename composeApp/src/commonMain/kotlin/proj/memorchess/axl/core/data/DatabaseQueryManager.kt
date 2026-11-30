@@ -3,6 +3,8 @@ package proj.memorchess.axl.core.data
 import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.TrainingEntry
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * Low level persistence seam for the opening tree.
@@ -31,8 +33,8 @@ interface DatabaseQueryManager {
   /** Soft deletes a position and its incident moves, leaving sync tombstones. */
   suspend fun deletePosition(
     position: PositionKey,
-    originDevice: String = "",
-    deviceSeq: Long = 0L,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant = DateUtil.now(),
   )
 
@@ -40,8 +42,8 @@ interface DatabaseQueryManager {
   suspend fun deleteMove(
     origin: PositionKey,
     move: String,
-    originDevice: String = "",
-    deviceSeq: Long = 0L,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant = DateUtil.now(),
   )
 
@@ -114,7 +116,7 @@ interface DatabaseQueryManager {
   suspend fun pruneImpact(key: PositionKey, cap: Int = DESCENDANT_COUNT_CAP): PruneImpact
 
   /** Queues [key] for the next sync push, keeping the higher of the stored and new [deviceSeq]. */
-  suspend fun markDirty(key: DirtyKey, deviceSeq: Long)
+  suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq)
 
   /** Every entry currently queued for push, ordered ascending by [OutboxEntry.deviceSeq]. */
   suspend fun getOutbox(): List<OutboxEntry>

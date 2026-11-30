@@ -47,7 +47,9 @@ import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.pgn.PgnImportPreview
 import proj.memorchess.axl.core.pgn.PgnImportSummary
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.InMemoryExplorerCache
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.repertoireMovesJsonOf
 import proj.memorchess.axl.ui.assertTileContainsPiece
@@ -536,8 +538,21 @@ class TestRepertoireView : TestWithKoin() {
       catalogState = LibraryCatalogState.Loaded(listOf(descriptor), isStale = false),
       myRepertoires =
         listOf(
-          DataRepertoire("gone", "Gone", color = null, installedVersion = 1),
-          DataRepertoire("mine", "Mine", color = RepertoireColor.WHITE),
+          DataRepertoire(
+            "gone",
+            "Gone",
+            color = null,
+            installedVersion = 1,
+            originDevice = TEST_DEVICE,
+            deviceSeq = DeviceSeq(1L),
+          ),
+          DataRepertoire(
+            "mine",
+            "Mine",
+            color = RepertoireColor.WHITE,
+            originDevice = TEST_DEVICE,
+            deviceSeq = DeviceSeq(1L),
+          ),
         ),
       uninstallPreviews = mapOf("gone" to 2),
       onUninstall = { uninstalled += it },

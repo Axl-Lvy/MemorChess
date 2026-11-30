@@ -328,7 +328,7 @@ class TestSyncErase {
     stampedSeqs.shouldNotBeEmpty()
     val request = sent.shouldNotBeNull()
     request.device shouldBe identity.originDevice
-    request.deviceSeq shouldBeGreaterThan stampedSeqs.max()
+    request.deviceSeq.value shouldBeGreaterThan stampedSeqs.maxOf { it.value }
   }
 
   private companion object {

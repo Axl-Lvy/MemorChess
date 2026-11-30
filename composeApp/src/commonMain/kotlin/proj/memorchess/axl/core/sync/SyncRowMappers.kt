@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -25,7 +26,7 @@ fun DataNode.toNodeSyncRow(): NodeSyncRow =
     step = cardState.step,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
@@ -59,7 +60,7 @@ fun NodeSyncRow.toDataNode(
     isDeleted = isDeleted,
     hasGoodOutgoing = existingHasGoodOutgoing,
     createdAt = existingCreatedAt,
-    originDevice = originDevice.value,
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
@@ -68,7 +69,7 @@ fun NodeSyncRow.toDataNode(
  * manual hold was removed maps to a tombstone.
  */
 fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
-  if (originDevice.isEmpty() && deviceSeq == 0L) return null
+  val stamp = holdStamp ?: return null
   return EdgeSyncRow(
     origin = origin.value,
     destination = destination.value,
@@ -76,8 +77,8 @@ fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
     isGood = ownIsGood ?: false,
     isDeleted = isDeleted || ownIsGood == null,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
-    deviceSeq = deviceSeq,
+    originDevice = stamp.originDevice,
+    deviceSeq = stamp.deviceSeq,
   )
 }
 
@@ -95,8 +96,7 @@ fun EdgeSyncRow.toDataMove(): DataMove =
     isDeleted = isDeleted,
     createdAt = updatedAt,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
-    deviceSeq = deviceSeq,
+    holdStamp = WriteStamp(originDevice, deviceSeq),
   )
 
 /** The wire shape of a [DataRepertoire]. */
@@ -108,7 +108,7 @@ fun DataRepertoire.toRepertoireSyncRow(): RepertoireSyncRow =
     installedVersion = installedVersion,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
@@ -121,7 +121,7 @@ fun RepertoireSyncRow.toDataRepertoire(): DataRepertoire =
     installedVersion = installedVersion,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
@@ -135,7 +135,7 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
     isGood = isGood,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
@@ -149,6 +149,6 @@ fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     isGood = isGood,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
+    originDevice = originDevice,
     deviceSeq = deviceSeq,
   )

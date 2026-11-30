@@ -4,6 +4,8 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * A position as stored in the database, with its moves and scheduling state. Equality ignores the
@@ -24,8 +26,8 @@ data class DataNode(
   val isDeleted: Boolean = false,
   val hasGoodOutgoing: Boolean = false,
   val createdAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: DeviceId,
+  val deviceSeq: DeviceSeq,
 ) {
 
   override fun equals(other: Any?) =

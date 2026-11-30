@@ -4,6 +4,8 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * In memory [DatabaseQueryManager] with no persistence, for throwaway
@@ -17,7 +19,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private val nodes: MutableMap<PositionKey, DataNode> = mutableMapOf()
 
   /** Backing outbox, keyed by the dirty key itself so a repeat mark is a no-op collapse. */
-  private val outbox: LinkedHashMap<DirtyKey, Long> = linkedMapOf()
+  private val outbox: LinkedHashMap<DirtyKey, DeviceSeq> = linkedMapOf()
 
   /** Backing store for the repertoire registry, keyed by id. */
   private val repertoires: MutableMap<String, DataRepertoire> = mutableMapOf()
@@ -113,8 +115,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun deletePosition(
     position: PositionKey,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val node = nodes[position] ?: return
@@ -125,8 +127,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private fun softDelete(
     position: PositionKey,
     node: DataNode,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     if (node.isDeleted) return
@@ -162,8 +164,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   /** Tombstones every move in [moves], for the deleted node's own denormalized copy. */
   private fun tombstoneAll(
     moves: PreviousAndNextMoves,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): PreviousAndNextMoves =
     PreviousAndNextMoves(
@@ -182,8 +184,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     neighborKey: PositionKey,
     move: String,
     isNext: Boolean,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val neighbor = nodes[neighborKey] ?: return
@@ -207,29 +209,28 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   /** [tombstone], leaving an already deleted move with its own stamps, as Room and IndexedDB do. */
   private fun DataMove.tombstoneIfLive(
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): DataMove = if (isDeleted) this else tombstone(originDevice, deviceSeq, updatedAt)
 
   private fun DataMove.tombstone(
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): DataMove =
     copy(
       isDeleted = true,
       ownIsGood = null,
       updatedAt = updatedAt,
-      originDevice = originDevice,
-      deviceSeq = deviceSeq,
+      holdStamp = WriteStamp(originDevice, deviceSeq),
     )
 
   override suspend fun deleteMove(
     origin: PositionKey,
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val node = nodes[origin] ?: return
@@ -427,8 +428,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   private fun PreviousAndNextMoves.withTombstonedNext(
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): PreviousAndNextMoves =
     PreviousAndNextMoves(
@@ -438,8 +439,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   private fun PreviousAndNextMoves.withTombstonedPrevious(
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): PreviousAndNextMoves =
     PreviousAndNextMoves(
@@ -450,18 +451,18 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private fun tombstoneMatching(
     moves: Map<String, DataMove>,
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ): List<DataMove> =
     moves.values.map {
       if (it.move != move) it else it.tombstone(originDevice, deviceSeq, updatedAt)
     }
 
-  override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) = mark(key, deviceSeq)
+  override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) = mark(key, deviceSeq)
 
   /** Queues [key] at [deviceSeq], keeping the higher sequence on a repeat mark. */
-  private fun mark(key: DirtyKey, deviceSeq: Long) {
+  private fun mark(key: DirtyKey, deviceSeq: DeviceSeq) {
     val existing = outbox[key]
     if (existing == null || deviceSeq > existing) outbox[key] = deviceSeq
   }

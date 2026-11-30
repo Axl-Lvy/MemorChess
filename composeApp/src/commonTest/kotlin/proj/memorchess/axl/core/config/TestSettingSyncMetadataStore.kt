@@ -4,6 +4,7 @@ import io.kotest.matchers.longs.shouldBeExactly
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.sync.DeviceIdentity
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestSettings
 
 class TestSettingSyncMetadataStore {
@@ -24,7 +25,19 @@ class TestSettingSyncMetadataStore {
 
     val metadata = store.read("appTheme")!!
     metadata.isDeleted shouldBe false
-    metadata.originDevice shouldBe identity.originDevice.value
+    metadata.originDevice shouldBe identity.originDevice
+  }
+
+  @kotlin.test.Test
+  fun `a stamp reads back this device id and the seq it returned`() = runTest {
+    val identity = DeviceIdentity.ephemeral()
+    val store = SettingSyncMetadataStore(TestSettings(), identity)
+
+    val seq: DeviceSeq = store.stamp("appTheme")
+
+    val metadata = store.read("appTheme")!!
+    metadata.originDevice shouldBe identity.originDevice
+    metadata.deviceSeq shouldBe seq
   }
 
   @kotlin.test.Test
@@ -43,7 +56,7 @@ class TestSettingSyncMetadataStore {
     store.stamp("appTheme")
     store.stamp("appTheme")
 
-    store.read("appTheme")!!.deviceSeq shouldBeExactly 2L
+    store.read("appTheme")!!.deviceSeq.value shouldBeExactly 2L
   }
 
   @kotlin.test.Test
@@ -52,7 +65,7 @@ class TestSettingSyncMetadataStore {
 
     val returned = store.stamp("appTheme")
 
-    returned shouldBeExactly store.read("appTheme")!!.deviceSeq
+    returned shouldBe store.read("appTheme")!!.deviceSeq
   }
 
   @kotlin.test.Test
@@ -63,7 +76,7 @@ class TestSettingSyncMetadataStore {
     store.stamp("chessBoardColor")
     store.stamp("chessBoardColor")
 
-    store.read("appTheme")!!.deviceSeq shouldBeExactly 1L
-    store.read("chessBoardColor")!!.deviceSeq shouldBeExactly 3L
+    store.read("appTheme")!!.deviceSeq.value shouldBeExactly 1L
+    store.read("chessBoardColor")!!.deviceSeq.value shouldBeExactly 3L
   }
 }

@@ -78,7 +78,7 @@ internal class FakeClient(deviceId: String) {
         isDeleted = false,
         updatedAt = at,
         originDevice = deviceId,
-        deviceSeq = ++writeSeq,
+        deviceSeq = DeviceSeq(++writeSeq),
       )
     dirty += key
   }
@@ -91,7 +91,7 @@ internal class FakeClient(deviceId: String) {
         isDeleted = true,
         updatedAt = at,
         originDevice = deviceId,
-        deviceSeq = ++writeSeq,
+        deviceSeq = DeviceSeq(++writeSeq),
       )
     dirty += key
   }
@@ -108,7 +108,7 @@ internal class FakeClient(deviceId: String) {
       val stale = rows[rejection.id] ?: continue
       // Two refused writes to one key re-stamp to the same time; the sequence number separates
       // them.
-      rows[rejection.id] = stale.copy(updatedAt = serverNow, deviceSeq = ++writeSeq)
+      rows[rejection.id] = stale.copy(updatedAt = serverNow, deviceSeq = DeviceSeq(++writeSeq))
       dirty += rejection.id
     }
     for (incoming in server.pull(cursor)) {

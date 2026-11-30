@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -53,7 +54,7 @@ internal class TestSyncStorePush {
       isDeleted = deleted,
       updatedAt = at,
       originDevice = device,
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun request(vararg settings: SettingSyncRow) =
@@ -85,7 +86,7 @@ internal class TestSyncStorePush {
       isDeleted = false,
       updatedAt = at,
       originDevice = device,
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun edge(
@@ -104,7 +105,7 @@ internal class TestSyncStorePush {
       isDeleted = false,
       updatedAt = at,
       originDevice = device,
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
@@ -395,7 +396,7 @@ internal class TestSyncStorePush {
       DEVICE,
       SyncPushRequest(
         emptyList(),
-        listOf(first.copy(isGood = false, deviceSeq = 2)),
+        listOf(first.copy(isGood = false, deviceSeq = DeviceSeq(2))),
         emptyList(),
         device = DEVICE,
       ),
@@ -463,7 +464,7 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
 
     store.push(
@@ -499,7 +500,7 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
 
     store.push(
@@ -535,7 +536,7 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
 
     val response =
@@ -569,7 +570,7 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
     val tag =
       EdgeRepertoireTagSyncRow(
@@ -581,7 +582,7 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 2L,
+        deviceSeq = DeviceSeq(2L),
       )
 
     store.push(user, DEVICE, tagsRequest(listOf(repertoire), listOf(tag)), serverNow)
@@ -604,9 +605,9 @@ internal class TestSyncStorePush {
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
-    val bad = good.copy(isGood = false, deviceSeq = 2L)
+    val bad = good.copy(isGood = false, deviceSeq = DeviceSeq(2L))
 
     store.push(user, DEVICE, tagsRequest(emptyList(), listOf(good)), serverNow)
     store.push(user, DEVICE, tagsRequest(emptyList(), listOf(bad)), serverNow)

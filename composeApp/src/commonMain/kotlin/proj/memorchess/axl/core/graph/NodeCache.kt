@@ -290,9 +290,8 @@ private fun DataMove.toEdge(): Edge =
     createdAt = createdAt,
     updatedAt = updatedAt,
     isDeleted = isDeleted,
-    originDevice = originDevice,
-    deviceSeq = deviceSeq,
     ownIsGood = ownIsGood,
+    holdStamp = holdStamp,
   )
 
 /** Builds a [Node] from a persisted [DataNode], skipping deleted moves. */

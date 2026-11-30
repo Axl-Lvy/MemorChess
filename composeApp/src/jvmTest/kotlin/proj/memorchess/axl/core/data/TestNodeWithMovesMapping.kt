@@ -6,6 +6,8 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** Round-trips the FSRS [CardState] through the Room entity mapping, including the step. */
 class TestNodeWithMovesMapping {
@@ -13,7 +15,14 @@ class TestNodeWithMovesMapping {
   private val due = Instant.parse("2026-05-20T10:00:00Z")
 
   private fun roundTrip(card: CardState): CardState {
-    val dataNode = DataNode(PositionKey("posA b K"), PreviousAndNextMoves(), card)
+    val dataNode =
+      DataNode(
+        PositionKey("posA b K"),
+        PreviousAndNextMoves(),
+        card,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
     return NodeWithMoves.convertToEntity(dataNode).toStoredNode().cardState
   }
 
@@ -45,6 +54,7 @@ class TestNodeWithMovesMapping {
         isGood = true,
         createdAt = createdAt,
         updatedAt = due,
+        holdStamp = null,
       )
     val roundTripped = MoveEntity.convertToEntity(move).toStoredMove()
     roundTripped.createdAt shouldBe createdAt
@@ -90,6 +100,7 @@ class TestNodeWithMovesMapping {
       move = "e4",
       isGood = isGood,
       isDeleted = isDeleted,
+      holdStamp = null,
     )
 
   private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {
@@ -98,6 +109,8 @@ class TestNodeWithMovesMapping {
         PositionKey("posA b K"),
         PreviousAndNextMoves(previousMoves = emptyList(), nextMoves = nextMoves),
         defaultCard,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
     return NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing
   }
@@ -144,6 +157,8 @@ class TestNodeWithMovesMapping {
         PreviousAndNextMoves(),
         defaultCard,
         hasGoodOutgoing = true,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
     NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing shouldBe false
   }
