@@ -688,4 +688,37 @@ class TestLinesExplorer : TestWithKoin() {
     database.getPosition(transposition)?.depth shouldBe 3
     database.getPosition(offLineOrigin)?.depth shouldBe 6
   }
+
+  private val longLine = listOf("Nf3", "Nh6", "Nh4", "Ng8", "e4", "Nf6", "Nf3", "Nc6")
+  private val shortLine = listOf("Nf3", "Nf6", "e4")
+
+  @Test
+  fun savingAShorterTranspositionLowersTheDepthOfThePositionsAfterIt() = test {
+    for (move in longLine) interactionsManager.playMove(move)
+    interactionsManager.save()
+    val afterTransposition = keyAfter(*(shortLine + "Nc6").toTypedArray())
+    database.getPosition(afterTransposition)?.depth shouldBe 8
+    interactionsManager.reset()
+
+    for (move in shortLine) interactionsManager.playMove(move)
+    interactionsManager.save()
+
+    database.getPosition(afterTransposition)?.depth shouldBe 4
+  }
+
+  @Test
+  fun deletingTheShorterTranspositionRaisesThePositionsAfterIt() = test {
+    for (move in longLine) interactionsManager.playMove(move)
+    interactionsManager.save()
+    interactionsManager.reset()
+    for (move in shortLine) interactionsManager.playMove(move)
+    interactionsManager.save()
+    interactionsManager.reset()
+    for (move in shortLine.take(2)) interactionsManager.playMove(move)
+
+    interactionsManager.delete()
+
+    database.getPosition(keyAfter(*shortLine.toTypedArray()))?.depth shouldBe 7
+    database.getPosition(keyAfter(*(shortLine + "Nc6").toTypedArray()))?.depth shouldBe 8
+  }
 }
