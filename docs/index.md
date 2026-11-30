@@ -59,9 +59,10 @@ The tests follow the same layout: `commonTest`, `nonJsTest`, `jvmTest` and `wasm
 ## Reading order
 
 1. [Position graph](position-graph.md): how a repertoire is stored as positions and moves.
-2. [Database schemas](database.md): the Room, IndexedDB and server tables that hold the graph, the review state and the sync bookkeeping.
-3. [Training & scheduling](training.md): what one flashcard is, when it comes back, and how the next card is picked.
-4. [Sync](sync.md): how changes leave a device, how the server merges them, and how other devices catch up.
+2. [Repertoires](repertoires.md): how tags group moves into repertoires, and how repertoires are created, installed and published.
+3. [Database schemas](database.md): the Room, IndexedDB and server tables that hold the graph, the review state and the sync bookkeeping.
+4. [Training & scheduling](training.md): what one flashcard is, when it comes back, and how the next card is picked.
+5. [Sync](sync.md): how changes leave a device, how the server merges them, and how other devices catch up.
 
 The [Decisions](adr/0001-three-tier-ci-checks.md) section holds the architecture decision records.
 
