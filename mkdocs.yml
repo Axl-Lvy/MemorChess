@@ -1,0 +1,48 @@
+site_name: MemorChess developer docs
+site_url: https://axl-lvy.github.io/MemorChess/docs/
+repo_url: https://github.com/Axl-Lvy/MemorChess
+edit_uri: edit/master/docs/
+docs_dir: docs
+site_dir: build/docs-site
+exclude_docs: |
+  superpowers/
+  requirements.txt
+
+nav:
+  - Overview: index.md
+  - Position graph: position-graph.md
+  - Database schemas: database.md
+  - Training & scheduling: training.md
+  - Sync: sync.md
+  - Decisions:
+      - adr/0001-three-tier-ci-checks.md
+      - adr/0002-toolchain-version-holds.md
+
+theme:
+  features:
+    - navigation.instant
+    - navigation.sections
+    - search.highlight
+    - content.code.copy
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

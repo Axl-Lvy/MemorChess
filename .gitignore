@@ -28,3 +28,6 @@ docs/superpowers/
 .claude/worktrees/
 
 __pycache__/
+
+# Zensical build cache.
+.cache/
