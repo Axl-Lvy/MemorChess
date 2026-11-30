@@ -678,8 +678,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   /**
    * Earliest-due in-session card: due at or before [now] when [ready], otherwise after it. Runs one
    * bounded cursor per in-session phase on `good_phase_due` and keeps the smaller due date, to
-   * match the Room query. A card last reviewed before [lastReviewedSince] is skipped, a never
-   * reviewed one (stored as `0.0`) included.
+   * match the Room query. A card last reviewed before [lastReviewedSince] is skipped, and so is a
+   * never reviewed one (stored as `0.0`), like a `NULL` in Room.
    */
   private suspend fun nextLearningCard(
     dueBound: Double,

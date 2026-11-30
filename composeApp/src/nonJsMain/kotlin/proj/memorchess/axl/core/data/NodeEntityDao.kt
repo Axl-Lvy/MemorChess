@@ -6,6 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlin.time.Instant
+import proj.memorchess.axl.core.scheduling.CardPhase
+
+private val IN_SESSION_PHASE_NAMES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
 
 /** DAO for managing [NodeEntity] and [MoveEntity] (linked by [NodeWithMoves]). */
 @Dao
@@ -276,15 +279,22 @@ interface NodeEntityDao {
   )
   suspend fun countInSession(repertoireId: String? = null): Int
 
-  /** Count of trainable mid learning cards last reviewed before [dayStart], optionally scoped. */
+  /**
+   * Count of trainable cards in one of the mid learning [phases] last reviewed before [dayStart],
+   * optionally scoped.
+   */
   @Query(
     "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
-      "AND phase IN ('LEARNING', 'RELEARNING') " +
+      "AND phase IN (:phases) " +
       "AND (lastReview IS NULL OR lastReview < :dayStart) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
   )
-  suspend fun countCarriedOverInSession(dayStart: Instant, repertoireId: String? = null): Int
+  suspend fun countCarriedOverInSession(
+    dayStart: Instant,
+    phases: List<String>,
+    repertoireId: String? = null,
+  ): Int
 
   /** Computes the day's scheduling tallies in one transaction, unscoped. */
   @Transaction
@@ -295,7 +305,7 @@ interface NodeEntityDao {
       dueReviews = countDueReviews(dayEndExclusive),
       dueNew = countDueNew(dayEndExclusive),
       inSession = countInSession(),
-      carriedOverInSession = countCarriedOverInSession(dayStart),
+      carriedOverInSession = countCarriedOverInSession(dayStart, IN_SESSION_PHASE_NAMES),
     )
 
   /** See [DatabaseQueryManager.getScopedCounts]. */
@@ -309,7 +319,8 @@ interface NodeEntityDao {
       dueReviews = countDueReviews(dayEndExclusive, repertoireId),
       dueNew = countDueNew(dayEndExclusive, repertoireId),
       inSession = countInSession(repertoireId),
-      carriedOverInSession = countCarriedOverInSession(dayStart, repertoireId),
+      carriedOverInSession =
+        countCarriedOverInSession(dayStart, IN_SESSION_PHASE_NAMES, repertoireId),
     )
 
   /** Eligible projections among [keys]: learning, or due before [dayEndExclusive]. */
