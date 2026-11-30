@@ -17,30 +17,24 @@ interface NodeEntityDao {
     nodes.forEach {
       insertNode(it.node)
       insertMoves(it.nextMoves + it.previousMoves)
-      upsertOutboxEntry(
-        OutboxEntryEntity.KIND_NODE,
-        it.node.positionKey.toKeyText(),
-        deviceSeq = it.node.deviceSeq,
-      )
+      markNodePending(it.node.positionKey, it.node.deviceSeq)
     }
   }
 
-  /**
-   * Queues an outbox entry, keeping the higher `deviceSeq`. Duplicates [OutboxDao.upsert]'s query
-   * because Room cannot share one `@Transaction` across two `@Dao` interfaces.
-   */
+  /** Queues [positionKey] for push, keeping the higher `deviceSeq` on a repeat mark. */
   @Query(
-    "INSERT INTO OutboxEntryEntity (kind, key1, key2, key3, deviceSeq) " +
-      "VALUES (:kind, :key1, :key2, :key3, :deviceSeq) " +
-      "ON CONFLICT(kind, key1, key2, key3) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+    "INSERT INTO PendingNodeEntity (positionKey, deviceSeq) VALUES (:positionKey, :deviceSeq) " +
+      "ON CONFLICT(positionKey) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
   )
-  suspend fun upsertOutboxEntry(
-    kind: String,
-    key1: String,
-    key2: String = "",
-    key3: String = "",
-    deviceSeq: Long,
+  suspend fun markNodePending(positionKey: ByteArray, deviceSeq: Long)
+
+  /** Queues the move [origin] to [destination] for push, keeping the higher `deviceSeq`. */
+  @Query(
+    "INSERT INTO PendingMoveEntity (origin, destination, deviceSeq) " +
+      "VALUES (:origin, :destination, :deviceSeq) " +
+      "ON CONFLICT(origin, destination) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
   )
+  suspend fun markMovePending(origin: ByteArray, destination: ByteArray, deviceSeq: Long)
 
   /** Inserts a node, replacing any existing row with the same key. */
   @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertNode(item: NodeEntity)
@@ -82,12 +76,7 @@ interface NodeEntityDao {
   ) {
     val destination = liveMoveDestination(origin, move) ?: return
     softDeleteMove(origin, move, updatedAt, originDevice, deviceSeq)
-    upsertOutboxEntry(
-      OutboxEntryEntity.KIND_EDGE,
-      origin.toKeyText(),
-      destination.toKeyText(),
-      deviceSeq = deviceSeq,
-    )
+    markMovePending(origin, destination, deviceSeq)
   }
 
   /** Soft deletes every move leaving [origin], stamping the sync fields. */
@@ -155,24 +144,9 @@ interface NodeEntityDao {
     val nodeChanged = softDeleteNode(positionKey, updatedAt, originDevice, deviceSeq) > 0
     softDeleteMoveFrom(positionKey, updatedAt, originDevice, deviceSeq)
     softDeleteMoveTo(positionKey, updatedAt, originDevice, deviceSeq)
-    if (nodeChanged)
-      upsertOutboxEntry(OutboxEntryEntity.KIND_NODE, positionKey.toKeyText(), deviceSeq = deviceSeq)
-    for (destination in outgoing) {
-      upsertOutboxEntry(
-        OutboxEntryEntity.KIND_EDGE,
-        positionKey.toKeyText(),
-        destination.toKeyText(),
-        deviceSeq = deviceSeq,
-      )
-    }
-    for (origin in incoming) {
-      upsertOutboxEntry(
-        OutboxEntryEntity.KIND_EDGE,
-        origin.toKeyText(),
-        positionKey.toKeyText(),
-        deviceSeq = deviceSeq,
-      )
-    }
+    if (nodeChanged) markNodePending(positionKey, deviceSeq)
+    for (destination in outgoing) markMovePending(positionKey, destination, deviceSeq)
+    for (origin in incoming) markMovePending(origin, positionKey, deviceSeq)
   }
 
   /** Hard wipes every node row. */
@@ -350,6 +324,3 @@ interface NodeEntityDao {
   )
   suspend fun nodeExists(positionKey: ByteArray): Boolean
 }
-
-/** The FEN text of a packed key, for outbox entries, which keep text keys. */
-internal fun ByteArray.toKeyText(): String = PositionKeyCodec.decode(this).value

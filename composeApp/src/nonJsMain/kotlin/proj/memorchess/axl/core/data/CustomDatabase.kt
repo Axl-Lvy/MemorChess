@@ -17,13 +17,17 @@ import proj.memorchess.axl.core.data.explorer.ExplorerCacheEntity
       NodeEntity::class,
       MoveEntity::class,
       ExplorerCacheEntity::class,
-      OutboxEntryEntity::class,
+      PendingNodeEntity::class,
+      PendingMoveEntity::class,
+      PendingRepertoireEntity::class,
+      PendingTagEntity::class,
+      PendingSettingEntity::class,
       DailyActivityEntity::class,
       RepertoireEntity::class,
       EdgeRepertoireTagEntity::class,
       NodeRepertoireTrainableEntity::class,
     ],
-  version = 15,
+  version = 16,
   exportSchema = false,
 )
 @TypeConverters(DateConverters::class)
@@ -33,7 +37,7 @@ abstract class CustomDatabase : RoomDatabase() {
 
   abstract fun getExplorerCacheDao(): ExplorerCacheDao
 
-  abstract fun getOutboxDao(): OutboxDao
+  abstract fun getPendingDao(): PendingDao
 
   abstract fun getDailyActivityDao(): DailyActivityDao
 

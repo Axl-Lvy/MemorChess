@@ -63,13 +63,37 @@ private external interface JsMoveEntity : JsAny {
   var deviceSeq: Double // avoids Long→BigInt, same reasoning as createdAt/updatedAt
 }
 
-/** JS object stored in the "outbox" object store. */
-private external interface JsOutboxEntry : JsAny {
-  var kind: String
-  var key1: String
-  var key2: String
-  var key3: String
+/** The `deviceSeq` every pending record carries: the seq of the write that marked its row. */
+private external interface JsPending : JsAny {
   var deviceSeq: Double // avoids Long→BigInt
+}
+
+/** JS object stored in the "pendingNodes" object store. */
+private external interface JsPendingNode : JsPending {
+  var positionKey: Uint8Array
+}
+
+/** JS object stored in the "pendingMoves" object store. */
+private external interface JsPendingMove : JsPending {
+  var origin: Uint8Array
+  var destination: Uint8Array
+}
+
+/** JS object stored in the "pendingRepertoires" object store. */
+private external interface JsPendingRepertoire : JsPending {
+  var id: String
+}
+
+/** JS object stored in the "pendingTags" object store. */
+private external interface JsPendingTag : JsPending {
+  var origin: Uint8Array
+  var destination: Uint8Array
+  var repertoireId: String
+}
+
+/** JS object stored in the "pendingSettings" object store. */
+private external interface JsPendingSetting : JsPending {
+  var settingKey: String
 }
 
 /** JS object stored in the "repertoires" object store. */
@@ -317,67 +341,95 @@ private fun JsEdgeRepertoireTagEntity.toDataEdgeRepertoireTag(): DataEdgeReperto
     deviceSeq = deviceSeq.toLong(),
   )
 
-/** The parts a [JsOutboxEntry]'s compound key splits into. See [DirtyKey.outboxKeyParts]. */
-private data class OutboxKeyParts(
-  val kind: String,
-  val key1: String,
-  val key2: String = "",
-  val key3: String = "",
-)
-
-private fun DirtyKey.outboxKeyParts(): OutboxKeyParts =
+/** The pending store that holds this kind of key. */
+private fun DirtyKey.pendingStore(): String =
   when (this) {
-    is DirtyKey.NodeKey -> OutboxKeyParts(OutboxKind.NODE, positionKey.value)
-    is DirtyKey.EdgeKey -> OutboxKeyParts(OutboxKind.EDGE, origin.value, destination.value)
-    is DirtyKey.SettingKey -> OutboxKeyParts(OutboxKind.SETTING, key)
-    is DirtyKey.RepertoireKey -> OutboxKeyParts(OutboxKind.REPERTOIRE, repertoireId)
-    is DirtyKey.TagKey ->
-      OutboxKeyParts(OutboxKind.TAG, origin.value, destination.value, repertoireId)
+    is DirtyKey.NodeKey -> PENDING_NODES_STORE
+    is DirtyKey.EdgeKey -> PENDING_MOVES_STORE
+    is DirtyKey.RepertoireKey -> PENDING_REPERTOIRES_STORE
+    is DirtyKey.TagKey -> PENDING_TAGS_STORE
+    is DirtyKey.SettingKey -> PENDING_SETTINGS_STORE
   }
 
-private fun DirtyKey.toJsOutboxEntry(deviceSeq: Long): JsOutboxEntry {
-  val parts = outboxKeyParts()
-  return emptyObject<JsOutboxEntry>().apply {
-    kind = parts.kind
-    key1 = parts.key1
-    key2 = parts.key2
-    key3 = parts.key3
-    this.deviceSeq = deviceSeq.toDouble()
+/** This key in its pending store, shaped like the key of the row it names. */
+private fun DirtyKey.pendingKey(): Key =
+  when (this) {
+    is DirtyKey.NodeKey -> Key(positionKey.toJsKey())
+    is DirtyKey.EdgeKey -> Key(origin.toJsKey(), destination.toJsKey())
+    is DirtyKey.RepertoireKey -> Key(repertoireId.toJsString())
+    is DirtyKey.TagKey -> Key(origin.toJsKey(), destination.toJsKey(), repertoireId.toJsString())
+    is DirtyKey.SettingKey -> Key(key.toJsString())
   }
+
+/** The record that marks this key at [deviceSeq] in its pending store. */
+private fun DirtyKey.toPendingRecord(deviceSeq: Long): JsPending {
+  val record: JsPending =
+    when (this) {
+      is DirtyKey.NodeKey ->
+        emptyObject<JsPendingNode>().also { it.positionKey = positionKey.toJsKey() }
+      is DirtyKey.EdgeKey ->
+        emptyObject<JsPendingMove>().also {
+          it.origin = origin.toJsKey()
+          it.destination = destination.toJsKey()
+        }
+      is DirtyKey.RepertoireKey -> emptyObject<JsPendingRepertoire>().also { it.id = repertoireId }
+      is DirtyKey.TagKey ->
+        emptyObject<JsPendingTag>().also {
+          it.origin = origin.toJsKey()
+          it.destination = destination.toJsKey()
+          it.repertoireId = repertoireId
+        }
+      is DirtyKey.SettingKey -> emptyObject<JsPendingSetting>().also { it.settingKey = key }
+    }
+  record.deviceSeq = deviceSeq.toDouble()
+  return record
 }
 
-private fun JsOutboxEntry.toDirtyKey(): DirtyKey =
-  when (kind) {
-    OutboxKind.NODE -> DirtyKey.NodeKey(PositionKey(key1))
-    OutboxKind.EDGE -> DirtyKey.EdgeKey(PositionKey(key1), PositionKey(key2))
-    OutboxKind.SETTING -> DirtyKey.SettingKey(key1)
-    OutboxKind.REPERTOIRE -> DirtyKey.RepertoireKey(key1)
-    OutboxKind.TAG -> DirtyKey.TagKey(PositionKey(key1), PositionKey(key2), key3)
-    else -> error("Unknown outbox entry kind: $kind")
-  }
+private fun JsPendingNode.toOutboxEntry(): OutboxEntry =
+  OutboxEntry(DirtyKey.NodeKey(positionKey.toPositionKey()), deviceSeq.toLong())
 
-private fun JsOutboxEntry.toOutboxEntry(): OutboxEntry =
-  OutboxEntry(toDirtyKey(), deviceSeq.toLong())
+private fun JsPendingMove.toOutboxEntry(): OutboxEntry =
+  OutboxEntry(
+    DirtyKey.EdgeKey(origin.toPositionKey(), destination.toPositionKey()),
+    deviceSeq.toLong(),
+  )
 
-/** String discriminators for [JsOutboxEntry.kind], mirroring the Room backend's own constants. */
-private object OutboxKind {
-  const val NODE = "NODE"
-  const val EDGE = "EDGE"
-  const val SETTING = "SETTING"
-  const val REPERTOIRE = "REPERTOIRE"
-  const val TAG = "TAG"
-}
+private fun JsPendingRepertoire.toOutboxEntry(): OutboxEntry =
+  OutboxEntry(DirtyKey.RepertoireKey(id), deviceSeq.toLong())
+
+private fun JsPendingTag.toOutboxEntry(): OutboxEntry =
+  OutboxEntry(
+    DirtyKey.TagKey(origin.toPositionKey(), destination.toPositionKey(), repertoireId),
+    deviceSeq.toLong(),
+  )
+
+private fun JsPendingSetting.toOutboxEntry(): OutboxEntry =
+  OutboxEntry(DirtyKey.SettingKey(settingKey), deviceSeq.toLong())
 
 internal const val NODES_STORE = "nodes"
 internal const val MOVES_STORE = "moves"
 internal const val EXPLORER_CACHE_STORE = "explorerCache"
-internal const val OUTBOX_STORE = "outbox"
+internal const val PENDING_NODES_STORE = "pendingNodes"
+internal const val PENDING_MOVES_STORE = "pendingMoves"
+internal const val PENDING_REPERTOIRES_STORE = "pendingRepertoires"
+internal const val PENDING_TAGS_STORE = "pendingTags"
+internal const val PENDING_SETTINGS_STORE = "pendingSettings"
+
+/** Every pending store, one per kind of [DirtyKey]. */
+internal val PENDING_STORES =
+  arrayOf(
+    PENDING_NODES_STORE,
+    PENDING_MOVES_STORE,
+    PENDING_REPERTOIRES_STORE,
+    PENDING_TAGS_STORE,
+    PENDING_SETTINGS_STORE,
+  )
 internal const val DAILY_ACTIVITY_STORE = "dailyActivity"
 internal const val REPERTOIRES_STORE = "repertoires"
 internal const val TAGS_STORE = "edgeRepertoireTags"
 internal const val NODE_REPERTOIRE_TRAINABLE_STORE = "nodeRepertoireTrainable"
 internal const val DB_NAME = "memorchess"
-internal const val DB_VERSION = 15
+internal const val DB_VERSION = 16
 
 /** Compound-key value for `hasGoodOutgoing = true`. */
 private val GOOD: JsAny = 1.toJsKey()
@@ -391,33 +443,22 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   private suspend fun db(): Database = getIndexedDb()
 
   /**
-   * Queues [key] at [deviceSeq], keeping the higher sequence on a repeat mark. Callable inside
-   * another store's write transaction, so a row change and its outbox entry commit together.
+   * Queues [key] at [deviceSeq] in its pending store, keeping the higher sequence on a repeat mark.
+   * Callable inside a row's write transaction, so the row change and its mark commit together.
    */
-  private suspend fun com.juul.indexeddb.WriteTransaction.upsertOutboxEntry(
+  private suspend fun com.juul.indexeddb.WriteTransaction.markPending(
     key: DirtyKey,
     deviceSeq: Long,
   ) {
-    val parts = key.outboxKeyParts()
-    val store = objectStore(OUTBOX_STORE)
-    val existing =
-      store
-        .get(
-          Key(
-            parts.kind.toJsString(),
-            parts.key1.toJsString(),
-            parts.key2.toJsString(),
-            parts.key3.toJsString(),
-          ),
-        )
-        ?.unsafeCast<JsOutboxEntry>()
+    val store = objectStore(key.pendingStore())
+    val existing = store.get(key.pendingKey())?.unsafeCast<JsPending>()
     val newSeq = maxOf(existing?.deviceSeq?.toLong() ?: Long.MIN_VALUE, deviceSeq)
-    store.put(key.toJsOutboxEntry(newSeq))
+    store.put(key.toPendingRecord(newSeq))
   }
 
   override suspend fun insertNodes(vararg positions: DataNode) {
     val database = db()
-    database.writeTransaction(NODES_STORE, MOVES_STORE, OUTBOX_STORE) {
+    database.writeTransaction(NODES_STORE, MOVES_STORE, PENDING_NODES_STORE) {
       val nodesStore = objectStore(NODES_STORE)
       val movesStore = objectStore(MOVES_STORE)
       for (dataNode in positions) {
@@ -428,7 +469,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         for (move in allMoves) {
           movesStore.put(move.toJsMoveEntity())
         }
-        upsertOutboxEntry(DirtyKey.NodeKey(dataNode.positionKey), dataNode.deviceSeq)
+        markPending(DirtyKey.NodeKey(dataNode.positionKey), dataNode.deviceSeq)
       }
     }
   }
@@ -524,7 +565,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(NODES_STORE, MOVES_STORE, OUTBOX_STORE) {
+    database.writeTransaction(NODES_STORE, MOVES_STORE, PENDING_NODES_STORE, PENDING_MOVES_STORE) {
       val originMoves: List<JsMoveEntity> =
         objectStore(MOVES_STORE).index("origin").getAll(Key(position.toJsKey())).toList()
       val destMoves: List<JsMoveEntity> =
@@ -534,7 +575,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
-  /** Flips [position]'s row and its [incidentMoves] to deleted, queuing outbox entries. */
+  /** Flips [position]'s row and its [incidentMoves] to deleted, queuing their pending marks. */
   private suspend fun com.juul.indexeddb.WriteTransaction.softDeletePosition(
     position: PositionKey,
     incidentMoves: List<JsMoveEntity>,
@@ -551,7 +592,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       jsNode.originDevice = originDevice
       jsNode.deviceSeq = deviceSeq.toDouble()
       nodesStore.put(jsNode)
-      upsertOutboxEntry(DirtyKey.NodeKey(position), deviceSeq)
+      markPending(DirtyKey.NodeKey(position), deviceSeq)
     }
     for (move in incidentMoves) {
       if (move.isDeleted) continue
@@ -561,7 +602,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       move.originDevice = originDevice
       move.deviceSeq = deviceSeq.toDouble()
       movesStore.put(move)
-      upsertOutboxEntry(
+      markPending(
         DirtyKey.EdgeKey(move.origin.toPositionKey(), move.destination.toPositionKey()),
         deviceSeq,
       )
@@ -576,7 +617,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(MOVES_STORE, OUTBOX_STORE) {
+    database.writeTransaction(MOVES_STORE, PENDING_MOVES_STORE) {
       val movesStore = objectStore(MOVES_STORE)
       val moves: List<JsMoveEntity> =
         movesStore.index("origin").getAll(Key(origin.toJsKey())).toList()
@@ -588,7 +629,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         m.originDevice = originDevice
         m.deviceSeq = deviceSeq.toDouble()
         movesStore.put(m)
-        upsertOutboxEntry(DirtyKey.EdgeKey(origin, m.destination.toPositionKey()), deviceSeq)
+        markPending(DirtyKey.EdgeKey(origin, m.destination.toPositionKey()), deviceSeq)
       }
     }
   }
@@ -598,15 +639,15 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     database.writeTransaction(
       NODES_STORE,
       MOVES_STORE,
-      OUTBOX_STORE,
       REPERTOIRES_STORE,
       TAGS_STORE,
+      *PENDING_STORES,
     ) {
       objectStore(MOVES_STORE).clear()
       objectStore(NODES_STORE).clear()
-      objectStore(OUTBOX_STORE).clear()
       objectStore(REPERTOIRES_STORE).clear()
       objectStore(TAGS_STORE).clear()
+      for (store in PENDING_STORES) objectStore(store).clear()
     }
   }
 
@@ -930,35 +971,40 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) {
     val database = db()
-    database.writeTransaction(OUTBOX_STORE) { upsertOutboxEntry(key, deviceSeq) }
+    database.writeTransaction(key.pendingStore()) { markPending(key, deviceSeq) }
   }
 
   override suspend fun getOutbox(): List<OutboxEntry> {
     val database = db()
-    return database.transaction(OUTBOX_STORE) {
-      objectStore(OUTBOX_STORE)
-        .openCursor(autoContinue = true, direction = Cursor.Direction.Next)
-        .map { (it.value as JsOutboxEntry).toOutboxEntry() }
-        .toList()
-        .sortedBy { it.deviceSeq }
+    return database.transaction(*PENDING_STORES) {
+      val nodes = readAll(PENDING_NODES_STORE) { (it as JsPendingNode).toOutboxEntry() }
+      val moves = readAll(PENDING_MOVES_STORE) { (it as JsPendingMove).toOutboxEntry() }
+      val repertoires =
+        readAll(PENDING_REPERTOIRES_STORE) { (it as JsPendingRepertoire).toOutboxEntry() }
+      val tags = readAll(PENDING_TAGS_STORE) { (it as JsPendingTag).toOutboxEntry() }
+      val settings = readAll(PENDING_SETTINGS_STORE) { (it as JsPendingSetting).toOutboxEntry() }
+      (nodes + moves + repertoires + tags + settings).sortedBy { it.deviceSeq }
     }
   }
 
+  /** Every record of [store], mapped through [toEntry]. */
+  private suspend fun com.juul.indexeddb.Transaction.readAll(
+    store: String,
+    toEntry: (JsAny?) -> OutboxEntry,
+  ): List<OutboxEntry> =
+    objectStore(store)
+      .openCursor(autoContinue = true, direction = Cursor.Direction.Next)
+      .map { toEntry(it.value) }
+      .toList()
+
   override suspend fun clearDirty(entries: Collection<OutboxEntry>) {
     val database = db()
-    database.writeTransaction(OUTBOX_STORE) {
-      val store = objectStore(OUTBOX_STORE)
+    database.writeTransaction(*PENDING_STORES) {
       for (entry in entries) {
-        val parts = entry.key.outboxKeyParts()
-        val key =
-          Key(
-            parts.kind.toJsString(),
-            parts.key1.toJsString(),
-            parts.key2.toJsString(),
-            parts.key3.toJsString(),
-          )
-        val existing = store.get(key)?.unsafeCast<JsOutboxEntry>()
-        // Only remove the entry when no fresher mark has landed since it was read for push.
+        val store = objectStore(entry.key.pendingStore())
+        val key = entry.key.pendingKey()
+        val existing = store.get(key)?.unsafeCast<JsPending>()
+        // Only remove the mark when no fresher write has landed since it was read for push.
         if (existing != null && existing.deviceSeq.toLong() <= entry.deviceSeq) store.delete(key)
       }
     }
@@ -999,9 +1045,9 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun insertRepertoire(repertoire: DataRepertoire) {
     val database = db()
-    database.writeTransaction(REPERTOIRES_STORE, OUTBOX_STORE) {
+    database.writeTransaction(REPERTOIRES_STORE, PENDING_REPERTOIRES_STORE) {
       objectStore(REPERTOIRES_STORE).put(repertoire.toJsRepertoireEntity())
-      upsertOutboxEntry(DirtyKey.RepertoireKey(repertoire.id), repertoire.deviceSeq)
+      markPending(DirtyKey.RepertoireKey(repertoire.id), repertoire.deviceSeq)
     }
   }
 
@@ -1061,9 +1107,9 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun insertTag(tag: DataEdgeRepertoireTag) {
     val database = db()
-    database.writeTransaction(TAGS_STORE, OUTBOX_STORE) {
+    database.writeTransaction(TAGS_STORE, PENDING_TAGS_STORE) {
       objectStore(TAGS_STORE).put(tag.toJsEdgeRepertoireTagEntity())
-      upsertOutboxEntry(
+      markPending(
         DirtyKey.TagKey(tag.origin, tag.destination, tag.repertoireId),
         tag.deviceSeq,
       )

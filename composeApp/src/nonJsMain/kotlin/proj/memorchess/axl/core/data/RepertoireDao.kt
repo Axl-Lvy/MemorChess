@@ -18,11 +18,7 @@ interface RepertoireDao {
   @Transaction
   suspend fun insertRepertoireAndMarkDirty(item: RepertoireEntity) {
     insertRepertoire(item)
-    upsertOutboxEntry(
-      OutboxEntryEntity.KIND_REPERTOIRE,
-      item.repertoireId,
-      deviceSeq = item.deviceSeq,
-    )
+    markRepertoirePending(item.repertoireId, item.deviceSeq)
   }
 
   @Query("SELECT * FROM RepertoireEntity WHERE repertoireId = :id AND isDeleted IS FALSE")
@@ -42,13 +38,7 @@ interface RepertoireDao {
   @Transaction
   suspend fun insertTagAndMarkDirty(item: EdgeRepertoireTagEntity) {
     insertTag(item)
-    upsertOutboxEntry(
-      OutboxEntryEntity.KIND_TAG,
-      item.origin.toKeyText(),
-      item.destination.toKeyText(),
-      item.repertoireId,
-      item.deviceSeq,
-    )
+    markTagPending(item.origin, item.destination, item.repertoireId, item.deviceSeq)
   }
 
   @Query(
@@ -82,20 +72,25 @@ interface RepertoireDao {
   )
   suspend fun edgesTaggedWith(repertoireId: String): List<MoveEntity>
 
-  /**
-   * Queues an outbox entry, keeping the higher `deviceSeq`. Duplicates [OutboxDao.upsert]'s query
-   * so it can share a transaction with the row write.
-   */
+  /** Queues [repertoireId] for push, keeping the higher `deviceSeq` on a repeat mark. */
   @Query(
-    "INSERT INTO OutboxEntryEntity (kind, key1, key2, key3, deviceSeq) " +
-      "VALUES (:kind, :key1, :key2, :key3, :deviceSeq) " +
-      "ON CONFLICT(kind, key1, key2, key3) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+    "INSERT INTO PendingRepertoireEntity (repertoireId, deviceSeq) " +
+      "VALUES (:repertoireId, :deviceSeq) " +
+      "ON CONFLICT(repertoireId) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
   )
-  suspend fun upsertOutboxEntry(
-    kind: String,
-    key1: String,
-    key2: String = "",
-    key3: String = "",
+  suspend fun markRepertoirePending(repertoireId: String, deviceSeq: Long)
+
+  /** Queues the tag of [repertoireId] on [origin] to [destination] for push. */
+  @Query(
+    "INSERT INTO PendingTagEntity (origin, destination, repertoireId, deviceSeq) " +
+      "VALUES (:origin, :destination, :repertoireId, :deviceSeq) " +
+      "ON CONFLICT(origin, destination, repertoireId) " +
+      "DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+  )
+  suspend fun markTagPending(
+    origin: ByteArray,
+    destination: ByteArray,
+    repertoireId: String,
     deviceSeq: Long,
   )
 

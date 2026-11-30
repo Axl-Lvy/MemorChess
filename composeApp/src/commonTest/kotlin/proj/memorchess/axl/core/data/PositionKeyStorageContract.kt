@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.data
 
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
@@ -134,7 +135,7 @@ abstract class PositionKeyStorageContract {
   }
 
   @Test
-  fun outboxKeepsTextKeysForRealPositions() = runTest {
+  fun outboxRoundTripsRealPositions() = runTest {
     val db = freshManager()
     db.insertNodes(*lineNodes().toTypedArray())
     db.insertTag(
@@ -147,5 +148,69 @@ abstract class PositionKeyStorageContract {
       lineKeys.map { DirtyKey.NodeKey(it) }.toSet() +
         DirtyKey.TagKey(lineKeys[1], lineKeys[2], "rep") +
         DirtyKey.EdgeKey(lineKeys[3], lineKeys[4])
+  }
+
+  /** One key of every kind; positions mix real keys and malformed ones. */
+  private fun everyKind(): List<DirtyKey> =
+    listOf(
+      DirtyKey.TagKey(lineKeys[1], malformedKeys[0], "rep"),
+      DirtyKey.NodeKey(malformedKeys[1]),
+      DirtyKey.EdgeKey(lineKeys[0], lineKeys[1]),
+      DirtyKey.SettingKey("appTheme"),
+      DirtyKey.RepertoireKey("rep"),
+    )
+
+  @Test
+  fun outboxRoundTripsEveryKindWithMalformedKeys() = runTest {
+    val db = freshManager()
+    val keys = everyKind()
+
+    keys.forEach { db.markDirty(it, 1L) }
+
+    db.getOutbox().map { it.key } shouldContainExactlyInAnyOrder keys
+  }
+
+  @Test
+  fun outboxKeepsTheHigherSeqForEveryKind() = runTest {
+    val db = freshManager()
+    val keys = everyKind()
+
+    keys.forEach { db.markDirty(it, 2L) }
+    keys.forEach { db.markDirty(it, 1L) }
+
+    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, 2L) }
+  }
+
+  @Test
+  fun outboxListsKindsInSeqOrder() = runTest {
+    val db = freshManager()
+    val keys = everyKind()
+
+    keys.forEachIndexed { i, key -> db.markDirty(key, i + 1L) }
+
+    db.getOutbox() shouldBe keys.mapIndexed { i, key -> OutboxEntry(key, i + 1L) }
+  }
+
+  @Test
+  fun clearDirtySparesANewerMarkForEveryKind() = runTest {
+    val db = freshManager()
+    val keys = everyKind()
+    keys.forEach { db.markDirty(it, 1L) }
+    val read = db.getOutbox()
+
+    keys.forEach { db.markDirty(it, 2L) }
+    db.clearDirty(read)
+
+    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, 2L) }
+  }
+
+  @Test
+  fun clearDirtyRemovesEveryKindWithMalformedKeys() = runTest {
+    val db = freshManager()
+    everyKind().forEach { db.markDirty(it, 1L) }
+
+    db.clearDirty(db.getOutbox())
+
+    db.getOutbox() shouldBe emptyList()
   }
 }
