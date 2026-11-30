@@ -1,0 +1,46 @@
+# Builds the GitHub Pages site into the `github-pages` artifact: the code provenance
+# report at the root, the benchmark history page under benchmarks/, and the developer
+# docs under docs/. pages.yml deploys it from master; check.yml calls it on pull
+# requests so a broken site fails the required "All checks passed" gate.
+name: Build GitHub Pages site
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # git blame needs the whole history.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Test the scripts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+
+      - name: Test the agent runner
+        run: python3 -m unittest discover -s .github/agent -t .github/agent -p 'test_*.py'
+
+      - name: Build the report
+        run: python3 .github/scripts/code_provenance.py _site
+
+      - name: Add the benchmark history page
+        run: mkdir -p _site/benchmarks && cp .github/scripts/benchmark_history_page.html _site/benchmarks/index.html
+
+      - name: Build the developer docs
+        run: |
+          pip install -r docs/requirements.txt
+          zensical build --strict
+          cp -r build/docs-site _site/docs
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
