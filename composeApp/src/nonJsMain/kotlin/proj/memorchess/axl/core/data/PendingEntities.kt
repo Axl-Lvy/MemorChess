@@ -2,6 +2,7 @@ package proj.memorchess.axl.core.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** A [NodeEntity] row awaiting push, with the `deviceSeq` of the write that marked it. */
 @Entity(tableName = "PendingNodeEntity")
@@ -9,7 +10,7 @@ data class PendingNodeEntity(@PrimaryKey val positionKey: ByteArray, val deviceS
 
   /** The outbox entry this row stands for. */
   fun toOutboxEntry(): OutboxEntry =
-    OutboxEntry(DirtyKey.NodeKey(PositionKeyCodec.decode(positionKey)), deviceSeq)
+    OutboxEntry(DirtyKey.NodeKey(PositionKeyCodec.decode(positionKey)), DeviceSeq(deviceSeq))
 }
 
 /** A [MoveEntity] row awaiting push, with the `deviceSeq` of the write that marked it. */
@@ -24,7 +25,7 @@ data class PendingMoveEntity(
   fun toOutboxEntry(): OutboxEntry =
     OutboxEntry(
       DirtyKey.EdgeKey(PositionKeyCodec.decode(origin), PositionKeyCodec.decode(destination)),
-      deviceSeq,
+      DeviceSeq(deviceSeq),
     )
 }
 
@@ -33,7 +34,8 @@ data class PendingMoveEntity(
 data class PendingRepertoireEntity(@PrimaryKey val repertoireId: String, val deviceSeq: Long) {
 
   /** The outbox entry this row stands for. */
-  fun toOutboxEntry(): OutboxEntry = OutboxEntry(DirtyKey.RepertoireKey(repertoireId), deviceSeq)
+  fun toOutboxEntry(): OutboxEntry =
+    OutboxEntry(DirtyKey.RepertoireKey(repertoireId), DeviceSeq(deviceSeq))
 }
 
 /**
@@ -55,7 +57,7 @@ data class PendingTagEntity(
         PositionKeyCodec.decode(destination),
         repertoireId,
       ),
-      deviceSeq,
+      DeviceSeq(deviceSeq),
     )
 }
 
@@ -64,5 +66,6 @@ data class PendingTagEntity(
 data class PendingSettingEntity(@PrimaryKey val settingKey: String, val deviceSeq: Long) {
 
   /** The outbox entry this row stands for. */
-  fun toOutboxEntry(): OutboxEntry = OutboxEntry(DirtyKey.SettingKey(settingKey), deviceSeq)
+  fun toOutboxEntry(): OutboxEntry =
+    OutboxEntry(DirtyKey.SettingKey(settingKey), DeviceSeq(deviceSeq))
 }

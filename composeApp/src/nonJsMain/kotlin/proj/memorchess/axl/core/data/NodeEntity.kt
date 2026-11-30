@@ -47,6 +47,6 @@ data class NodeEntity(
   val createdAt: Instant = DateUtil.now(),
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: String,
+  val deviceSeq: Long,
 )

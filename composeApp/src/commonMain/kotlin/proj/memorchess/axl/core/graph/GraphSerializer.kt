@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
@@ -23,10 +24,6 @@ object GraphSerializer {
   private const val NULL_TOKEN = "null"
   private const val NODE_FIELD_COUNT = 13
   private const val EDGE_FIELD_COUNT = 6
-
-  private const val PLACEHOLDER_ORIGIN_DEVICE = ""
-
-  private const val PLACEHOLDER_DEVICE_SEQ = 0L
 
   /** Serializes the live [nodes] to text. */
   fun serialize(nodes: List<DataNode>): String {
@@ -147,12 +144,12 @@ object GraphSerializer {
     edges.sortedWith(compareBy({ it.originIndex }, { it.destIndex }, { it.move }))
 
   /**
-   * Parses text produced by [serialize]. The result carries placeholder device identities, so it
-   * must be persisted through [TreeStore.importNodes].
+   * Parses text produced by [serialize]. The result holds no stamp yet; persist it through
+   * [TreeStore.importGraph], which stamps it.
    *
    * @throws IllegalArgumentException on malformed input.
    */
-  fun deserialize(text: String): List<DataNode> {
+  fun parse(text: String): ParsedGraph {
     val sections = text.split(SECTION_SEPARATOR)
     require(sections.size == 2) { "Expected two sections separated by a blank line" }
 
@@ -160,32 +157,7 @@ object GraphSerializer {
     val edgeSection = sections[1].trim()
 
     val nodeEntries = parseNodeLines(nodeSection)
-    val edges = parseEdgeLines(edgeSection, nodeEntries)
-
-    val nextMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
-    val prevMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
-
-    for (edge in edges) {
-      nextMovesByKey.getOrPut(edge.origin) { mutableListOf() }.add(edge.toDataMove())
-      prevMovesByKey.getOrPut(edge.destination) { mutableListOf() }.add(edge.toDataMove())
-    }
-
-    return nodeEntries.values.map { entry ->
-      val key = entry.positionKey
-      DataNode(
-        positionKey = key,
-        previousAndNextMoves =
-          PreviousAndNextMoves(
-            previousMoves = prevMovesByKey[key].orEmpty(),
-            nextMoves = nextMovesByKey[key].orEmpty(),
-          ),
-        cardState = entry.cardState,
-        depth = entry.depth,
-        updatedAt = entry.updatedAt,
-        originDevice = PLACEHOLDER_ORIGIN_DEVICE,
-        deviceSeq = PLACEHOLDER_DEVICE_SEQ,
-      )
-    }
+    return ParsedGraph(nodeEntries.values.toList(), parseEdgeLines(edgeSection, nodeEntries))
   }
 
   private fun parseNodeLines(section: String): Map<Int, NodeEntry> {
@@ -269,14 +241,14 @@ object GraphSerializer {
         .joinToString(TAB)
   }
 
-  private data class NodeEntry(
+  internal data class NodeEntry(
     val positionKey: PositionKey,
     val depth: Int,
     val cardState: CardState,
     val updatedAt: Instant,
   )
 
-  private data class ParsedEdge(
+  internal data class ParsedEdge(
     val origin: PositionKey,
     val destination: PositionKey,
     val move: String,
@@ -284,16 +256,55 @@ object GraphSerializer {
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
-    fun toDataMove(): DataMove =
+    /** This edge as a manual hold stamped with [holdStamp]. */
+    fun toDataMove(holdStamp: WriteStamp): DataMove =
       DataMove(
         origin,
         destination,
         move,
         isGood,
+        ownIsGood = isGood,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        originDevice = PLACEHOLDER_ORIGIN_DEVICE,
-        deviceSeq = PLACEHOLDER_DEVICE_SEQ,
+        holdStamp = holdStamp,
       )
+  }
+}
+
+/** A file read by [GraphSerializer.parse]: its positions and moves, with no stamp yet. */
+class ParsedGraph
+internal constructor(
+  private val nodes: List<GraphSerializer.NodeEntry>,
+  private val edges: List<GraphSerializer.ParsedEdge>,
+) {
+
+  /** The graph as manual holds, taking a fresh [stamp] for each node and each move. */
+  fun toDataNodes(stamp: () -> WriteStamp): List<DataNode> {
+    val nextMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
+    val prevMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
+
+    for (edge in edges) {
+      val held = edge.toDataMove(stamp())
+      nextMovesByKey.getOrPut(edge.origin) { mutableListOf() }.add(held)
+      prevMovesByKey.getOrPut(edge.destination) { mutableListOf() }.add(held)
+    }
+
+    return nodes.map { entry ->
+      val key = entry.positionKey
+      val nodeStamp = stamp()
+      DataNode(
+        positionKey = key,
+        previousAndNextMoves =
+          PreviousAndNextMoves(
+            previousMoves = prevMovesByKey[key].orEmpty(),
+            nextMoves = nextMovesByKey[key].orEmpty(),
+          ),
+        cardState = entry.cardState,
+        depth = entry.depth,
+        updatedAt = entry.updatedAt,
+        originDevice = nodeStamp.originDevice,
+        deviceSeq = nodeStamp.deviceSeq,
+      )
+    }
   }
 }

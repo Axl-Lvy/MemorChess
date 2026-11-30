@@ -28,7 +28,9 @@ import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.scheduling.Fsrs6SchedulingAlgorithm
 import proj.memorchess.axl.core.scheduling.ReviewGrade
 import proj.memorchess.axl.core.streak.StreakTracker
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.InMemoryDailyActivityStore
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -629,6 +631,7 @@ class TestTrainingScheduler {
       isGood = true,
       createdAt = createdAt,
       updatedAt = createdAt,
+      holdStamp = null,
     )
 
   private fun dataNode(
@@ -646,6 +649,8 @@ class TestTrainingScheduler {
       depth = depth,
       hasGoodOutgoing = hasGoodOutgoing,
       createdAt = createdAt,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
     )
 
   private fun reviewCard(due: Instant): CardState =

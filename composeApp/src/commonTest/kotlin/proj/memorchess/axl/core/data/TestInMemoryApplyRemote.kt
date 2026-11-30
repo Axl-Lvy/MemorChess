@@ -6,6 +6,8 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 class TestInMemoryApplyRemote {
 
@@ -28,8 +30,8 @@ class TestInMemoryApplyRemote {
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = cardState(),
       updatedAt = now,
-      originDevice = "remote-device",
-      deviceSeq = deviceSeq,
+      originDevice = DeviceId("remote-device"),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   @Test
@@ -47,7 +49,14 @@ class TestInMemoryApplyRemote {
     val db = InMemoryDatabaseQueryManager()
     db.insertNodes(node("a"), node("b"))
     db.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("b"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     // A remote node update (e.g. a scheduling change from another device) must not clobber the
@@ -61,7 +70,12 @@ class TestInMemoryApplyRemote {
   fun getPositionIncludingDeletedReturnsATombstone() = runTest {
     val db = InMemoryDatabaseQueryManager()
     db.insertNodes(node("a"))
-    db.deletePosition(PositionKey("a"), originDevice = "d", deviceSeq = 2L, updatedAt = now)
+    db.deletePosition(
+      PositionKey("a"),
+      originDevice = DeviceId("d"),
+      deviceSeq = DeviceSeq(2L),
+      updatedAt = now,
+    )
 
     db.getPosition(PositionKey("a")) shouldBe null
     db.getPositionIncludingDeleted(PositionKey("a"))?.isDeleted shouldBe true
@@ -74,7 +88,14 @@ class TestInMemoryApplyRemote {
     db.applyRemoteNode(node("b"))
 
     db.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("b"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
@@ -88,7 +109,14 @@ class TestInMemoryApplyRemote {
     db.insertNodes(node("a"))
 
     db.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("missing"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("missing"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves shouldBe emptyMap()

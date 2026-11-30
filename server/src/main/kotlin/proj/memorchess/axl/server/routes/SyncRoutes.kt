@@ -122,8 +122,8 @@ internal fun Route.syncRoutes(store: SyncStore, clock: () -> Instant) {
 private suspend fun RoutingContext.erase(store: SyncStore, serverNow: Instant) {
   val request = call.receive<SyncEraseRequest>()
   val device = requireDevice(request.device.value, "device")
-  if (request.deviceSeq < 1) {
-    throw BadRequestException("deviceSeq must be at least 1, was ${request.deviceSeq}")
+  if (request.deviceSeq.value < 1) {
+    throw BadRequestException("deviceSeq must be at least 1, was ${request.deviceSeq.value}")
   }
   val revision = store.erase(call.callerId, device, request.deviceSeq, serverNow)
   call.respond(SyncEraseResponse(serverNow, revision))

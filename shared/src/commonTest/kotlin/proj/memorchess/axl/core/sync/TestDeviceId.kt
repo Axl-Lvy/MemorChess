@@ -68,7 +68,7 @@ class TestDeviceId {
 
   @Test
   fun anEraseRequestEncodesItsDeviceAsTheBareString() {
-    val request = SyncEraseRequest(DeviceId(CANONICAL), deviceSeq = 7)
+    val request = SyncEraseRequest(DeviceId(CANONICAL), deviceSeq = DeviceSeq(7))
 
     val encoded = SYNC_JSON.encodeToString(request)
 

@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.Revision
 import proj.memorchess.axl.core.sync.SYNC_JSON
 import proj.memorchess.axl.core.sync.SettingSyncRow
@@ -194,7 +195,7 @@ class TestDeviceRoutes {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId(DEVICE),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
           device = DeviceId(DEVICE),

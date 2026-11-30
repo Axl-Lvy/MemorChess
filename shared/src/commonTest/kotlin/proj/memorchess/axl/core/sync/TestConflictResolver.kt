@@ -20,7 +20,7 @@ internal class TestConflictResolver {
       isDeleted = isDeleted,
       updatedAt = updatedAt,
       originDevice = originDevice,
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private val t0 = Instant.fromEpochMilliseconds(0)
@@ -194,7 +194,7 @@ internal class TestConflictResolver {
         isDeleted = false,
         updatedAt = t0,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 0,
+        deviceSeq = DeviceSeq(0),
       )
     val newer = base.copy(reps = 1, updatedAt = t1, originDevice = DeviceId("device-b"))
     resolve(base, newer) shouldBe Resolution(newer, ResolutionSource.REMOTE)
@@ -211,7 +211,7 @@ internal class TestConflictResolver {
         isDeleted = false,
         updatedAt = t1,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 0,
+        deviceSeq = DeviceSeq(0),
       )
     val older = base.copy(isGood = false, updatedAt = t0, originDevice = DeviceId("device-b"))
     resolve(base, older) shouldBe Resolution(base, ResolutionSource.LOCAL)

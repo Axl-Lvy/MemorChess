@@ -18,6 +18,7 @@ import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -97,7 +98,7 @@ class TestSyncEraseE2e {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun edge(origin: String, destination: String, updatedAt: Instant, device: DeviceId) =
@@ -109,7 +110,7 @@ class TestSyncEraseE2e {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun repertoire(id: String, updatedAt: Instant, device: DeviceId) =
@@ -120,7 +121,7 @@ class TestSyncEraseE2e {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun tag(
@@ -138,14 +139,14 @@ class TestSyncEraseE2e {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun fen(suffix: String) = "e2e-${UUID.randomUUID()}-$suffix"
 
   private suspend fun erase(token: AccessToken, device: DeviceId): Instant =
     client
-      .erase(token, device, deviceSeq = 1)
+      .erase(token, device, deviceSeq = DeviceSeq(1))
       .shouldBeInstanceOf<SyncEraseOutcome.Ok>()
       .response
       .serverTime

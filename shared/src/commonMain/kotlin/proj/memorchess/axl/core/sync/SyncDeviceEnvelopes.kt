@@ -22,7 +22,7 @@ data class SyncDeviceRegisterRequest(val platform: String, val afterReset: Boole
  *
  * @property device Canonical UUID of the calling device, which must be registered under the caller.
  */
-@Serializable data class SyncEraseRequest(val device: DeviceId, val deviceSeq: Long)
+@Serializable data class SyncEraseRequest(val device: DeviceId, val deviceSeq: DeviceSeq)
 
 /**
  * Outcome of an erase.

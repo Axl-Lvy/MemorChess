@@ -46,7 +46,7 @@ class TestSyncApplier {
       isDeleted = false,
       updatedAt = now,
       originDevice = DeviceId(originDevice),
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   @Test
@@ -122,7 +122,7 @@ class TestSyncApplier {
           isDeleted = false,
           updatedAt = now,
           originDevice = DeviceId("remote"),
-          deviceSeq = 1L,
+          deviceSeq = DeviceSeq(1L),
         ),
       )
 
@@ -168,7 +168,7 @@ class TestSyncApplier {
       isDeleted = isDeleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private suspend fun InMemoryDatabaseQueryManager.depthOf(key: String): Int? =
@@ -238,7 +238,7 @@ class TestSyncApplier {
         isDeleted = false,
         updatedAt = now,
         originDevice = DeviceId("remote"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
 
