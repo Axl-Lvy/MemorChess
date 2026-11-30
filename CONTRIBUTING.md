@@ -31,8 +31,8 @@ The project roadmap can be found on [Notion](https://www.notion.so/MemorChess-20
 ## 📚 Developer Docs
 
 - The [developer docs](https://axl-lvy.github.io/MemorChess/docs/) explain the position graph, the database schemas, training and scheduling, and sync. Read them before you change those areas.
-- The pages live in `docs/` and build with [Zensical](https://zensical.org/). Preview them with `pip install -r docs/requirements.txt && zensical serve`.
-- A change to a schema, sync, scheduling, or graph invariant updates the matching page in the same PR.
+- The pages live in `docs/` and build with [Zensical](https://zensical.org/). Preview them with [uv](https://docs.astral.sh/uv/): `uvx --with-requirements docs/requirements.txt zensical serve`.
+- A change to a schema, sync, scheduling, or graph invariant updates the matching page in the same PR. So does moving or renaming a source file that a page links to: CI does not check those links.
 
 ## 🔐 Credentials
 
