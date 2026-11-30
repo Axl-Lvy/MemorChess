@@ -40,11 +40,11 @@ When a push would exceed a per-user cap, the server answers `403` with `quota_ex
 
 ## The outbox
 
-A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox table. See [Database schemas](database.md).
+A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox. The outbox is five pending tables, one per kind of key: nodes, moves, repertoires, tags and settings. Each pending table has the same typed key columns as the row it names, plus the `deviceSeq` of the mark. The backend writes the mark in the same transaction as the row. See [Database schemas](database.md).
 
 - A [`DirtyKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DirtyKey.kt) names one row: a node, an edge, a setting, a repertoire or a tag. Repeated edits to the same key collapse into one entry.
 - At push time, the engine reads the current row for each key. A push therefore always sends the latest state, never a stale copy.
-- Each entry keeps the `deviceSeq` of the write that marked it. `clearDirty` removes an entry only if no newer write marked the key again while the push was in flight.
+- Each entry keeps the `deviceSeq` of the write that marked it. `getOutbox` merges the five tables in ascending `deviceSeq`, so the push batches keep the order of the writes. `clearDirty` removes an entry only if no newer write marked the key again while the push was in flight.
 - Remote rows are written through the `applyRemote*` methods of `DatabaseQueryManager`, which queue no outbox entry. Otherwise every pulled row would be pushed straight back.
 - Settings are not synced yet. Their keys reach the outbox, but the engine skips them when it builds a push, and it does not apply pulled setting rows. The server already has a `user_setting` table for them.
 

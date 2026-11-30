@@ -27,7 +27,7 @@ flowchart TB
 
 ## The client model
 
-Room and IndexedDB hold the same eight tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent.
+Room and IndexedDB hold the same twelve tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent.
 
 ```mermaid
 erDiagram
@@ -37,6 +37,10 @@ erDiagram
     RepertoireEntity ||--o{ EdgeRepertoireTagEntity : "tags"
     NodeEntity ||--o{ NodeRepertoireTrainableEntity : "trainable in"
     RepertoireEntity ||--o{ NodeRepertoireTrainableEntity : "trains"
+    NodeEntity ||--o| PendingNodeEntity : "awaits push"
+    MoveEntity ||--o| PendingMoveEntity : "awaits push"
+    RepertoireEntity ||--o| PendingRepertoireEntity : "awaits push"
+    EdgeRepertoireTagEntity ||--o| PendingTagEntity : "awaits push"
 
     NodeEntity {
         bytes positionKey PK
@@ -78,11 +82,27 @@ erDiagram
         string repertoireId PK
         instant lastReview
     }
-    OutboxEntryEntity {
-        string kind PK
-        string key1 PK
-        string key2 PK
-        string key3 PK
+    PendingNodeEntity {
+        bytes positionKey PK
+        long deviceSeq
+    }
+    PendingMoveEntity {
+        bytes origin PK
+        bytes destination PK
+        long deviceSeq
+    }
+    PendingRepertoireEntity {
+        string repertoireId PK
+        long deviceSeq
+    }
+    PendingTagEntity {
+        bytes origin PK
+        bytes destination PK
+        string repertoireId PK
+        long deviceSeq
+    }
+    PendingSettingEntity {
+        string settingKey PK
         long deviceSeq
     }
     DailyActivityEntity {
@@ -107,7 +127,7 @@ The diagram leaves out some columns. Every synced row also has `updatedAt`, `ori
 | `RepertoireEntity` | One row per repertoire. `installedVersion` is the catalog version for an installed repertoire, and `null` for one the user created. |
 | `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `isGood`. A tag with `isGood = null` only records membership. |
 | `NodeRepertoireTrainableEntity` | A derived projection: one row for each position that has a live good move tagged with that repertoire. Training uses it to find cards one repertoire at a time. It is never synced. |
-| `OutboxEntryEntity` | One row per row that changed and is not yet pushed. It names the changed row (`kind` plus up to three keys) instead of copying it. See [Sync](sync.md). |
+| `PendingNodeEntity`, `PendingMoveEntity`, `PendingRepertoireEntity`, `PendingTagEntity`, `PendingSettingEntity` | The outbox: one table per kind of synced row. A row names a changed row that is not yet pushed, by the same key columns, instead of copying it. `deviceSeq` is the seq of the write that marked it. A setting has no row, so `PendingSettingEntity` keys on the setting's name. See [Sync](sync.md). |
 | `DailyActivityEntity` | One row per local calendar day, for the review streak. Not synced. |
 | `ExplorerCacheEntity` | Cached Lichess explorer responses, keyed by `${source.path}:${fen}`. Never expires. Not synced. |
 
@@ -119,7 +139,7 @@ The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` 
 
 ### IndexedDB
 
-[`IndexedDbInstance`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/IndexedDbInstance.kt) creates the object stores in the `memorchess` database. The record shapes are `external interface`s. [`JsLocalDataBaseQueryManager.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsLocalDataBaseQueryManager.wasmJs.kt) declares the graph, repertoire and outbox records. [`JsDailyActivityStore.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsDailyActivityStore.wasmJs.kt) and [`JsExplorerCache.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/explorer/JsExplorerCache.kt) declare the other two.
+[`IndexedDbInstance`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/IndexedDbInstance.kt) creates the object stores in the `memorchess` database. The record shapes are `external interface`s. [`JsLocalDataBaseQueryManager.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsLocalDataBaseQueryManager.wasmJs.kt) declares the graph, repertoire and pending records. [`JsDailyActivityStore.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsDailyActivityStore.wasmJs.kt) and [`JsExplorerCache.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/explorer/JsExplorerCache.kt) declare the other two.
 
 | Room table | IndexedDB store | Key path |
 |---|---|---|
@@ -128,7 +148,11 @@ The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` 
 | `RepertoireEntity` | `repertoires` | `id` |
 | `EdgeRepertoireTagEntity` | `edgeRepertoireTags` | `[origin, destination, repertoireId]` |
 | `NodeRepertoireTrainableEntity` | `nodeRepertoireTrainable` | `[positionKey, repertoireId]` |
-| `OutboxEntryEntity` | `outbox` | `[kind, key1, key2, key3]` |
+| `PendingNodeEntity` | `pendingNodes` | `positionKey` |
+| `PendingMoveEntity` | `pendingMoves` | `[origin, destination]` |
+| `PendingRepertoireEntity` | `pendingRepertoires` | `id` |
+| `PendingTagEntity` | `pendingTags` | `[origin, destination, repertoireId]` |
+| `PendingSettingEntity` | `pendingSettings` | `settingKey` |
 | `DailyActivityEntity` | `dailyActivity` | `date` |
 | `ExplorerCacheEntity` | `explorerCache` | `key` |
 
@@ -213,7 +237,7 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 | Move in a repertoire | `EdgeRepertoireTagEntity` / `edgeRepertoireTags` | `user_edge_repertoire_tag` | Yes |
 | Setting | `Settings` library, not a table | `user_setting` | Not yet. The client skips settings on push and does not apply pulled ones. |
 | Trainable projection | `NodeRepertoireTrainableEntity` / `nodeRepertoireTrainable` | none | No, derived locally |
-| Outbox | `OutboxEntryEntity` / `outbox` | none | No, it drives the push |
+| Outbox | `Pending*Entity` / `pending*` (one per kind) | none | No, it drives the push |
 | Daily activity | `DailyActivityEntity` / `dailyActivity` | none | No |
 | Explorer cache | `ExplorerCacheEntity` / `explorerCache` | none | No |
 | Published repertoire | none | `repertoire_version` + `repertoire_edge` | Read through the catalog API |
