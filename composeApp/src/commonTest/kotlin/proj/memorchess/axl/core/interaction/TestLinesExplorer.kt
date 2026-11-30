@@ -20,6 +20,7 @@ import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.interactions.LinesExplorer
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.SyncApplier
 import proj.memorchess.axl.test_util.TestWithKoin
 
 class TestLinesExplorer : TestWithKoin() {
@@ -27,9 +28,10 @@ class TestLinesExplorer : TestWithKoin() {
   private val treeStore: TreeStore by inject()
   private val tagStore: RepertoireTagStore by inject()
   private val database: DatabaseQueryManager by inject()
+  private val syncApplier: SyncApplier by inject()
 
   private suspend fun initialize() {
-    treeStore.eraseAll()
+    syncApplier.eraseAll()
     interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
   }
 

@@ -444,12 +444,6 @@ class TreeStore(
     notifyDirty()
   }
 
-  /** Hard wipes every position and move, both in the cache and on disk. */
-  suspend fun eraseAll() {
-    database.eraseAll()
-    cache.clear()
-  }
-
   /** Persists the cached node at [positionKey], if it is still cached. */
   private suspend fun persistNode(positionKey: PositionKey) {
     val node = cache.peek(positionKey) ?: return
