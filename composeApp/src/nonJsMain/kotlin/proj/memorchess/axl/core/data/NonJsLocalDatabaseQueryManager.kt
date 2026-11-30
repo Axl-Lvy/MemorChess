@@ -69,7 +69,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     val dao = database.getNodeEntityDao()
     dao.eraseAllMoves()
     dao.eraseAllNodes()
-    database.getOutboxDao().eraseAll()
+    database.getPendingDao().eraseAll()
     database.getRepertoireDao().eraseAllTrainable()
     database.getRepertoireDao().eraseAllTags()
     database.getRepertoireDao().eraseAllRepertoires()
@@ -181,15 +181,40 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     )
 
   override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) {
-    val parts = key.outboxKeyParts()
-    database.getOutboxDao().upsert(parts.kind, parts.key1, parts.key2, parts.key3, deviceSeq)
+    when (key) {
+      is DirtyKey.NodeKey ->
+        database.getNodeEntityDao().markNodePending(key.positionKey.packed(), deviceSeq)
+      is DirtyKey.EdgeKey ->
+        database
+          .getNodeEntityDao()
+          .markMovePending(key.origin.packed(), key.destination.packed(), deviceSeq)
+      is DirtyKey.RepertoireKey ->
+        database.getRepertoireDao().markRepertoirePending(key.repertoireId, deviceSeq)
+      is DirtyKey.TagKey ->
+        database
+          .getRepertoireDao()
+          .markTagPending(
+            key.origin.packed(),
+            key.destination.packed(),
+            key.repertoireId,
+            deviceSeq,
+          )
+      is DirtyKey.SettingKey -> database.getPendingDao().markSettingPending(key.key, deviceSeq)
+    }
   }
 
-  override suspend fun getOutbox(): List<OutboxEntry> =
-    database.getOutboxDao().getAll().map { it.toOutboxEntry() }
+  override suspend fun getOutbox(): List<OutboxEntry> {
+    val dao = database.getPendingDao()
+    return (dao.pendingNodes().map { it.toOutboxEntry() } +
+        dao.pendingMoves().map { it.toOutboxEntry() } +
+        dao.pendingRepertoires().map { it.toOutboxEntry() } +
+        dao.pendingTags().map { it.toOutboxEntry() } +
+        dao.pendingSettings().map { it.toOutboxEntry() })
+      .sortedBy { it.deviceSeq }
+  }
 
   override suspend fun clearDirty(entries: Collection<OutboxEntry>) {
-    database.getOutboxDao().clearIfNotNewer(entries.map { it.toEntity() })
+    database.getPendingDao().clearPushed(entries)
   }
 
   override suspend fun getRepertoire(id: String): DataRepertoire? =
@@ -276,42 +301,6 @@ private fun ByteArray.toPositionKey(): PositionKey = PositionKeyCodec.decode(thi
 
 /** Keys bound per `IN` list, under SQLite's oldest bound-variable limit of 999. */
 private const val SQLITE_KEY_CHUNK = 500
-
-/** The parts an [OutboxEntryEntity]'s compound key splits into. See [DirtyKey.outboxKeyParts]. */
-private data class OutboxKeyParts(
-  val kind: String,
-  val key1: String,
-  val key2: String = "",
-  val key3: String = "",
-)
-
-private fun DirtyKey.outboxKeyParts(): OutboxKeyParts =
-  when (this) {
-    is DirtyKey.NodeKey -> OutboxKeyParts(OutboxEntryEntity.KIND_NODE, positionKey.value)
-    is DirtyKey.EdgeKey ->
-      OutboxKeyParts(OutboxEntryEntity.KIND_EDGE, origin.value, destination.value)
-    is DirtyKey.SettingKey -> OutboxKeyParts(OutboxEntryEntity.KIND_SETTING, key)
-    is DirtyKey.RepertoireKey -> OutboxKeyParts(OutboxEntryEntity.KIND_REPERTOIRE, repertoireId)
-    is DirtyKey.TagKey ->
-      OutboxKeyParts(OutboxEntryEntity.KIND_TAG, origin.value, destination.value, repertoireId)
-  }
-
-private fun OutboxEntry.toEntity(): OutboxEntryEntity {
-  val parts = key.outboxKeyParts()
-  return OutboxEntryEntity(parts.kind, parts.key1, parts.key2, parts.key3, deviceSeq)
-}
-
-private fun OutboxEntryEntity.toDirtyKey(): DirtyKey =
-  when (kind) {
-    OutboxEntryEntity.KIND_NODE -> DirtyKey.NodeKey(PositionKey(key1))
-    OutboxEntryEntity.KIND_EDGE -> DirtyKey.EdgeKey(PositionKey(key1), PositionKey(key2))
-    OutboxEntryEntity.KIND_SETTING -> DirtyKey.SettingKey(key1)
-    OutboxEntryEntity.KIND_REPERTOIRE -> DirtyKey.RepertoireKey(key1)
-    OutboxEntryEntity.KIND_TAG -> DirtyKey.TagKey(PositionKey(key1), PositionKey(key2), key3)
-    else -> error("Unknown outbox entry kind: $kind")
-  }
-
-private fun OutboxEntryEntity.toOutboxEntry(): OutboxEntry = OutboxEntry(toDirtyKey(), deviceSeq)
 
 actual fun getPlatformSpecificLocalDatabase(): DatabaseQueryManager {
   return NonJsLocalDatabaseQueryManager(customDatabase)
