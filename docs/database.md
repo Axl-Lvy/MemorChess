@@ -8,13 +8,13 @@ The app is local-first: every write goes to the device's own database, and the a
 
 ```mermaid
 flowchart TB
-    graph["Graph and scheduling code<br/>(TreeStore, TrainingScheduler, sync)"]
+    callers["Graph and scheduling code<br/>(TreeStore, TrainingScheduler, sync)"]
     dqm["DatabaseQueryManager"]
     room["NonJsLocalDatabaseQueryManager<br/>Room on SQLite<br/>Android, iOS, desktop"]
     idb["JsLocalDatabaseQueryManager<br/>IndexedDB<br/>browser"]
     mem["InMemoryDatabaseQueryManager<br/>no persistence<br/>throwaway graphs"]
 
-    graph --> dqm
+    callers --> dqm
     dqm --> room
     dqm --> idb
     dqm --> mem
