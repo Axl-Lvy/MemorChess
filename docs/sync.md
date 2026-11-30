@@ -104,7 +104,7 @@ Tombstones cannot stay forever, but the server can only drop one after every dev
 
 [`SyncApplier`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncApplier.kt) resolves each pulled row against the local copy and writes the winner.
 
-- It keeps the local-only fields of an existing node, such as `depth`.
+- It keeps the local-only fields of an existing node, such as `depth`. It then derives the depth again from the moves that reach the node. See [Nodes and edges](position-graph.md#nodes-and-edges).
 - After a pulled move or tag, it derives the move's marking again from all its holders. See [Move holders](repertoires.md#move-holders).
 - A tag can arrive before its positions. It is stored without its move, and the move appears when the position arrives.
 - It invalidates every touched position in the node cache, so a load already in flight cannot put the old row back.

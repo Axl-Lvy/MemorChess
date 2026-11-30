@@ -39,6 +39,7 @@ class TreeStore(
 ) {
 
   private val cleanup = HolderCleanup(database)
+  private val depths = DepthSettler(database, cache)
 
   /** Resolves the node at [positionKey] through the cache, prefetching neighbours on a miss. */
   suspend fun node(positionKey: PositionKey): Node? {
@@ -81,7 +82,8 @@ class TreeStore(
     isGood: Boolean?,
     fromDepth: Int,
   ): Edge {
-    val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
+    val origin = node(from)
+    val createdAt = origin?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
     // TODO: nextDeviceSeq is allocated here even for an exploration-only move (isGood == null,
     // never persisted), one at a time. A block-allocation batching fix is a larger change; see the
     // sync design doc.
@@ -98,11 +100,12 @@ class TreeStore(
         ownIsGood = isGood,
       )
     // Load the destination first so an uncached node is not recreated empty and overwritten.
-    node(to)
+    val destination = node(to)
     cache.upsertEdge(edge, fromDepth)
     if (isGood != null) {
       persistNode(from)
       persistNode(to)
+      depths.lowerBelow(listOfNotNull(origin, destination).mapNotNull { lowered(it) })
       // An edge is not a row of its own, so it is marked dirty apart from the two node persists.
       database.markDirty(DirtyKey.EdgeKey(from, to), edge.deviceSeq)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
@@ -145,6 +148,7 @@ class TreeStore(
     if (staging.isEmpty()) return
     // insertNodes queues each node's own outbox entry; only the edges need marking here.
     val touched = staging.persist()
+    depths.lowerBelow(staging.lowered())
     for ((edgeKey, seq) in dirtyEdges) database.markDirty(edgeKey, seq)
     for (origin in touched) trainable.recompute(origin)
     notifyDirty()
@@ -184,6 +188,7 @@ class TreeStore(
       staging.upsertEdge(edge, move.fromDepth)
     }
     val touched = staging.persist()
+    depths.lowerBelow(staging.lowered())
     for (origin in touched) trainable.recompute(origin)
     notifyDirty()
     releaseHolds(repertoireId, dropped)
@@ -309,6 +314,7 @@ class TreeStore(
       )
       trainable.clear(position)
     }
+    depths.raise(plan.moves.map { it.destination })
     val touched = linkedSetOf<PositionKey>()
     for (edge in edges + deleted) {
       touched += edge.origin
@@ -394,8 +400,9 @@ class TreeStore(
   }
 
   /**
-   * Deletes the move [move] leaving [from], keeping its derived `hasGoodOutgoing` current. The edge
-   * and the surviving [from] node are marked dirty by the database call that writes their row.
+   * Deletes the move [move] leaving [from], keeping the derived `hasGoodOutgoing` of [from] and the
+   * depths below it current. The edge and the surviving [from] node are marked dirty by the
+   * database call that writes their row.
    */
   suspend fun deleteMove(from: PositionKey, move: String) {
     // Resolve through node() so an evicted from is loaded; persistNode(from) is a no-op on a miss.
@@ -404,6 +411,7 @@ class TreeStore(
     val seq = deviceIdentity.nextDeviceSeq()
     database.deleteMove(from, move, deviceIdentity.originDevice.value, seq, DateUtil.now())
     persistNode(from)
+    if (destination != null) depths.raise(listOf(destination))
     // Tombstone the tags before recomputing so the deleted edge's tags are excluded.
     if (destination != null) tagStore.tombstoneTags(from, destination)
     trainable.recompute(from)
@@ -441,6 +449,7 @@ class TreeStore(
       persistNode(origin)
       trainable.recompute(origin)
     }
+    if (node != null) depths.raise(node.outgoing.values.map { it.to })
     notifyDirty()
   }
 
@@ -450,6 +459,12 @@ class TreeStore(
     database.insertNodes(node.toDataNode())
   }
 
+  /** The key of [prior] when its cached copy is now shallower than [prior] was, else `null`. */
+  private suspend fun lowered(prior: Node): PositionKey? {
+    val current = cache.peek(prior.positionKey)?.depth ?: return null
+    return prior.positionKey.takeIf { current < prior.depth }
+  }
+
   /**
    * Positions a batch write touches, staged outside the bounded cache until written. Each is seeded
    * from its persisted row, so an existing position keeps its card state and edges.
@@ -457,8 +472,13 @@ class TreeStore(
   private inner class BatchStaging {
     private val tree = OpeningTree(capacity = Int.MAX_VALUE)
     private val touched = linkedSetOf<PositionKey>()
+    private val priorDepths = mutableMapOf<PositionKey, Int>()
 
     fun isEmpty(): Boolean = touched.isEmpty()
+
+    /** The staged positions that already existed and are now shallower. */
+    fun lowered(): List<PositionKey> =
+      priorDepths.filter { (key, prior) -> checkNotNull(tree[key]).depth < prior }.keys.toList()
 
     /** Adds or replaces [edge] in the staged positions. */
     suspend fun upsertEdge(edge: Edge, fromDepth: Int) {
@@ -477,7 +497,10 @@ class TreeStore(
 
     private suspend fun seed(positionKey: PositionKey) {
       if (!touched.add(positionKey)) return
-      node(positionKey)?.let { tree.put(it) }
+      node(positionKey)?.let {
+        tree.put(it)
+        priorDepths[positionKey] = it.depth
+      }
     }
   }
 

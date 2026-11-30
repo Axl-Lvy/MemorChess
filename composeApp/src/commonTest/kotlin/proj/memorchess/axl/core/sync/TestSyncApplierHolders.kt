@@ -216,6 +216,17 @@ class TestSyncApplierHolders {
   }
 
   @Test
+  fun aPulledManualHoldTombstoneDeletesAPositionLeftWithoutMoves() = runTest {
+    val (database, applier) = withBothNodes()
+    applier.applyMove(edge(isGood = true))
+
+    applier.applyMove(edge(isGood = true, deleted = true, seq = 2L))
+
+    database.getPosition(PositionKey(destination)) shouldBe null
+    database.getPosition(PositionKey(origin)) shouldBe null
+  }
+
+  @Test
   fun aNodeTombstonePulledBeforeTheTagTombstoneLeavesNoOrphan() = runTest {
     val (database, applier) = withBothNodes()
     applier.applyTag(tag("a", isGood = true))
