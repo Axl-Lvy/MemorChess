@@ -72,7 +72,7 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
 
-    store.importGraph(importedGraph(Instant.parse("2026-01-01T00:00:00Z")))
+    store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
     database.getPosition(start)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood shouldBe
       true
@@ -84,7 +84,7 @@ class TestTreeStoreImport {
     val identity = DeviceIdentity.ephemeral()
     val store = testTreeStore(database, deviceIdentity = identity)
 
-    store.importGraph(importedGraph(Instant.parse("2026-01-01T00:00:00Z")))
+    store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
     val origin = database.getPosition(start)!!
     val destination = database.getPosition(posA)!!
@@ -108,7 +108,7 @@ class TestTreeStoreImport {
     store.addMove(start, "d4", posB, isGood = true, fromDepth = 0)
     store.node(start)!!.outgoing.keys shouldBe setOf("d4")
 
-    store.importGraph(importedGraph(Instant.parse("2026-01-01T00:00:00Z")))
+    store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
     // insertNodes merges both edges; a resident start must not serve the pre-import node.
     store.node(start)!!.outgoing.keys shouldBe setOf("d4", "e4")
@@ -119,7 +119,7 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
 
-    store.importGraph(importedGraph(Instant.parse("2026-01-01T00:00:00Z")))
+    store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
     database.getOutbox().map { it.key } shouldContain DirtyKey.EdgeKey(start, posA)
   }
@@ -132,7 +132,7 @@ class TestTreeStoreImport {
     store.addMove(from = start, move = "d4", to = posD, isGood = true, fromDepth = 0)
     val beforeImport = database.getOutbox().maxOf { it.deviceSeq.value }
 
-    store.importGraph(importedGraph(Instant.parse("2026-01-01T00:00:00Z")))
+    store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
     val afterImport = database.getOutbox().associateBy { it.key }
     afterImport.getValue(DirtyKey.NodeKey(posA)).deviceSeq.value shouldBeGreaterThan beforeImport
@@ -161,9 +161,9 @@ class TestTreeStoreImport {
       )
 
     val databaseA = TestDatabases.empty()
-    testTreeStore(databaseA).importGraph(singleNodeGraph(older, depth = 0))
+    testTreeStore(databaseA).importGraph(GraphSerializer.parse(singleNodeGraph(older, depth = 0)))
     val databaseB = TestDatabases.empty()
-    testTreeStore(databaseB).importGraph(singleNodeGraph(newer, depth = 5))
+    testTreeStore(databaseB).importGraph(GraphSerializer.parse(singleNodeGraph(newer, depth = 5)))
 
     val nodeA = databaseA.getPosition(start)!!
     val nodeB = databaseB.getPosition(start)!!

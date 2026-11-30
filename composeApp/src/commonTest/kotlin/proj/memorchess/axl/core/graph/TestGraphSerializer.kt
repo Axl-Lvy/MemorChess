@@ -43,7 +43,8 @@ class TestGraphSerializer {
 
   @Test
   fun emptyGraphRoundTrip() {
-    val result = GraphSerializer.deserialize(GraphSerializer.serialize(emptyList())) { testStamp() }
+    val result =
+      GraphSerializer.parse(GraphSerializer.serialize(emptyList())).toDataNodes { testStamp() }
 
     result shouldHaveSize 0
   }
@@ -63,7 +64,7 @@ class TestGraphSerializer {
       )
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(listOf(node))) { testStamp() }
+      GraphSerializer.parse(GraphSerializer.serialize(listOf(node))).toDataNodes { testStamp() }
 
     result shouldHaveSize 1
     result[0].positionKey shouldBe startPos
@@ -74,7 +75,7 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun deserializeStampsEveryNodeFromTheStampSource() {
+  fun toDataNodesStampsEveryNodeFromTheStampSource() {
     val move =
       DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
     val nodes =
@@ -102,7 +103,7 @@ class TestGraphSerializer {
     val issuedStamps = mutableListOf<WriteStamp>()
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) {
+      GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes {
         WriteStamp(TEST_DEVICE, DeviceSeq(++issued)).also { issuedStamps += it }
       }
 
@@ -113,7 +114,7 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun deserializeGivesBothCopiesOfAnEdgeOneStamp() {
+  fun toDataNodesGivesBothCopiesOfAnEdgeOneStamp() {
     val move =
       DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
     val nodes =
@@ -141,7 +142,7 @@ class TestGraphSerializer {
     val issuedStamps = mutableListOf<WriteStamp>()
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) {
+      GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes {
         WriteStamp(TEST_DEVICE, DeviceSeq(++issued)).also { issuedStamps += it }
       }
 
@@ -180,7 +181,7 @@ class TestGraphSerializer {
       )
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(listOf(startNode, e4Node))) {
+      GraphSerializer.parse(GraphSerializer.serialize(listOf(startNode, e4Node))).toDataNodes {
         testStamp()
       }
 
@@ -244,7 +245,7 @@ class TestGraphSerializer {
         ),
       )
 
-    val result = GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) { testStamp() }
+    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
 
     val resultStart = result.first { it.positionKey == startPos }
     resultStart.previousAndNextMoves.nextMoves["e4"]!!.isGood shouldBe true
@@ -298,7 +299,7 @@ class TestGraphSerializer {
       )
 
     val serialized = GraphSerializer.serialize(listOf(node))
-    val result = GraphSerializer.deserialize(serialized) { testStamp() }
+    val result = GraphSerializer.parse(serialized).toDataNodes { testStamp() }
 
     result shouldHaveSize 0
   }
@@ -337,7 +338,7 @@ class TestGraphSerializer {
         ),
       )
 
-    val result = GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) { testStamp() }
+    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
 
     val resultStart = result.first { it.positionKey == startPos }
     resultStart.previousAndNextMoves.nextMoves.size shouldBe 0
@@ -398,7 +399,7 @@ class TestGraphSerializer {
         ),
       )
 
-    val result = GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) { testStamp() }
+    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
 
     result shouldHaveSize 4
     val resultStart = result.first { it.positionKey == startPos }
@@ -438,7 +439,7 @@ class TestGraphSerializer {
       )
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(listOf(node))) { testStamp() }
+      GraphSerializer.parse(GraphSerializer.serialize(listOf(node))).toDataNodes { testStamp() }
 
     result[0].cardState shouldBe state
     result[0].depth shouldBe 7
@@ -462,7 +463,7 @@ class TestGraphSerializer {
       )
 
     val result =
-      GraphSerializer.deserialize(GraphSerializer.serialize(listOf(node))) { testStamp() }
+      GraphSerializer.parse(GraphSerializer.serialize(listOf(node))).toDataNodes { testStamp() }
 
     result[0].cardState.firstReview shouldBe null
     result[0].cardState shouldBe state
@@ -495,7 +496,7 @@ class TestGraphSerializer {
         )
 
       val result =
-        GraphSerializer.deserialize(GraphSerializer.serialize(listOf(node))) { testStamp() }
+        GraphSerializer.parse(GraphSerializer.serialize(listOf(node))).toDataNodes { testStamp() }
 
       result[0].cardState.phase shouldBe phase
     }
@@ -536,7 +537,7 @@ class TestGraphSerializer {
         ),
       )
 
-    val result = GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) { testStamp() }
+    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
 
     val resultStart = result.first { it.positionKey == startPos }
     resultStart.previousAndNextMoves.nextMoves["e4"]!!.createdAt shouldBe instant1
@@ -545,26 +546,24 @@ class TestGraphSerializer {
 
   @Test
   fun invalidInputThrows() {
-    shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize("garbage") { testStamp() } }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse("garbage") }
   }
 
   @Test
   fun missingBlankLineSeparatorThrows() {
-    shouldThrow<IllegalArgumentException> {
-      GraphSerializer.deserialize("single section only") { testStamp() }
-    }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse("single section only") }
   }
 
   @Test
   fun nodeLineWithWrongColumnCountThrows() {
     val input = "1\tpos\t0\n\n"
-    shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize(input) { testStamp() } }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun edgeLineWithWrongColumnCountThrows() {
     val input = "${validNodeLine(1, startPos)}\n\n1\t2"
-    shouldThrow<Exception> { GraphSerializer.deserialize(input) { testStamp() } }
+    shouldThrow<Exception> { GraphSerializer.parse(input) }
   }
 
   @Test
@@ -572,7 +571,7 @@ class TestGraphSerializer {
     val input =
       "${validNodeLine(1, startPos)}\n\n" +
         "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
-    shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize(input) { testStamp() } }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
@@ -580,7 +579,7 @@ class TestGraphSerializer {
     val input =
       "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
         "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
-    shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize(input) { testStamp() } }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   private fun validNodeLine(index: Int, positionKey: PositionKey): String =
@@ -589,7 +588,7 @@ class TestGraphSerializer {
 
   @Test
   fun emptyStringThrows() {
-    shouldThrow<IllegalArgumentException> { GraphSerializer.deserialize("") { testStamp() } }
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse("") }
   }
 
   /** A [DatabaseQueryManager.getNodesPage] stand-in over in-memory nodes, with the same cursor. */
@@ -700,7 +699,7 @@ class TestGraphSerializer {
     val nodes = complexGraphNodes
 
     val streamed = GraphSerializer.serializeStreaming(2, pagedProducer(nodes))
-    val result = GraphSerializer.deserialize(streamed) { testStamp() }
+    val result = GraphSerializer.parse(streamed).toDataNodes { testStamp() }
 
     result shouldHaveSize 4
     val resultStart = result.first { it.positionKey == startPos }

@@ -330,18 +330,16 @@ class TreeStore(
   }
 
   /**
-   * Imports [text], a file written by [GraphSerializer], as manual holds stamped with this device's
-   * identity, so the same file imported on two devices converges.
+   * Imports [graph], a file read by [GraphSerializer.parse], as manual holds stamped with this
+   * device's identity, so the same file imported on two devices converges.
    *
    * Each edge appears in both endpoint nodes but carries one stamp, and is marked dirty at it,
    * since [DataMove] rows are not covered by the node's outbox entry. `updatedAt` stays as the file
    * recorded it, so a restore still loses to a newer edit, and a timestamp tie resolves by
    * `originDevice`.
-   *
-   * @throws IllegalArgumentException when [text] is not a valid export.
    */
-  suspend fun importGraph(text: String) {
-    val nodes = GraphSerializer.deserialize(text, deviceIdentity::nextStamp)
+  suspend fun importGraph(graph: ParsedGraph) {
+    val nodes = graph.toDataNodes(deviceIdentity::nextStamp)
     if (nodes.isEmpty()) return
 
     database.insertNodes(*nodes.toTypedArray())
