@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
 import proj.memorchess.axl.core.config.REDUCE_MOTION_SETTING
 
 /**
@@ -126,6 +127,13 @@ object KineticMotion {
    * effects is skipped outright, with its end state rendered immediately instead.
    */
   fun shouldAnimateBoardFeedback(): Boolean = !reduceMotionEnabled()
+
+  /**
+   * How long a board piece takes to slide to its destination: [MOVE_ANIMATION_SPEED_SETTING]'s
+   * duration, or [Duration.ZERO] (jump straight to the final position) when reduce motion is on.
+   */
+  fun pieceSlideDuration(): Duration =
+    if (reduceMotionEnabled()) Duration.ZERO else MOVE_ANIMATION_SPEED_SETTING.getValue().duration
 
   /** Overshooting springs for the two reward moments: a correct answer and a streak milestone. */
   object Celebratory {
