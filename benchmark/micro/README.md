@@ -36,7 +36,7 @@ are meaningless at these settings):
 JMH reports throughput in `ops/s`: one op is one whole benchmark method invocation, for example
 replaying all sixteen fixture lines, not a single move. Higher is better. The console prints a
 summary table; machine readable JSON lands under
-`microbenchmark/build/reports/benchmarks/<configuration>/<timestamp>/main.json` with `score`,
+`benchmark/micro/build/reports/benchmarks/<configuration>/<timestamp>/main.json` with `score`,
 `scoreError` and percentile fields per benchmark. Compare the `score` of the same benchmark across
 runs and treat differences within `scoreError` as noise.
 
