@@ -52,6 +52,7 @@ extra_css:
 extra_javascript:
   - assets/javascripts/brand.js
   - assets/javascripts/diagrams.js
+  - assets/javascripts/panzoom.js
 
 markdown_extensions:
   - admonition

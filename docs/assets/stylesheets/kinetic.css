@@ -491,13 +491,90 @@ body {
 }
 .mc-viewport {
   position: relative;
-  overflow: auto;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
   background: radial-gradient(circle, var(--mc-line) 1px, transparent 1.2px) 0 0 / 22px 22px;
 }
-.mc-viewport > svg {
+.mc-viewport--dragging {
+  cursor: grabbing;
+}
+.mc-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.mc-layer svg {
   display: block;
-  margin: 24px auto;
   max-width: none;
+}
+.mc-controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 28px);
+  grid-auto-rows: 28px;
+  gap: 5px;
+  padding: 7px 7px 10px;
+  border: 1px solid var(--mc-line);
+  border-radius: var(--mc-r-md);
+  background: color-mix(in srgb, var(--mc-panel) 88%, transparent);
+  cursor: default;
+}
+.mc-controls .mc-btn {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 13px;
+  box-shadow: 0 3px 0 var(--mc-line2);
+}
+.mc-controls .mc-btn:active {
+  box-shadow: 0 1px 0 var(--mc-line2);
+  transform: translateY(2px);
+}
+.mc-controls__zoom {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 5px;
+}
+.mc-controls__zoom .mc-btn {
+  width: auto;
+}
+.mc-controls__zoom .mc-btn {
+  flex: 1;
+}
+
+/* Popup behind the Expand button */
+dialog.mc-popup {
+  width: min(94vw, 1400px);
+  height: 90vh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--mc-line2);
+  border-radius: var(--mc-r-lg);
+  background: var(--mc-panel);
+  color: var(--mc-ink2);
+  box-shadow: 12px 12px 0 var(--mc-shadow);
+}
+dialog.mc-popup[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.mc-popup::backdrop {
+  background: color-mix(in srgb, var(--mc-bg) 80%, transparent);
+  backdrop-filter: blur(3px);
+}
+dialog.mc-popup .mc-diagram__title {
+  font-size: 18px;
+}
+dialog.mc-popup .mc-viewport {
+  flex: 1;
+  touch-action: none;
 }
 .md-content .md-typeset .mc-diagram__bar .mc-btn {
   margin-left: 4px;
