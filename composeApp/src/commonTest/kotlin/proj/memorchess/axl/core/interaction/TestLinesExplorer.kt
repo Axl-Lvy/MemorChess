@@ -652,4 +652,36 @@ class TestLinesExplorer : TestWithKoin() {
 
     assertEquals(listOf("e4"), interactionsManager.getNextMoves().map { it.move })
   }
+
+  @Test
+  fun savingFromADeepLinkKeepsTheStoredDepthOfTheStartingPosition() = test {
+    for (move in listOf("e4", "e5", "Nf3")) interactionsManager.playMove(move)
+    interactionsManager.save()
+    val deepLink = keyAfter("e4", "e5", "Nf3")
+    val explorer = LinesExplorer(position = deepLink, treeStore = treeStore, tagStore = tagStore)
+    explorer.initState()
+
+    explorer.playMove("Nc6")
+    explorer.save()
+
+    database.getPosition(deepLink)?.depth shouldBe 3
+    database.getPosition(keyAfter("e4", "e5", "Nf3", "Nc6"))?.depth shouldBe 4
+  }
+
+  @Test
+  fun savingATranspositionKeepsTheDepthOfAnOffLineOrigin() = test {
+    val longLine = listOf("Nf3", "Nh6", "Nh4", "Ng8", "e4", "Nf6", "Nf3", "Nc6")
+    for (move in longLine) interactionsManager.playMove(move)
+    interactionsManager.save()
+    val offLineOrigin = keyAfter("Nf3", "Nh6", "Nh4", "Ng8", "e4", "Nf6")
+    val transposition = keyAfter("Nf3", "Nf6", "e4")
+    database.getPosition(offLineOrigin)?.depth shouldBe 6
+    interactionsManager.reset()
+
+    for (move in listOf("Nf3", "Nf6", "e4")) interactionsManager.playMove(move)
+    interactionsManager.save()
+
+    database.getPosition(transposition)?.depth shouldBe 3
+    database.getPosition(offLineOrigin)?.depth shouldBe 6
+  }
 }
