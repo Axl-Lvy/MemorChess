@@ -13,6 +13,8 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** Room-backed coverage of the bounded scheduling queries, matching the in-memory reference. */
 class TestRoomSchedulingQueries {
@@ -80,6 +82,8 @@ class TestRoomSchedulingQueries {
         isDeleted = isDeleted,
         hasGoodOutgoing = hasGoodOutgoing,
         createdAt = createdAt,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
   }
@@ -129,7 +133,11 @@ class TestRoomSchedulingQueries {
       createdAt = Instant.fromEpochSeconds(900),
     )
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("d0")
-    manager.deletePosition(PositionKey("d0"))
+    manager.deletePosition(
+      PositionKey("d0"),
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("d1early")
   }
 
@@ -184,15 +192,29 @@ class TestRoomSchedulingQueries {
           ),
         hasGoodOutgoing = true,
         createdAt = Instant.fromEpochSeconds(50),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
 
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depth0")
-    manager.deletePosition(PositionKey("depth0"))
+    manager.deletePosition(
+      PositionKey("depth0"),
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depth1")
-    manager.deletePosition(PositionKey("depth1"))
+    manager.deletePosition(
+      PositionKey("depth1"),
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depthLarge")
-    manager.deletePosition(PositionKey("depthLarge"))
+    manager.deletePosition(
+      PositionKey("depthLarge"),
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
     manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depthOmitted")
   }
 
@@ -335,9 +357,27 @@ class TestRoomSchedulingQueries {
     val e4 = DataMove(start, mid, "e4", isGood = true)
     val e5 = DataMove(mid, end, "e5", isGood = true)
     manager.insertNodes(
-      DataNode(start, PreviousAndNextMoves(listOf(), listOf(e4)), CardStateFactory.new()),
-      DataNode(mid, PreviousAndNextMoves(listOf(e4), listOf(e5)), CardStateFactory.new()),
-      DataNode(end, PreviousAndNextMoves(listOf(e5), listOf()), CardStateFactory.new()),
+      DataNode(
+        start,
+        PreviousAndNextMoves(listOf(), listOf(e4)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+      DataNode(
+        mid,
+        PreviousAndNextMoves(listOf(e4), listOf(e5)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+      DataNode(
+        end,
+        PreviousAndNextMoves(listOf(e5), listOf()),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
     val byKey = buildList {
       var cursor: String? = null
@@ -356,7 +396,11 @@ class TestRoomSchedulingQueries {
   @Test
   fun getNodesPage_excludesSoftDeletedRows() = runTest {
     seedPageable(3)
-    manager.deletePosition(PositionKey("page001"))
+    manager.deletePosition(
+      PositionKey("page001"),
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
     val keys = pageAllKeys(limit = 1)
     keys.size shouldBe 2
     (PositionKey("page001") in keys) shouldBe false

@@ -30,6 +30,8 @@ import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
 import proj.memorchess.axl.test_util.getTileDescription
@@ -89,6 +91,8 @@ class TestTraining : TestWithKoin() {
         // Root node: the new card queue sorts by ascending depth.
         depth = 0,
         hasGoodOutgoing = true,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     database.insertNodes(testNode)
@@ -316,6 +320,8 @@ class TestTraining : TestWithKoin() {
           dueNowFromLastWeek(),
           depth = 1,
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       resetDatabase()
       database.insertNodes(testNode)
@@ -362,6 +368,8 @@ class TestTraining : TestWithKoin() {
           dueNowFromLastWeek(),
           depth = 2,
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       resetDatabase()
       database.insertNodes(whiteToMoveNode)
@@ -394,6 +402,8 @@ class TestTraining : TestWithKoin() {
           PreviousAndNextMoves(listOf(), listOf(startMove)),
           dueNowFromLastWeek(),
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       database.eraseAll()
       database.insertNodes(node)

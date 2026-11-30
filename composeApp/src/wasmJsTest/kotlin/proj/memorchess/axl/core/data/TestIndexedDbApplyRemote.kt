@@ -6,6 +6,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** IndexedDB coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]. */
 class TestIndexedDbApplyRemote {
@@ -20,8 +23,8 @@ class TestIndexedDbApplyRemote {
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = cardState(),
       updatedAt = now,
-      originDevice = "remote-device",
-      deviceSeq = deviceSeq,
+      originDevice = DeviceId("remote-device"),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private fun manager(): DatabaseQueryManager = getPlatformSpecificLocalDatabase()
@@ -42,7 +45,12 @@ class TestIndexedDbApplyRemote {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node("a"))
-    db.deletePosition(PositionKey("a"), originDevice = "d", deviceSeq = 2L, updatedAt = now)
+    db.deletePosition(
+      PositionKey("a"),
+      originDevice = DeviceId("d"),
+      deviceSeq = DeviceSeq(2L),
+      updatedAt = now,
+    )
 
     db.getPosition(PositionKey("a")) shouldBe null
     db.getPositionIncludingDeleted(PositionKey("a"))?.isDeleted shouldBe true
@@ -74,7 +82,14 @@ class TestIndexedDbApplyRemote {
     db.applyRemoteNode(node("b"))
     db.applyRemoteMove(DataMove(origin, destination, "e4", isGood = true, updatedAt = now))
     db.insertTag(
-      DataEdgeRepertoireTag(origin, destination, repertoireId = "italian-game", move = "e4"),
+      DataEdgeRepertoireTag(
+        origin,
+        destination,
+        repertoireId = "italian-game",
+        move = "e4",
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
 
     db.edgesTaggedWith("italian-game") shouldBe listOf(TaggedEdge(origin, destination, "e4"))
@@ -96,6 +111,8 @@ class TestIndexedDbApplyRemote {
         repertoireId = "italian-game",
         move = "e4",
         isDeleted = true,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
 
@@ -142,7 +159,7 @@ class TestIndexedDbApplyRemote {
       ),
     )
 
-    db.deleteMove(PositionKey("a"), "e4", "d", 2L, now)
+    db.deleteMove(PositionKey("a"), "e4", DeviceId("d"), DeviceSeq(2L), now)
 
     val stored =
       db
@@ -166,6 +183,8 @@ class TestIndexedDbApplyRemote {
         move = "d4",
         isGood = false,
         updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     db.applyRemoteTag(tag)
@@ -184,6 +203,8 @@ class TestIndexedDbApplyRemote {
         color = null,
         installedVersion = 4,
         updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     db.applyRemoteRepertoire(repertoire)
@@ -198,9 +219,39 @@ class TestIndexedDbApplyRemote {
     val a = PositionKey("a")
     val b = PositionKey("b")
     val c = PositionKey("c")
-    db.applyRemoteTag(DataEdgeRepertoireTag(a, b, repertoireId = "r", move = "e4", updatedAt = now))
-    db.applyRemoteTag(DataEdgeRepertoireTag(c, a, repertoireId = "r", move = "d4", updatedAt = now))
-    db.applyRemoteTag(DataEdgeRepertoireTag(b, c, repertoireId = "r", move = "c4", updatedAt = now))
+    db.applyRemoteTag(
+      DataEdgeRepertoireTag(
+        a,
+        b,
+        repertoireId = "r",
+        move = "e4",
+        updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
+    db.applyRemoteTag(
+      DataEdgeRepertoireTag(
+        c,
+        a,
+        repertoireId = "r",
+        move = "d4",
+        updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
+    db.applyRemoteTag(
+      DataEdgeRepertoireTag(
+        b,
+        c,
+        repertoireId = "r",
+        move = "c4",
+        updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
     db.applyRemoteTag(
       DataEdgeRepertoireTag(
         a,
@@ -209,6 +260,8 @@ class TestIndexedDbApplyRemote {
         move = "f4",
         isDeleted = true,
         updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
 

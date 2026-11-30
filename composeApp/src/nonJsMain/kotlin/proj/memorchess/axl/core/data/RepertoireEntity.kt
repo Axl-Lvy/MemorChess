@@ -6,6 +6,8 @@ import androidx.room.PrimaryKey
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** Room entity representing a [DataRepertoire]. */
 @Entity(
@@ -31,8 +33,8 @@ data class RepertoireEntity(
       installedVersion = installedVersion,
       isDeleted = isDeleted,
       updatedAt = updatedAt,
-      originDevice = originDevice,
-      deviceSeq = deviceSeq,
+      originDevice = DeviceId(originDevice),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   companion object {
@@ -44,8 +46,8 @@ data class RepertoireEntity(
         installedVersion = repertoire.installedVersion,
         isDeleted = repertoire.isDeleted,
         updatedAt = repertoire.updatedAt,
-        originDevice = repertoire.originDevice,
-        deviceSeq = repertoire.deviceSeq,
+        originDevice = repertoire.originDevice.value,
+        deviceSeq = repertoire.deviceSeq.value,
       )
   }
 }

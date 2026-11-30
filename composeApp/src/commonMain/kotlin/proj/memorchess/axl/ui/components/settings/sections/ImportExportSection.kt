@@ -128,9 +128,8 @@ private fun FileButtonsRow(
             val content = file.readString()
             dlg.show(getString(Res.string.settings_import_confirm, file.name)) {
               coroutineScope.launch {
-                val nodes = GraphSerializer.deserialize(content)
                 // Goes through TreeStore, so the import is stamped with this device and synced.
-                treeStore.importNodes(nodes)
+                treeStore.importGraph(content)
               }
             }
           } catch (e: IllegalArgumentException) {

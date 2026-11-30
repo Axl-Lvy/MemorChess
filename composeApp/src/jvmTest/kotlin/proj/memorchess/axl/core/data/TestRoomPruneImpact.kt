@@ -10,6 +10,8 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** Room-backed [DatabaseQueryManager.pruneImpact] coverage on an isolated SQLite database. */
 class TestRoomPruneImpact {
@@ -41,7 +43,15 @@ class TestRoomPruneImpact {
     val card = CardStateFactory.new()
     val reviewedCard =
       if (reviewed) card.copy(lastReview = Instant.fromEpochSeconds(1_000)) else card
-    manager.insertNodes(DataNode(key(name), PreviousAndNextMoves(previous, next), reviewedCard))
+    manager.insertNodes(
+      DataNode(
+        key(name),
+        PreviousAndNextMoves(previous, next),
+        reviewedCard,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
   }
 
   /** Inserts a linear chain over [names], reviewing the positions named in [reviewed]. */

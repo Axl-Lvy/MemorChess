@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** Room entity representing a [DataEdgeRepertoireTag]. */
 @Entity(
@@ -37,8 +39,8 @@ data class EdgeRepertoireTagEntity(
       isGood = isGood,
       isDeleted = isDeleted,
       updatedAt = updatedAt,
-      originDevice = originDevice,
-      deviceSeq = deviceSeq,
+      originDevice = DeviceId(originDevice),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   companion object {
@@ -51,8 +53,8 @@ data class EdgeRepertoireTagEntity(
         isGood = tag.isGood,
         isDeleted = tag.isDeleted,
         updatedAt = tag.updatedAt,
-        originDevice = tag.originDevice,
-        deviceSeq = tag.deviceSeq,
+        originDevice = tag.originDevice.value,
+        deviceSeq = tag.deviceSeq.value,
       )
   }
 }

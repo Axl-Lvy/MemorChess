@@ -39,8 +39,8 @@ class TestSyncRowMappers {
         isDeleted = false,
         hasGoodOutgoing = true,
         createdAt = now,
-        originDevice = "device-1",
-        deviceSeq = 9L,
+        originDevice = DeviceId("device-1"),
+        deviceSeq = DeviceSeq(9L),
       )
 
     val row = node.toNodeSyncRow()
@@ -170,8 +170,8 @@ class TestSyncRowMappers {
         move = "d4",
         isGood = true,
         updatedAt = now,
-        originDevice = "device-1",
-        deviceSeq = 2L,
+        originDevice = DeviceId("device-1"),
+        deviceSeq = DeviceSeq(2L),
       )
 
     tag.toEdgeRepertoireTagSyncRow().toDataEdgeRepertoireTag() shouldBe tag
@@ -186,8 +186,8 @@ class TestSyncRowMappers {
         color = null,
         installedVersion = 2,
         updatedAt = now,
-        originDevice = "device-1",
-        deviceSeq = 2L,
+        originDevice = DeviceId("device-1"),
+        deviceSeq = DeviceSeq(2L),
       )
 
     repertoire.toRepertoireSyncRow().toDataRepertoire() shouldBe repertoire

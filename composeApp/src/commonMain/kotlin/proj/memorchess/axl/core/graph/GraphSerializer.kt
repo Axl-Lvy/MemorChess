@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
@@ -147,12 +148,12 @@ object GraphSerializer {
     edges.sortedWith(compareBy({ it.originIndex }, { it.destIndex }, { it.move }))
 
   /**
-   * Parses text produced by [serialize]. The result carries placeholder device identities, so it
-   * must be persisted through [TreeStore.importNodes].
+   * Parses text produced by [serialize], stamping each node with a fresh [stamp]. Persist the
+   * result through [TreeStore.importGraph], which also stamps the moves.
    *
    * @throws IllegalArgumentException on malformed input.
    */
-  fun deserialize(text: String): List<DataNode> {
+  fun deserialize(text: String, stamp: () -> WriteStamp): List<DataNode> {
     val sections = text.split(SECTION_SEPARATOR)
     require(sections.size == 2) { "Expected two sections separated by a blank line" }
 
@@ -172,6 +173,7 @@ object GraphSerializer {
 
     return nodeEntries.values.map { entry ->
       val key = entry.positionKey
+      val nodeStamp = stamp()
       DataNode(
         positionKey = key,
         previousAndNextMoves =
@@ -182,8 +184,8 @@ object GraphSerializer {
         cardState = entry.cardState,
         depth = entry.depth,
         updatedAt = entry.updatedAt,
-        originDevice = PLACEHOLDER_ORIGIN_DEVICE,
-        deviceSeq = PLACEHOLDER_DEVICE_SEQ,
+        originDevice = nodeStamp.originDevice,
+        deviceSeq = nodeStamp.deviceSeq,
       )
     }
   }

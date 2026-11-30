@@ -7,6 +7,7 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * Factories for [InMemoryDatabaseQueryManager] prefilled with common openings, seeded through the
@@ -42,6 +43,8 @@ object TestDatabases {
           CardStateFactory.new(),
           depth,
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       previousMove = dataMove
       nodes.add(node)
@@ -68,6 +71,8 @@ object TestDatabases {
               PreviousAndNextMoves(previousMoves, newMoves),
               CardStateFactory.new(),
               hasGoodOutgoing = newMoves.any { it.isGood == true && !it.isDeleted },
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
             )
         }
       }

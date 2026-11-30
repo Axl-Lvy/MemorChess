@@ -9,6 +9,9 @@ import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.GraphSerializer
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /**
  * Storage behavior every disk backed [DatabaseQueryManager] owes for real position keys (stored
@@ -42,6 +45,8 @@ abstract class PositionKeyStorageContract {
       cardState = CardState(now, null, null, 0.0, 0.0, 0, 0),
       updatedAt = now,
       createdAt = now,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
     )
 
   private fun lineNodes(): List<DataNode> {
@@ -89,7 +94,16 @@ abstract class PositionKeyStorageContract {
   fun realPositionTagsRoundTrip() = runTest {
     val db = freshManager()
     val tag =
-      DataEdgeRepertoireTag(lineKeys[1], lineKeys[2], "rep", "d5", isGood = true, updatedAt = now)
+      DataEdgeRepertoireTag(
+        lineKeys[1],
+        lineKeys[2],
+        "rep",
+        "d5",
+        isGood = true,
+        updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
 
     db.insertTag(tag)
 
@@ -139,10 +153,24 @@ abstract class PositionKeyStorageContract {
     val db = freshManager()
     db.insertNodes(*lineNodes().toTypedArray())
     db.insertTag(
-      DataEdgeRepertoireTag(lineKeys[1], lineKeys[2], "rep", "d5", isGood = true, updatedAt = now),
+      DataEdgeRepertoireTag(
+        lineKeys[1],
+        lineKeys[2],
+        "rep",
+        "d5",
+        isGood = true,
+        updatedAt = now,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
 
-    db.deletePosition(lineKeys.last(), originDevice = "d", deviceSeq = 2L, updatedAt = now)
+    db.deletePosition(
+      lineKeys.last(),
+      originDevice = DeviceId("d"),
+      deviceSeq = DeviceSeq(2L),
+      updatedAt = now,
+    )
 
     db.getOutbox().map { it.key }.toSet() shouldBe
       lineKeys.map { DirtyKey.NodeKey(it) }.toSet() +
@@ -165,7 +193,7 @@ abstract class PositionKeyStorageContract {
     val db = freshManager()
     val keys = everyKind()
 
-    keys.forEach { db.markDirty(it, 1L) }
+    keys.forEach { db.markDirty(it, DeviceSeq(1L)) }
 
     db.getOutbox().map { it.key } shouldContainExactlyInAnyOrder keys
   }
@@ -175,10 +203,10 @@ abstract class PositionKeyStorageContract {
     val db = freshManager()
     val keys = everyKind()
 
-    keys.forEach { db.markDirty(it, 2L) }
-    keys.forEach { db.markDirty(it, 1L) }
+    keys.forEach { db.markDirty(it, DeviceSeq(2L)) }
+    keys.forEach { db.markDirty(it, DeviceSeq(1L)) }
 
-    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, 2L) }
+    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, DeviceSeq(2L)) }
   }
 
   @Test
@@ -186,28 +214,28 @@ abstract class PositionKeyStorageContract {
     val db = freshManager()
     val keys = everyKind()
 
-    keys.forEachIndexed { i, key -> db.markDirty(key, i + 1L) }
+    keys.forEachIndexed { i, key -> db.markDirty(key, DeviceSeq(i + 1L)) }
 
-    db.getOutbox() shouldBe keys.mapIndexed { i, key -> OutboxEntry(key, i + 1L) }
+    db.getOutbox() shouldBe keys.mapIndexed { i, key -> OutboxEntry(key, DeviceSeq(i + 1L)) }
   }
 
   @Test
   fun clearDirtySparesANewerMarkForEveryKind() = runTest {
     val db = freshManager()
     val keys = everyKind()
-    keys.forEach { db.markDirty(it, 1L) }
+    keys.forEach { db.markDirty(it, DeviceSeq(1L)) }
     val read = db.getOutbox()
 
-    keys.forEach { db.markDirty(it, 2L) }
+    keys.forEach { db.markDirty(it, DeviceSeq(2L)) }
     db.clearDirty(read)
 
-    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, 2L) }
+    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, DeviceSeq(2L)) }
   }
 
   @Test
   fun clearDirtyRemovesEveryKindWithMalformedKeys() = runTest {
     val db = freshManager()
-    everyKind().forEach { db.markDirty(it, 1L) }
+    everyKind().forEach { db.markDirty(it, DeviceSeq(1L)) }
 
     db.clearDirty(db.getOutbox())
 

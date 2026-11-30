@@ -132,14 +132,14 @@ class SyncApiClient(
   suspend fun erase(
     accessToken: AccessToken,
     deviceId: DeviceId,
-    deviceSeq: Long,
+    deviceSeq: DeviceSeq,
   ): SyncEraseOutcome {
     return try {
       val response: HttpResponse =
         httpClient.post("$baseUrl/me/erase") {
           bearerAuth(accessToken.value)
           contentType(ContentType.Application.Json)
-          setBody(SyncEraseRequest(deviceId, DeviceSeq(deviceSeq)))
+          setBody(SyncEraseRequest(deviceId, deviceSeq))
         }
       when {
         response.status.isSuccess() -> SyncEraseOutcome.Ok(response.body())

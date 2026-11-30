@@ -268,7 +268,7 @@ class TestSyncApiClient {
       )
     }
 
-    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L)
+    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L))
 
     method shouldBe HttpMethod.Post
     path shouldBe "/v1/me/erase"
@@ -287,7 +287,7 @@ class TestSyncApiClient {
       )
     }
 
-    val result = client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L)
+    val result = client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L))
 
     result shouldBe
       SyncEraseOutcome.Ok(
@@ -299,7 +299,7 @@ class TestSyncApiClient {
   fun erase401IsUnauthorized() = runTest {
     val engine = MockEngine { _ -> respond(content = "", status = HttpStatusCode.Unauthorized) }
 
-    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L) shouldBe
+    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L)) shouldBe
       SyncEraseOutcome.Unauthorized
   }
 
@@ -307,13 +307,13 @@ class TestSyncApiClient {
   fun erase429IsRateLimited() = runTest {
     val engine = MockEngine { _ -> respond(content = "", status = HttpStatusCode.TooManyRequests) }
 
-    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L) shouldBe
+    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L)) shouldBe
       SyncEraseOutcome.RateLimited
   }
 
   @Test
   fun erase410WithResyncBodyIsResyncRequired() = runTest {
-    client(gone()).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L) shouldBe
+    client(gone()).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L)) shouldBe
       SyncEraseOutcome.ResyncRequired
   }
 
@@ -324,7 +324,7 @@ class TestSyncApiClient {
     }
 
     client(engine)
-      .erase(AccessToken("tok"), DEVICE, deviceSeq = 7L)
+      .erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L))
       .shouldBeInstanceOf<SyncEraseOutcome.Error>()
   }
 
@@ -332,7 +332,7 @@ class TestSyncApiClient {
   fun eraseThatThrowsIsError() = runTest {
     val engine = MockEngine { _ -> throw IllegalStateException("boom") }
 
-    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = 7L) shouldBe
+    client(engine).erase(AccessToken("tok"), DEVICE, deviceSeq = DeviceSeq(7L)) shouldBe
       SyncEraseOutcome.Error("boom")
   }
 

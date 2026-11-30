@@ -16,6 +16,8 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /**
  * Unit tests for [NodeCache]: bounded LRU residency, single flight and the stale read contract.
@@ -36,6 +38,8 @@ class TestNodeCache {
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = CardStateFactory.new(),
       depth = i,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
     )
 
   private fun move(from: PositionKey, san: String, to: PositionKey) =
@@ -49,7 +53,15 @@ class TestNodeCache {
     incoming: List<DataMove> = emptyList(),
     outgoing: List<DataMove> = emptyList(),
     depth: Int = 0,
-  ) = DataNode(positionKey, PreviousAndNextMoves(incoming, outgoing), CardStateFactory.new(), depth)
+  ) =
+    DataNode(
+      positionKey,
+      PreviousAndNextMoves(incoming, outgoing),
+      CardStateFactory.new(),
+      depth,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
 
   @Test
   fun aMissLoadsOnceThenServesHits() = runTest {

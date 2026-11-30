@@ -78,7 +78,7 @@ interface PendingDao {
   @Transaction
   suspend fun clearPushed(entries: Collection<OutboxEntry>) {
     for (entry in entries) {
-      val seq = entry.deviceSeq
+      val seq = entry.deviceSeq.value
       when (val key = entry.key) {
         is DirtyKey.NodeKey -> clearNode(PositionKeyCodec.encode(key.positionKey), seq)
         is DirtyKey.EdgeKey ->

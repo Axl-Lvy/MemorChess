@@ -22,8 +22,10 @@ import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.CountingDatabaseQueryManager
 import proj.memorchess.axl.test_util.GatingDatabaseQueryManager
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -62,6 +64,8 @@ class TestTreeStore {
       previousAndNextMoves = PreviousAndNextMoves(incoming, outgoing),
       cardState = CardStateFactory.new(),
       depth = depth,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
     )
 
   @Test
@@ -187,12 +191,21 @@ class TestTreeStore {
     val existing = DataMove(origin = to, destination = child, move = "e5", isGood = true)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
-      DataNode(to, PreviousAndNextMoves(emptyList(), listOf(existing)), CardStateFactory.new(), 1),
+      DataNode(
+        to,
+        PreviousAndNextMoves(emptyList(), listOf(existing)),
+        CardStateFactory.new(),
+        1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
       DataNode(
         child,
         PreviousAndNextMoves(listOf(existing), emptyList()),
         CardStateFactory.new(),
         2,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     val database = GatingDatabaseQueryManager(backing, to)
@@ -224,8 +237,22 @@ class TestTreeStore {
     val edge = DataMove(origin = start, destination = child, move = "e4", isGood = true)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
-      DataNode(start, PreviousAndNextMoves(emptyList(), listOf(edge)), CardStateFactory.new(), 0),
-      DataNode(child, PreviousAndNextMoves(listOf(edge), emptyList()), CardStateFactory.new(), 1),
+      DataNode(
+        start,
+        PreviousAndNextMoves(emptyList(), listOf(edge)),
+        CardStateFactory.new(),
+        0,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+      DataNode(
+        child,
+        PreviousAndNextMoves(listOf(edge), emptyList()),
+        CardStateFactory.new(),
+        1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
     val database = CountingDatabaseQueryManager(backing)
     val store = testTreeStore(database, CoroutineScope(UnconfinedTestDispatcher(testScheduler)))

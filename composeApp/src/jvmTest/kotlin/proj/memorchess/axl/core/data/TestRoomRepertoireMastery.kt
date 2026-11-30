@@ -11,6 +11,9 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** Room-backed coverage of the `NodeRepertoireTrainable` join and filter logic. */
 class TestRoomRepertoireMastery {
@@ -33,7 +36,15 @@ class TestRoomRepertoireMastery {
     val position = PositionKey("k1")
     // TreeStore never writes a trainable row for a position it cannot resolve, so the join against
     // NodeEntity assumes the position exists.
-    manager.insertNodes(DataNode(position, PreviousAndNextMoves(), CardStateFactory.new()))
+    manager.insertNodes(
+      DataNode(
+        position,
+        PreviousAndNextMoves(),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
 
     manager.replaceTrainableRepertoires(
       position,
@@ -57,8 +68,16 @@ class TestRoomRepertoireMastery {
         solidPosition,
         PreviousAndNextMoves(),
         CardStateFactory.new().copy(phase = CardPhase.REVIEW, lastReview = reviewedAt),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
-      DataNode(newPosition, PreviousAndNextMoves(), CardStateFactory.new()),
+      DataNode(
+        newPosition,
+        PreviousAndNextMoves(),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
     manager.replaceTrainableRepertoires(solidPosition, setOf("italian-game"), reviewedAt)
     manager.replaceTrainableRepertoires(newPosition, setOf("italian-game"), lastReview = null)
@@ -87,14 +106,16 @@ class TestRoomRepertoireMastery {
         position,
         PreviousAndNextMoves(),
         CardStateFactory.new().copy(phase = CardPhase.REVIEW, lastReview = reviewedAt),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     manager.replaceTrainableRepertoires(position, setOf("italian-game"), reviewedAt)
 
     manager.deletePosition(
       position,
-      "device-a",
-      1L,
+      DeviceId("device-a"),
+      DeviceSeq(1L),
       Instant.fromEpochSeconds(3_000),
     )
 

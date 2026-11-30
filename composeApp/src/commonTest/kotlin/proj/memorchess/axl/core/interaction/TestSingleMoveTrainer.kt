@@ -22,6 +22,8 @@ import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.interactions.SingleMoveTrainer
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 
 class TestSingleMoveTrainer : TestWithKoin() {
@@ -69,6 +71,8 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = startPosition,
         PreviousAndNextMoves(listOf(), listOf(e4Move, d4Move)),
         cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     database.insertNodes(testNode)
@@ -236,6 +240,8 @@ class TestSingleMoveTrainer : TestWithKoin() {
           listOf(DataMove(e4Position, e5Position, "e5", isGood = true)),
         ),
         testNode.cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
     database.insertNodes(e4Node)
     singleMoveTrainer.hint()
@@ -333,6 +339,8 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = start,
         PreviousAndNextMoves(listOf(), listOf(DataMove(start, nf3Position, "Ngf3", isGood = true))),
         testNode.cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     return SingleMoveTrainer(checkNotNull(treeStore.node(start))) { edge, played, correct ->

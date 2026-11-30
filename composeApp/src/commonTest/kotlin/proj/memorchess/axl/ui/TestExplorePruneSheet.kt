@@ -25,6 +25,8 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
 import proj.memorchess.axl.ui.pages.Explore
@@ -63,7 +65,13 @@ class TestExplorePruneSheet : TestWithKoin() {
       val card = CardStateFactory.new()
       val reviewedCard =
         if (index < reviewed) card.copy(lastReview = Instant.fromEpochSeconds(1_000)) else card
-      DataNode(chainKey(index), PreviousAndNextMoves(incoming, outgoing), reviewedCard)
+      DataNode(
+        chainKey(index),
+        PreviousAndNextMoves(incoming, outgoing),
+        reviewedCard,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
     }
 
   private suspend fun insertChain(length: Int, reviewed: Int = 0) {

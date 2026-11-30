@@ -25,8 +25,8 @@ fun DataNode.toNodeSyncRow(): NodeSyncRow =
     step = cardState.step,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
-    deviceSeq = DeviceSeq(deviceSeq),
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /**
@@ -59,8 +59,8 @@ fun NodeSyncRow.toDataNode(
     isDeleted = isDeleted,
     hasGoodOutgoing = existingHasGoodOutgoing,
     createdAt = existingCreatedAt,
-    originDevice = originDevice.value,
-    deviceSeq = deviceSeq.value,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /**
@@ -108,8 +108,8 @@ fun DataRepertoire.toRepertoireSyncRow(): RepertoireSyncRow =
     installedVersion = installedVersion,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
-    deviceSeq = DeviceSeq(deviceSeq),
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /** Rebuilds a [DataRepertoire] from a pulled [RepertoireSyncRow]. */
@@ -121,8 +121,8 @@ fun RepertoireSyncRow.toDataRepertoire(): DataRepertoire =
     installedVersion = installedVersion,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
-    deviceSeq = deviceSeq.value,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /** The wire shape of a [DataEdgeRepertoireTag]. */
@@ -135,8 +135,8 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
     isGood = isGood,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
-    deviceSeq = DeviceSeq(deviceSeq),
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /** Rebuilds a [DataEdgeRepertoireTag] from a pulled [EdgeRepertoireTagSyncRow]. */
@@ -149,6 +149,6 @@ fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     isGood = isGood,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
-    deviceSeq = deviceSeq.value,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
