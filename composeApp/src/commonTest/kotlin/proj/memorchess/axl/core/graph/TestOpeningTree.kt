@@ -5,7 +5,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
 
@@ -89,14 +92,13 @@ class TestOpeningTree {
         isGood = true,
         createdAt = now,
         updatedAt = now,
-        originDevice = "device-a",
-        deviceSeq = 1L,
+        holdStamp = WriteStamp(DeviceId("device-a"), DeviceSeq(1L)),
       )
-    val restamped = edge.copy(originDevice = "device-b", deviceSeq = 99L)
+    val restamped = edge.copy(holdStamp = WriteStamp(DeviceId("device-b"), DeviceSeq(99L)))
 
     assertEquals(edge.from, restamped.from)
     assertEquals(edge.to, restamped.to)
-    assertEquals("device-a", edge.originDevice)
-    assertEquals("device-b", restamped.originDevice)
+    assertEquals(DeviceId("device-a"), edge.holdStamp?.originDevice)
+    assertEquals(DeviceId("device-b"), restamped.holdStamp?.originDevice)
   }
 }

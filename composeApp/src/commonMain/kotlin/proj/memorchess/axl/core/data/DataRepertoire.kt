@@ -3,6 +3,8 @@ package proj.memorchess.axl.core.data
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * A repertoire registry row.
@@ -18,6 +20,6 @@ data class DataRepertoire(
   val installedVersion: Int? = null,
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: DeviceId,
+  val deviceSeq: DeviceSeq,
 )

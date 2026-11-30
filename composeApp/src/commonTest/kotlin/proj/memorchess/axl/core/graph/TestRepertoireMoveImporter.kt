@@ -17,6 +17,8 @@ import proj.memorchess.axl.core.pgn.PgnImportPreview
 import proj.memorchess.axl.core.pgn.PgnImportSummary
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -243,7 +245,16 @@ class TestRepertoireMoveImporter {
   fun importKeepsTheCardStateOfAnExistingPositionOutsideTheCache() = runTest {
     val e4 = line("e4").single()
     val reviewed = CardStateFactory.new().copy(phase = CardPhase.REVIEW, reps = 3)
-    database.insertNodes(DataNode(PositionKey(e4.to), PreviousAndNextMoves(), reviewed, depth = 1))
+    database.insertNodes(
+      DataNode(
+        PositionKey(e4.to),
+        PreviousAndNextMoves(),
+        reviewed,
+        depth = 1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
     val coldImporter = RepertoireMoveImporter(testTreeStore(database), tagStore)
 
     coldImporter.import(listOf(e4), repertoireId = "a")

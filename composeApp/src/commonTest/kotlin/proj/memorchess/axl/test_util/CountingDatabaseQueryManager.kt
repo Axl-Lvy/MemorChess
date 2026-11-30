@@ -15,6 +15,8 @@ import proj.memorchess.axl.core.data.SchedulingCounts
 import proj.memorchess.axl.core.data.ScopedSchedulingCounts
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.graph.TrainingEntry
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * [DatabaseQueryManager] decorator that counts [getPosition] calls per position, for cache hit and
@@ -40,16 +42,16 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun deletePosition(
     position: PositionKey,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) = delegate.deletePosition(position, originDevice, deviceSeq, updatedAt)
 
   override suspend fun deleteMove(
     origin: PositionKey,
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) = delegate.deleteMove(origin, move, originDevice, deviceSeq, updatedAt)
 
@@ -101,7 +103,7 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
   override suspend fun pruneImpact(key: PositionKey, cap: Int): PruneImpact =
     delegate.pruneImpact(key, cap)
 
-  override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) =
+  override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) =
     delegate.markDirty(key, deviceSeq)
 
   override suspend fun getOutbox(): List<OutboxEntry> = delegate.getOutbox()

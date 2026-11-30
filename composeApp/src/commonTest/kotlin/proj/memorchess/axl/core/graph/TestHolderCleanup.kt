@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
 
@@ -30,7 +31,7 @@ class TestHolderCleanup {
     val store = testTreeStore(database)
     store.install("x", listOf(e4.installed(true, 0)))
     val tag = database.getTags(start, posB).single()
-    database.insertTag(tag.copy(isDeleted = true, deviceSeq = tag.deviceSeq + 1))
+    database.insertTag(tag.copy(isDeleted = true, deviceSeq = DeviceSeq(tag.deviceSeq.value + 1)))
 
     val plan = HolderCleanup(database).plan(listOf(e4))
 

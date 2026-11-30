@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -40,7 +41,7 @@ internal class TestSyncStoreQuota {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun edge(origin: String, destination: String, seq: Long = 1) =
@@ -52,7 +53,7 @@ internal class TestSyncStoreQuota {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun repertoire(id: String, seq: Long = 1) =
@@ -63,7 +64,7 @@ internal class TestSyncStoreQuota {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun tag(origin: String, destination: String, repertoireId: String, seq: Long = 1) =
@@ -75,7 +76,7 @@ internal class TestSyncStoreQuota {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun setting(key: String, seq: Long = 1) =
@@ -85,7 +86,7 @@ internal class TestSyncStoreQuota {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"

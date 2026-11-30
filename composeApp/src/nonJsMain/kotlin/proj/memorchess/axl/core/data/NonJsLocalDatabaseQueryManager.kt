@@ -5,6 +5,8 @@ import proj.memorchess.axl.core.date.DateUtil.truncateToSeconds
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * Room-backed [DatabaseQueryManager] for non-JS platforms. It takes its [CustomDatabase]
@@ -44,25 +46,36 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
 
   override suspend fun deletePosition(
     position: PositionKey,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     database
       .getNodeEntityDao()
-      .softDeletePositionAndMarkDirty(position.packed(), updatedAt, originDevice, deviceSeq)
+      .softDeletePositionAndMarkDirty(
+        position.packed(),
+        updatedAt,
+        originDevice.value,
+        deviceSeq.value,
+      )
   }
 
   override suspend fun deleteMove(
     origin: PositionKey,
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     database
       .getNodeEntityDao()
-      .softDeleteMoveAndMarkDirty(origin.packed(), move, updatedAt, originDevice, deviceSeq)
+      .softDeleteMoveAndMarkDirty(
+        origin.packed(),
+        move,
+        updatedAt,
+        originDevice.value,
+        deviceSeq.value,
+      )
   }
 
   override suspend fun eraseAll() {
@@ -192,16 +205,17 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
       ),
     )
 
-  override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) {
+  override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) {
+    val seq = deviceSeq.value
     when (key) {
       is DirtyKey.NodeKey ->
-        database.getNodeEntityDao().markNodePending(key.positionKey.packed(), deviceSeq)
+        database.getNodeEntityDao().markNodePending(key.positionKey.packed(), seq)
       is DirtyKey.EdgeKey ->
         database
           .getNodeEntityDao()
-          .markMovePending(key.origin.packed(), key.destination.packed(), deviceSeq)
+          .markMovePending(key.origin.packed(), key.destination.packed(), seq)
       is DirtyKey.RepertoireKey ->
-        database.getRepertoireDao().markRepertoirePending(key.repertoireId, deviceSeq)
+        database.getRepertoireDao().markRepertoirePending(key.repertoireId, seq)
       is DirtyKey.TagKey ->
         database
           .getRepertoireDao()
@@ -209,9 +223,9 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
             key.origin.packed(),
             key.destination.packed(),
             key.repertoireId,
-            deviceSeq,
+            seq,
           )
-      is DirtyKey.SettingKey -> database.getPendingDao().markSettingPending(key.key, deviceSeq)
+      is DirtyKey.SettingKey -> database.getPendingDao().markSettingPending(key.key, seq)
     }
   }
 

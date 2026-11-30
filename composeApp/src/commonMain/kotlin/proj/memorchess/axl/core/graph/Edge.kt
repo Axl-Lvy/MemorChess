@@ -2,6 +2,7 @@ package proj.memorchess.axl.core.graph
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 
 /**
  * Immutable edge of the [OpeningTree], the same instance held by both of its endpoints.
@@ -11,6 +12,8 @@ import proj.memorchess.axl.core.data.PositionKey
  * @property updatedAt Last write time, stamped by [TreeStore]. Required from every caller so a
  *   hidden clock read cannot make otherwise equal edges differ.
  * @property ownIsGood The user's own marking, or `null` when the user holds no manual hold.
+ * @property holdStamp The stamp of the user's manual hold, or `null` when the user never held the
+ *   move.
  */
 data class Edge(
   val from: PositionKey,
@@ -20,7 +23,6 @@ data class Edge(
   val createdAt: Instant,
   val updatedAt: Instant,
   val isDeleted: Boolean = false,
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
   val ownIsGood: Boolean? = null,
+  val holdStamp: WriteStamp?,
 )

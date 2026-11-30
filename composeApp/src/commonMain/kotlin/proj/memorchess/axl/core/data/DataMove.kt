@@ -32,11 +32,8 @@ data class DataMove(
   /** When the move was last updated. */
   val updatedAt: Instant = DateUtil.now(),
 
-  /** Device that wrote this version. */
-  val originDevice: String = "",
-
-  /** That device's write counter at the time. */
-  val deviceSeq: Long = 0L,
+  /** The stamp of the user's manual hold, or `null` when the user never held the move. */
+  val holdStamp: WriteStamp?,
 ) {
 
   override fun equals(other: Any?) =

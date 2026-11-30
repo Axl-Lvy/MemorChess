@@ -23,6 +23,7 @@ class TestNavigationHistory {
       isGood = true,
       createdAt = instant,
       updatedAt = instant,
+      holdStamp = null,
     )
   private val moveToB =
     Edge(
@@ -32,6 +33,7 @@ class TestNavigationHistory {
       isGood = true,
       createdAt = instant,
       updatedAt = instant,
+      holdStamp = null,
     )
 
   @Test
@@ -83,6 +85,7 @@ class TestNavigationHistory {
         isGood = true,
         createdAt = instant,
         updatedAt = instant,
+        holdStamp = null,
       )
     nav.push(moveToC, posC)
     assertNull(nav.forward())
