@@ -182,7 +182,7 @@ class TestRoomOutboxAndSoftDelete {
   fun edgesTaggedWithJoinsTheTagOntoItsMoveThroughRoom() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
       DataNode(
         origin,
@@ -217,7 +217,7 @@ class TestRoomOutboxAndSoftDelete {
   fun edgesTaggedWithExcludesADeletedTagThroughRoom() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
       DataNode(
         origin,
@@ -253,7 +253,7 @@ class TestRoomOutboxAndSoftDelete {
   fun softDeletingAPositionQueuesTheNodeAndIncidentEdgesInTheSameTransaction() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
       DataNode(
         origin,
@@ -289,7 +289,7 @@ class TestRoomOutboxAndSoftDelete {
   fun softDeletingAMoveQueuesItsEdgeInTheSameTransaction() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
       DataNode(
         origin,

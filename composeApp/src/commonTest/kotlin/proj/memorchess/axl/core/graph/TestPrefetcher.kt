@@ -27,7 +27,15 @@ class TestPrefetcher {
   private fun key(name: String) = PositionKey("$name w K")
 
   private fun edge(from: PositionKey, san: String, to: PositionKey) =
-    Edge(from = from, move = san, to = to, isGood = true, createdAt = now, updatedAt = now)
+    Edge(
+      from = from,
+      move = san,
+      to = to,
+      isGood = true,
+      createdAt = now,
+      updatedAt = now,
+      holdStamp = null,
+    )
 
   private fun emptyRow(positionKey: PositionKey) =
     DataNode(
@@ -104,7 +112,7 @@ class TestPrefetcher {
               child,
               PreviousAndNextMoves(
                 emptyList(),
-                listOf(DataMove(child, grandchild, "e5", isGood = true)),
+                listOf(DataMove(child, grandchild, "e5", isGood = true, holdStamp = null)),
               ),
               CardStateFactory.new(),
               1,

@@ -4,6 +4,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * Room entity for a [DataMove].
@@ -56,10 +58,13 @@ data class MoveEntity(
       isDeleted,
       createdAt,
       updatedAt,
-      originDevice,
-      deviceSeq,
+      holdStampOrNull(),
     )
   }
+
+  /** The manual-hold stamp, or `null` when the empty device id marks a move nobody held. */
+  private fun holdStampOrNull(): WriteStamp? =
+    if (originDevice.isEmpty()) null else WriteStamp(DeviceId(originDevice), DeviceSeq(deviceSeq))
 
   companion object {
     /** Converts an [DataMove] to a [MoveEntity]. */
@@ -77,8 +82,8 @@ data class MoveEntity(
         dataMove.isDeleted,
         dataMove.createdAt,
         dataMove.updatedAt,
-        dataMove.originDevice,
-        dataMove.deviceSeq,
+        dataMove.holdStamp?.originDevice?.value ?: "",
+        dataMove.holdStamp?.deviceSeq?.value ?: 0L,
       )
     }
   }

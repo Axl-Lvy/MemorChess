@@ -32,7 +32,7 @@ class TestRoomPruneImpact {
   private fun key(name: String) = PositionKey("$name x K")
 
   private fun move(from: String, to: String) =
-    DataMove(key(from), key(to), "$from-$to", isGood = true)
+    DataMove(key(from), key(to), "$from-$to", isGood = true, holdStamp = null)
 
   private suspend fun insertNode(
     name: String,

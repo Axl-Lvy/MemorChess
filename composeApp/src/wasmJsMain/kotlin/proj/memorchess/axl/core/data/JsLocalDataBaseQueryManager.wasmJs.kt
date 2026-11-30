@@ -164,8 +164,9 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     isDeleted = isDeleted,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    originDevice = originDevice,
-    deviceSeq = deviceSeq.toLong(),
+    holdStamp =
+      if (originDevice.isEmpty()) null
+      else WriteStamp(DeviceId(originDevice), DeviceSeq(deviceSeq.toLong())),
   )
 
 private fun JsNodeEntity.toDataNode(
@@ -284,8 +285,8 @@ private fun DataMove.toJsMoveEntity(): JsMoveEntity {
     isDeleted = dataMove.isDeleted
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
     updatedAt = dataMove.updatedAt.epochSeconds.toDouble()
-    originDevice = dataMove.originDevice
-    deviceSeq = dataMove.deviceSeq.toDouble()
+    originDevice = dataMove.holdStamp?.originDevice?.value ?: ""
+    deviceSeq = (dataMove.holdStamp?.deviceSeq?.value ?: 0L).toDouble()
   }
 }
 

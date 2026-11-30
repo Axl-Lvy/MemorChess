@@ -35,7 +35,15 @@ object TestDatabases {
     for ((depth, move) in moves.withIndex()) {
       val currentPosition = engine.toPositionKey()
       engine.playSanMove(move)
-      val dataMove = DataMove(currentPosition, engine.toPositionKey(), move, true, ownIsGood = true)
+      val dataMove =
+        DataMove(
+          currentPosition,
+          engine.toPositionKey(),
+          move,
+          true,
+          ownIsGood = true,
+          holdStamp = null,
+        )
       val node =
         DataNode(
           currentPosition,

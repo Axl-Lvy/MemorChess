@@ -8,9 +8,11 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 class TestSyncRowMappers {
 
@@ -77,17 +79,15 @@ class TestSyncRowMappers {
         ownIsGood = true,
         isDeleted = false,
         updatedAt = now,
-        originDevice = "device-1",
-        deviceSeq = 3L,
+        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
       )
 
     val row = move.toEdgeSyncRow()!!
     val roundTripped = row.toDataMove()
 
-    // DataMove.equals() deliberately excludes originDevice/deviceSeq/updatedAt/createdAt.
+    // DataMove.equals() deliberately excludes holdStamp/updatedAt/createdAt.
     roundTripped shouldBe move
-    roundTripped.originDevice shouldBe move.originDevice
-    roundTripped.deviceSeq shouldBe move.deviceSeq
+    roundTripped.holdStamp shouldBe move.holdStamp
     roundTripped.updatedAt shouldBe move.updatedAt
     row.origin shouldBe "a"
   }
@@ -100,11 +100,45 @@ class TestSyncRowMappers {
         PositionKey("b"),
         "e4",
         isGood = true,
-        originDevice = "",
-        deviceSeq = 0L,
+        holdStamp = null,
       )
 
     move.toEdgeSyncRow() shouldBe null
+  }
+
+  @Test
+  fun aMoveWithAHoldStampMapsItsStamp() {
+    val move =
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        ownIsGood = true,
+        holdStamp = WriteStamp(TEST_DEVICE, DeviceSeq(3L)),
+      )
+
+    val row = move.toEdgeSyncRow()!!
+
+    row.originDevice shouldBe TEST_DEVICE
+    row.deviceSeq shouldBe DeviceSeq(3L)
+  }
+
+  @Test
+  fun aPulledEdgeRowRebuildsTheHoldStamp() {
+    val row =
+      EdgeSyncRow(
+        "a",
+        "b",
+        "e4",
+        isGood = true,
+        isDeleted = false,
+        now,
+        DeviceId("device-2"),
+        DeviceSeq(8L),
+      )
+
+    row.toDataMove().holdStamp shouldBe WriteStamp(DeviceId("device-2"), DeviceSeq(8L))
   }
 
   @Test
@@ -116,8 +150,7 @@ class TestSyncRowMappers {
         "e4",
         isGood = true,
         ownIsGood = false,
-        originDevice = "device-1",
-        deviceSeq = 3L,
+        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
       )
 
     val row = move.toEdgeSyncRow()!!
@@ -135,8 +168,7 @@ class TestSyncRowMappers {
         "e4",
         isGood = true,
         ownIsGood = null,
-        originDevice = "device-1",
-        deviceSeq = 3L,
+        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
       )
 
     move.toEdgeSyncRow()!!.isDeleted shouldBe true

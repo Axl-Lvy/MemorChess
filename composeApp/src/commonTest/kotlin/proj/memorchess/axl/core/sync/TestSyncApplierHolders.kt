@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
@@ -167,6 +168,25 @@ class TestSyncApplierHolders {
     outcome shouldBe ResolutionSource.REMOTE
     database.move()!!.ownIsGood shouldBe false
     database.move()!!.isGood shouldBe false
+  }
+
+  @Test
+  fun aPulledManualHoldFromAnotherDeviceBeatsATagOnlyMove() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val store = testTreeStore(database)
+    val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
+    store.install(
+      "a",
+      listOf(InstalledMove(PositionKey(origin), "Ng3", PositionKey(destination), true, 0)),
+    )
+    database.move()!!.holdStamp shouldBe null
+
+    // The pulled hold is older than the local install, so only the absent local stamp lets it win.
+    val outcome = applier.applyMove(edge(isGood = false, seq = 4L))
+
+    outcome shouldBe ResolutionSource.REMOTE
+    database.move()!!.ownIsGood shouldBe false
+    database.move()!!.holdStamp shouldBe WriteStamp(DeviceId("remote"), DeviceSeq(4L))
   }
 
   @Test

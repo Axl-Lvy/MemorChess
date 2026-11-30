@@ -64,7 +64,14 @@ class TestIndexedDbApplyRemote {
     db.applyRemoteNode(node("b"))
 
     db.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("b"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
@@ -80,7 +87,9 @@ class TestIndexedDbApplyRemote {
     val destination = PositionKey("b")
     db.applyRemoteNode(node("a"))
     db.applyRemoteNode(node("b"))
-    db.applyRemoteMove(DataMove(origin, destination, "e4", isGood = true, updatedAt = now))
+    db.applyRemoteMove(
+      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+    )
     db.insertTag(
       DataEdgeRepertoireTag(
         origin,
@@ -103,7 +112,9 @@ class TestIndexedDbApplyRemote {
     val destination = PositionKey("b")
     db.applyRemoteNode(node("a"))
     db.applyRemoteNode(node("b"))
-    db.applyRemoteMove(DataMove(origin, destination, "e4", isGood = true, updatedAt = now))
+    db.applyRemoteMove(
+      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+    )
     db.insertTag(
       DataEdgeRepertoireTag(
         origin,
@@ -133,6 +144,7 @@ class TestIndexedDbApplyRemote {
         isGood = true,
         ownIsGood = null,
         updatedAt = now,
+        holdStamp = null,
       )
 
     db.applyRemoteMove(move)
@@ -156,6 +168,7 @@ class TestIndexedDbApplyRemote {
         isGood = true,
         ownIsGood = true,
         updatedAt = now,
+        holdStamp = null,
       ),
     )
 

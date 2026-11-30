@@ -108,7 +108,7 @@ class TestTreeStoreHolders {
     val reinstalled = database.move(start, "e4")
     reinstalled.isDeleted shouldBe false
     reinstalled.ownIsGood shouldBe null
-    reinstalled.deviceSeq shouldBe tombstone.deviceSeq
-    reinstalled.originDevice shouldBe tombstone.originDevice
+    reinstalled.holdStamp?.deviceSeq shouldBe tombstone.holdStamp?.deviceSeq
+    reinstalled.holdStamp?.originDevice shouldBe tombstone.holdStamp?.originDevice
   }
 }

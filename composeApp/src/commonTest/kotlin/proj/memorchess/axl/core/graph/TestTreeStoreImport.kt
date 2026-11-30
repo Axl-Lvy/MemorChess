@@ -39,6 +39,7 @@ class TestTreeStoreImport {
         move = "e4",
         isGood = true,
         updatedAt = updatedAt,
+        holdStamp = null,
       )
     return GraphSerializer.serialize(
       listOf(
@@ -94,10 +95,9 @@ class TestTreeStoreImport {
     // Each endpoint carries a copy of the edge; both must share one stamp, not one per node.
     val fromOrigin = origin.previousAndNextMoves.nextMoves.getValue("e4")
     val fromDestination = destination.previousAndNextMoves.previousMoves.getValue("e4")
-    fromOrigin.originDevice shouldBe identity.originDevice.value
-    fromOrigin.deviceSeq shouldBeGreaterThan 0L
-    fromDestination.deviceSeq shouldBe fromOrigin.deviceSeq
-    fromDestination.originDevice shouldBe fromOrigin.originDevice
+    fromOrigin.holdStamp!!.originDevice shouldBe identity.originDevice
+    fromOrigin.holdStamp!!.deviceSeq.value shouldBeGreaterThan 0L
+    fromDestination.holdStamp shouldBe fromOrigin.holdStamp
   }
 
   @Test

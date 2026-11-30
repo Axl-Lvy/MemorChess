@@ -59,6 +59,7 @@ abstract class PositionKeyStorageContract {
           isGood = true,
           createdAt = now,
           updatedAt = now,
+          holdStamp = null,
         )
       }
     return lineKeys.indices.map { i ->
@@ -116,7 +117,7 @@ abstract class PositionKeyStorageContract {
     val db = freshManager()
     val malformed = malformedKeys.first()
     val start = lineKeys.first()
-    val move = DataMove(malformed, start, "e4", isGood = true, updatedAt = now)
+    val move = DataMove(malformed, start, "e4", isGood = true, updatedAt = now, holdStamp = null)
 
     db.applyRemoteNode(node(malformed, emptyList(), emptyList()))
     db.applyRemoteNode(node(start, emptyList(), emptyList()))

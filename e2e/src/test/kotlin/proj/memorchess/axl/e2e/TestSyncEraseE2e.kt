@@ -146,7 +146,7 @@ class TestSyncEraseE2e {
 
   private suspend fun erase(token: AccessToken, device: DeviceId): Instant =
     client
-      .erase(token, device, deviceSeq = 1)
+      .erase(token, device, deviceSeq = DeviceSeq(1))
       .shouldBeInstanceOf<SyncEraseOutcome.Ok>()
       .response
       .serverTime

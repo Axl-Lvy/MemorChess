@@ -51,6 +51,7 @@ class TestTreeStore {
       isGood = true,
       createdAt = createdAt,
       updatedAt = createdAt,
+      holdStamp = null,
     )
 
   private fun node(
@@ -188,7 +189,8 @@ class TestTreeStore {
     val from = PositionKey("from w K")
     val to = PositionKey("to b K")
     val child = PositionKey("child w K")
-    val existing = DataMove(origin = to, destination = child, move = "e5", isGood = true)
+    val existing =
+      DataMove(origin = to, destination = child, move = "e5", isGood = true, holdStamp = null)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(
@@ -234,7 +236,8 @@ class TestTreeStore {
   fun aMissFansOutPrefetchAndAHitDoesNot() = runTest {
     // Both values of Resolution.hit propagated through the facade.
     val child = PositionKey("child b K")
-    val edge = DataMove(origin = start, destination = child, move = "e4", isGood = true)
+    val edge =
+      DataMove(origin = start, destination = child, move = "e4", isGood = true, holdStamp = null)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(

@@ -75,7 +75,8 @@ class TestGraphSerializer {
 
   @Test
   fun deserializeStampsEveryNodeFromTheStampSource() {
-    val move = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2)
+    val move =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
     val nodes =
       listOf(
         DataNode(
@@ -112,8 +113,51 @@ class TestGraphSerializer {
   }
 
   @Test
+  fun deserializeGivesBothCopiesOfAnEdgeOneStamp() {
+    val move =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
+    val nodes =
+      listOf(
+        DataNode(
+          positionKey = startPos,
+          previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(move)),
+          cardState = cardState(instant1, instant1),
+          depth = 0,
+          updatedAt = instant1,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        ),
+        DataNode(
+          positionKey = posAfterE4,
+          previousAndNextMoves = PreviousAndNextMoves(listOf(move), emptyList()),
+          cardState = cardState(instant3, instant1),
+          depth = 1,
+          updatedAt = instant2,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        ),
+      )
+    var issued = 0L
+    val issuedStamps = mutableListOf<WriteStamp>()
+
+    val result =
+      GraphSerializer.deserialize(GraphSerializer.serialize(nodes)) {
+        WriteStamp(TEST_DEVICE, DeviceSeq(++issued)).also { issuedStamps += it }
+      }
+
+    val fromOrigin = result.first { it.positionKey == startPos }.previousAndNextMoves.nextMoves
+    val fromDestination =
+      result.first { it.positionKey == posAfterE4 }.previousAndNextMoves.previousMoves
+    val stamp = fromOrigin.getValue("e4").holdStamp
+    stamp shouldBe fromDestination.getValue("e4").holdStamp
+    (stamp in issuedStamps) shouldBe true
+    fromOrigin.getValue("e4").ownIsGood shouldBe true
+  }
+
+  @Test
   fun twoNodesWithOneEdge() {
-    val move = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2)
+    val move =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
     val startNode =
       DataNode(
         positionKey = startPos,
@@ -151,9 +195,12 @@ class TestGraphSerializer {
 
   @Test
   fun isGoodVariationsRoundTrip() {
-    val goodMove = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1)
-    val badMove = DataMove(startPos, posAfterD4, "d4", isGood = false, updatedAt = instant1)
-    val unknownMove = DataMove(startPos, posAfterE4E5, "Nf3", isGood = null, updatedAt = instant1)
+    val goodMove =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
+    val badMove =
+      DataMove(startPos, posAfterD4, "d4", isGood = false, updatedAt = instant1, holdStamp = null)
+    val unknownMove =
+      DataMove(startPos, posAfterE4E5, "Nf3", isGood = null, updatedAt = instant1, holdStamp = null)
     val startNode =
       DataNode(
         positionKey = startPos,
@@ -207,7 +254,8 @@ class TestGraphSerializer {
 
   @Test
   fun determinismDifferentInsertionOrders() {
-    val move = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1)
+    val move =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
     val nodeA =
       DataNode(
         positionKey = startPos,
@@ -258,7 +306,15 @@ class TestGraphSerializer {
   @Test
   fun deletedMovesExcluded() {
     val deletedMove =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, isDeleted = true, updatedAt = instant1)
+      DataMove(
+        startPos,
+        posAfterE4,
+        "e4",
+        isGood = true,
+        isDeleted = true,
+        updatedAt = instant1,
+        holdStamp = null,
+      )
     val nodes =
       listOf(
         DataNode(
@@ -289,9 +345,19 @@ class TestGraphSerializer {
 
   @Test
   fun complexGraphWithBranchingAndConvergence() {
-    val moveE4 = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1)
-    val moveD4 = DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1)
-    val moveE5 = DataMove(posAfterE4, posAfterE4E5, "e5", isGood = true, updatedAt = instant2)
+    val moveE4 =
+      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
+    val moveD4 =
+      DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1, holdStamp = null)
+    val moveE5 =
+      DataMove(
+        posAfterE4,
+        posAfterE4E5,
+        "e5",
+        isGood = true,
+        updatedAt = instant2,
+        holdStamp = null,
+      )
     val nodes =
       listOf(
         DataNode(
@@ -446,6 +512,7 @@ class TestGraphSerializer {
         isGood = true,
         createdAt = instant1,
         updatedAt = instant2,
+        holdStamp = null,
       )
     val nodes =
       listOf(
@@ -548,9 +615,19 @@ class TestGraphSerializer {
 
   private val complexGraphNodes: List<DataNode>
     get() {
-      val moveE4 = DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1)
-      val moveD4 = DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1)
-      val moveE5 = DataMove(posAfterE4, posAfterE4E5, "e5", isGood = true, updatedAt = instant2)
+      val moveE4 =
+        DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
+      val moveD4 =
+        DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1, holdStamp = null)
+      val moveE5 =
+        DataMove(
+          posAfterE4,
+          posAfterE4E5,
+          "e5",
+          isGood = true,
+          updatedAt = instant2,
+          holdStamp = null,
+        )
       return listOf(
         DataNode(
           positionKey = startPos,
@@ -642,7 +719,15 @@ class TestGraphSerializer {
   @Test
   fun streamedExportExcludesDeletedNodesAndMoves() = runTest {
     val deletedMove =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, isDeleted = true, updatedAt = instant1)
+      DataMove(
+        startPos,
+        posAfterE4,
+        "e4",
+        isGood = true,
+        isDeleted = true,
+        updatedAt = instant1,
+        holdStamp = null,
+      )
     val nodes =
       listOf(
         DataNode(

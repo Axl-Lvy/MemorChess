@@ -57,6 +57,7 @@ class TestRoomSchedulingQueries {
             destination = PositionKey("$keyName-child"),
             move = "e4",
             isGood = true,
+            holdStamp = null,
           ),
         )
       } else {
@@ -177,6 +178,7 @@ class TestRoomSchedulingQueries {
                 destination = PositionKey("depthOmitted-child"),
                 move = "e4",
                 isGood = true,
+                holdStamp = null,
               ),
             ),
           ),
@@ -354,8 +356,8 @@ class TestRoomSchedulingQueries {
     val start = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
     val mid = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq")
     val end = PositionKey("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq")
-    val e4 = DataMove(start, mid, "e4", isGood = true)
-    val e5 = DataMove(mid, end, "e5", isGood = true)
+    val e4 = DataMove(start, mid, "e4", isGood = true, holdStamp = null)
+    val e5 = DataMove(mid, end, "e5", isGood = true, holdStamp = null)
     manager.insertNodes(
       DataNode(
         start,

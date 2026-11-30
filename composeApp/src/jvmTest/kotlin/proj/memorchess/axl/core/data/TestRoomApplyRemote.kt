@@ -56,7 +56,14 @@ class TestRoomApplyRemote {
   fun applyRemoteNodePreservesExistingMoves() = runTest {
     manager.insertNodes(node("a"), node("b"))
     manager.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("b"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     manager.applyRemoteNode(node("a", deviceSeq = 2L))
@@ -84,7 +91,14 @@ class TestRoomApplyRemote {
     manager.applyRemoteNode(node("b"))
 
     manager.applyRemoteMove(
-      DataMove(PositionKey("a"), PositionKey("b"), "e4", isGood = true, updatedAt = now),
+      DataMove(
+        PositionKey("a"),
+        PositionKey("b"),
+        "e4",
+        isGood = true,
+        updatedAt = now,
+        holdStamp = null,
+      ),
     )
 
     manager.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
@@ -106,6 +120,7 @@ class TestRoomApplyRemote {
         isGood = true,
         ownIsGood = null,
         updatedAt = now,
+        holdStamp = null,
       )
 
     db.applyRemoteMove(move)
@@ -128,6 +143,7 @@ class TestRoomApplyRemote {
         isGood = true,
         ownIsGood = true,
         updatedAt = now,
+        holdStamp = null,
       ),
     )
 

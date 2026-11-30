@@ -54,6 +54,7 @@ class TestNodeWithMovesMapping {
         isGood = true,
         createdAt = createdAt,
         updatedAt = due,
+        holdStamp = null,
       )
     val roundTripped = MoveEntity.convertToEntity(move).toStoredMove()
     roundTripped.createdAt shouldBe createdAt
@@ -99,6 +100,7 @@ class TestNodeWithMovesMapping {
       move = "e4",
       isGood = isGood,
       isDeleted = isDeleted,
+      holdStamp = null,
     )
 
   private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {

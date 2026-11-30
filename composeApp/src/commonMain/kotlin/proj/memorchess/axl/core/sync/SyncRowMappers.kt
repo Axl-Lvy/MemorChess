@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -68,7 +69,7 @@ fun NodeSyncRow.toDataNode(
  * manual hold was removed maps to a tombstone.
  */
 fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
-  if (originDevice.isEmpty() && deviceSeq == 0L) return null
+  val stamp = holdStamp ?: return null
   return EdgeSyncRow(
     origin = origin.value,
     destination = destination.value,
@@ -76,8 +77,8 @@ fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
     isGood = ownIsGood ?: false,
     isDeleted = isDeleted || ownIsGood == null,
     updatedAt = updatedAt,
-    originDevice = DeviceId(originDevice),
-    deviceSeq = DeviceSeq(deviceSeq),
+    originDevice = stamp.originDevice,
+    deviceSeq = stamp.deviceSeq,
   )
 }
 
@@ -95,8 +96,7 @@ fun EdgeSyncRow.toDataMove(): DataMove =
     isDeleted = isDeleted,
     createdAt = updatedAt,
     updatedAt = updatedAt,
-    originDevice = originDevice.value,
-    deviceSeq = deviceSeq.value,
+    holdStamp = WriteStamp(originDevice, deviceSeq),
   )
 
 /** The wire shape of a [DataRepertoire]. */

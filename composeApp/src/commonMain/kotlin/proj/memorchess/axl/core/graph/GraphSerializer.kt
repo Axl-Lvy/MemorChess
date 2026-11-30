@@ -25,10 +25,6 @@ object GraphSerializer {
   private const val NODE_FIELD_COUNT = 13
   private const val EDGE_FIELD_COUNT = 6
 
-  private const val PLACEHOLDER_ORIGIN_DEVICE = ""
-
-  private const val PLACEHOLDER_DEVICE_SEQ = 0L
-
   /** Serializes the live [nodes] to text. */
   fun serialize(nodes: List<DataNode>): String {
     val liveNodes = nodes.filter { !it.isDeleted }
@@ -148,8 +144,8 @@ object GraphSerializer {
     edges.sortedWith(compareBy({ it.originIndex }, { it.destIndex }, { it.move }))
 
   /**
-   * Parses text produced by [serialize], stamping each node with a fresh [stamp]. Persist the
-   * result through [TreeStore.importGraph], which also stamps the moves.
+   * Parses text produced by [serialize] as manual holds, taking a fresh [stamp] for each node and
+   * each move. Persist the result through [TreeStore.importGraph].
    *
    * @throws IllegalArgumentException on malformed input.
    */
@@ -167,8 +163,9 @@ object GraphSerializer {
     val prevMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
 
     for (edge in edges) {
-      nextMovesByKey.getOrPut(edge.origin) { mutableListOf() }.add(edge.toDataMove())
-      prevMovesByKey.getOrPut(edge.destination) { mutableListOf() }.add(edge.toDataMove())
+      val held = edge.toDataMove(stamp())
+      nextMovesByKey.getOrPut(edge.origin) { mutableListOf() }.add(held)
+      prevMovesByKey.getOrPut(edge.destination) { mutableListOf() }.add(held)
     }
 
     return nodeEntries.values.map { entry ->
@@ -286,16 +283,17 @@ object GraphSerializer {
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
-    fun toDataMove(): DataMove =
+    /** This edge as a manual hold stamped with [holdStamp]. */
+    fun toDataMove(holdStamp: WriteStamp): DataMove =
       DataMove(
         origin,
         destination,
         move,
         isGood,
+        ownIsGood = isGood,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        originDevice = PLACEHOLDER_ORIGIN_DEVICE,
-        deviceSeq = PLACEHOLDER_DEVICE_SEQ,
+        holdStamp = holdStamp,
       )
   }
 }

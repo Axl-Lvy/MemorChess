@@ -55,7 +55,7 @@ class TestExplorePruneSheet : TestWithKoin() {
     if (index == 0) PositionKey.START_POSITION else PositionKey("prune chain $index")
 
   private fun chainMove(from: Int, to: Int): DataMove =
-    DataMove(chainKey(from), chainKey(to), "m$from-$to", isGood = true)
+    DataMove(chainKey(from), chainKey(to), "m$from-$to", isGood = true, holdStamp = null)
 
   /** Linear chain of [length] nodes from the start position; the first [reviewed] have history. */
   private fun buildDescendantChain(length: Int, reviewed: Int = 0): List<DataNode> =

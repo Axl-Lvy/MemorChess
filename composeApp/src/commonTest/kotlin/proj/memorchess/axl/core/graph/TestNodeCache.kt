@@ -43,10 +43,18 @@ class TestNodeCache {
     )
 
   private fun move(from: PositionKey, san: String, to: PositionKey) =
-    DataMove(origin = from, destination = to, move = san, isGood = true)
+    DataMove(origin = from, destination = to, move = san, isGood = true, holdStamp = null)
 
   private fun edge(from: PositionKey, san: String, to: PositionKey) =
-    Edge(from = from, move = san, to = to, isGood = true, createdAt = now, updatedAt = now)
+    Edge(
+      from = from,
+      move = san,
+      to = to,
+      isGood = true,
+      createdAt = now,
+      updatedAt = now,
+      holdStamp = null,
+    )
 
   private fun row(
     positionKey: PositionKey,

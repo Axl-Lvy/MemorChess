@@ -223,8 +223,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       isDeleted = true,
       ownIsGood = null,
       updatedAt = updatedAt,
-      originDevice = originDevice.value,
-      deviceSeq = deviceSeq.value,
+      holdStamp = WriteStamp(originDevice, deviceSeq),
     )
 
   override suspend fun deleteMove(

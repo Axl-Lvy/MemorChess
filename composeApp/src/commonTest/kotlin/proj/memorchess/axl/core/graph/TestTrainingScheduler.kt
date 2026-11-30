@@ -631,6 +631,7 @@ class TestTrainingScheduler {
       isGood = true,
       createdAt = createdAt,
       updatedAt = createdAt,
+      holdStamp = null,
     )
 
   private fun dataNode(
