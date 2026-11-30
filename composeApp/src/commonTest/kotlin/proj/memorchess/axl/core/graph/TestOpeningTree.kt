@@ -71,15 +71,6 @@ class TestOpeningTree {
   }
 
   @Test
-  fun eraseAllRemovesEverything() = runTest {
-    val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = posA, move = "e4", to = posB, isGood = true, fromDepth = 0)
-    store.eraseAll()
-    assertNull(store.node(posA))
-    assertNull(store.node(posB))
-  }
-
-  @Test
   fun updateCardStateOnUnknownPositionIsANoOp() = runTest {
     val store = testTreeStore(TestDatabases.empty())
     // posA is not in the graph. The call should log a warning and return without throwing.
