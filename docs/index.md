@@ -1,3 +1,57 @@
 # MemorChess developer docs
 
-This overview is being written.
+MemorChess helps a chess player memorize opening lines the way Anki memorizes vocabulary. The player builds a repertoire on a board: for each position, the moves they want to play and the opponent mistakes they want to punish. The app then quizzes them position by position. A position they forget comes back sooner, and a position they know well comes back later.
+
+Everything runs on the device first. The repertoire and the review history live in a local database, so the app works offline and without an account. A player who signs in can sync their data between devices through the MemorChess server.
+
+These pages explain the parts of the code that are hard to work out by reading it: how positions are stored, what the databases look like, how reviews are scheduled, and how sync keeps devices in agreement.
+
+## Modules
+
+```mermaid
+flowchart LR
+    shared["shared<br/>chess engine, PGN parser,<br/>PositionKey, sync and<br/>repertoire wire types"]
+    composeApp["composeApp<br/>UI, position graph, scheduling,<br/>local storage, sync client"]
+    androidApp["androidApp<br/>Android entry point"]
+    server["server<br/>Ktor sync and repertoire API,<br/>PostgreSQL"]
+    e2e["e2e<br/>client against a real server"]
+    micro["microbenchmark"]
+    macro["macrobenchmark"]
+
+    composeApp --> shared
+    server --> shared
+    androidApp --> composeApp
+    e2e --> composeApp
+    e2e -- test fixtures --> server
+    e2e --> shared
+    micro --> composeApp
+    macro -. benchmarks .-> androidApp
+```
+
+| Module | What it holds |
+|---|---|
+| `shared` | Pure Kotlin Multiplatform code with no Compose and no Room: the chess engine (`core/engine`), the PGN parser (`core/pgn`), `PositionKey` and the published repertoire wire types (`core/data`), and the sync wire types and conflict rules (`core/sync`). |
+| `composeApp` | The app itself, for Android, iOS, JVM desktop and the browser (wasmJs): the UI, the position graph, scheduling, local storage and the sync client. |
+| `androidApp` | The Android application that packages `composeApp`. |
+| `server` | A Ktor server on the JVM, backed by PostgreSQL. It stores synced data and hosts the published repertoire catalog. When it is given a static directory, it also serves the compiled browser app. |
+| `e2e` | Tests that run the real client against a real server. The server starts inside the test JVM from the server's test fixtures, and PostgreSQL runs in Docker. |
+| `microbenchmark`, `macrobenchmark` | JVM micro-benchmarks of hot code paths such as `GameEngine` and `PositionKey`, and Android benchmarks of the installed `androidApp`. |
+
+`shared` exists because the server must agree with the client on what a position is and on how sync conflicts resolve. Code that both sides need lives there, under the same package names that `composeApp` uses. Kotlin `internal` does not cross module boundaries, so anything `composeApp` uses from `shared` is `public`.
+
+## Platforms and storage
+
+`composeApp` targets four platforms. Android, iOS and desktop share the `nonJsMain` source set, which stores data in Room on SQLite. The browser target has no SQL database and stores data in IndexedDB instead. The graph and scheduling code reach storage through one interface, `DatabaseQueryManager`, so they never know which database they use. A second, smaller interface, `DailyActivityStore`, records daily training activity and also has one implementation per platform family. [Database schemas](database.md) describes each store.
+
+## Reading order
+
+1. [Position graph](position-graph.md): how a repertoire is stored as positions and moves, and why the same position reached by different move orders is one node.
+2. [Database schemas](database.md): the Room, IndexedDB and server tables that hold the graph, the review state and the sync bookkeeping.
+3. [Training & scheduling](training.md): what one flashcard is, when it comes back, and how the next card is picked.
+4. [Sync](sync.md): how changes leave a device, how the server merges them, and how other devices catch up.
+
+The [Decisions](adr/0001-three-tier-ci-checks.md) section holds the architecture decision records.
+
+## Running the project
+
+[CONTRIBUTING.md](https://github.com/Axl-Lvy/MemorChess/blob/master/CONTRIBUTING.md) covers formatting, pull requests and tests. The command list in [CLAUDE.md](https://github.com/Axl-Lvy/MemorChess/blob/master/CLAUDE.md) shows how to run each target, the server and the benchmarks.
