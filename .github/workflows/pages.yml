@@ -1,70 +1,27 @@
-# Publishes the GitHub Pages site: the code provenance report at the root, the
-# benchmark history page under benchmarks/, which loads its data from the
-# benchmark-data branch at view time, and the developer docs under docs/.
+# Publishes the GitHub Pages site built by pages-build.yml. The benchmark history
+# page loads its data from the benchmark-data branch at view time. Pull requests
+# build the site through check.yml instead.
 name: GitHub Pages
 
 on:
   push:
     branches:
       - master
-  pull_request:
-    paths:
-      - '.github/scripts/code_provenance*'
-      - '.github/scripts/test_*.py'
-      - '.github/scripts/benchmark_history_page.html'
-      - '.github/scripts/build_benchmark_history.py'
-      - '.github/scripts/extract_benchmark_summary.py'
-      - '.github/workflows/pages.yml'
-      - '.github/agent/**'
-      - 'docs/**'
-      - 'mkdocs.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('provenance-pr-{0}', github.event.pull_request.number) || 'pages' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # git blame needs the whole history.
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.15'
-
-      - name: Test the scripts
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
-
-      - name: Test the agent runner
-        run: python3 -m unittest discover -s .github/agent -t .github/agent -p 'test_*.py'
-
-      - name: Build the report
-        run: python3 .github/scripts/code_provenance.py _site
-
-      - name: Add the benchmark history page
-        run: mkdir -p _site/benchmarks && cp .github/scripts/benchmark_history_page.html _site/benchmarks/index.html
-
-      - name: Build the developer docs
-        run: |
-          pip install -r docs/requirements.txt
-          zensical build --strict
-          cp -r build/docs-site _site/docs
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
+    uses: ./.github/workflows/pages-build.yml
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
