@@ -126,12 +126,11 @@ private fun FileButtonsRow(
             val file =
               FileKit.openFilePicker(type = FileKitType.File("memorchess")) ?: return@launch
             // Parsed before the confirmation, so a malformed file reaches the catch below instead
-            // of
-            // failing in the confirm callback's own coroutine.
-            val nodes = GraphSerializer.deserialize(file.readString())
+            // of failing in the confirm callback's own coroutine.
+            val graph = GraphSerializer.parse(file.readString())
             dlg.show(getString(Res.string.settings_import_confirm, file.name)) {
               // Goes through TreeStore, so the import is stamped with this device and synced.
-              coroutineScope.launch { treeStore.importNodes(nodes) }
+              coroutineScope.launch { treeStore.importGraph(graph) }
             }
           } catch (e: IllegalArgumentException) {
             Logger.e("Import failed", e)

@@ -23,7 +23,9 @@ import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceIdentity
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 class TestNodeEntitiesDataBase {
   private lateinit var nodeEntityDao: NodeEntityDao
@@ -50,7 +52,13 @@ class TestNodeEntitiesDataBase {
       nodeEntityDao.insertNodeAndMoves(
         listOf(
           NodeWithMoves.convertToEntity(
-            DataNode(game.toPositionKey(), PreviousAndNextMoves(), CardStateFactory.new()),
+            DataNode(
+              game.toPositionKey(),
+              PreviousAndNextMoves(),
+              CardStateFactory.new(),
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
+            ),
           ),
         ),
       )
@@ -70,7 +78,13 @@ class TestNodeEntitiesDataBase {
       nodeEntityDao.insertNodeAndMoves(
         listOf(
           NodeWithMoves.convertToEntity(
-            DataNode(game.toPositionKey(), PreviousAndNextMoves(), CardStateFactory.new()),
+            DataNode(
+              game.toPositionKey(),
+              PreviousAndNextMoves(),
+              CardStateFactory.new(),
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
+            ),
           ),
         ),
       )
@@ -100,9 +114,18 @@ class TestNodeEntitiesDataBase {
         PreviousAndNextMoves(listOf(), listOf(linkMove.toStoredMove())),
         CardStateFactory.new(),
         0,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
     val childNode =
-      DataNode(game.toPositionKey(), PreviousAndNextMoves(), CardStateFactory.new(), 0)
+      DataNode(
+        game.toPositionKey(),
+        PreviousAndNextMoves(),
+        CardStateFactory.new(),
+        0,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
     val identity = DeviceIdentity.ephemeral()
     runBlocking {
       nodeEntityDao.insertNodeAndMoves(listOf(NodeWithMoves.convertToEntity(rootNode)))
@@ -111,7 +134,7 @@ class TestNodeEntitiesDataBase {
         PositionKeyCodec.encode(childNode.positionKey),
         now,
         identity.originDevice.value,
-        identity.nextDeviceSeq(),
+        identity.nextDeviceSeq().value,
       )
       retrievedNodes = nodeEntityDao.getNodesPage(PAGE_LIMIT)
     }
@@ -128,3 +151,5 @@ class TestNodeEntitiesDataBase {
     const val PAGE_LIMIT = 100
   }
 }
+
+private val TEST_DEVICE = DeviceId("test-device")

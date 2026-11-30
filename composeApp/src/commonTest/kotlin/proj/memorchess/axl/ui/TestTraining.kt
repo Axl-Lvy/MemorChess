@@ -30,6 +30,8 @@ import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
 import proj.memorchess.axl.test_util.getTileDescription
@@ -78,7 +80,7 @@ class TestTraining : TestWithKoin() {
 
     engine.playSanMove("e4")
     val e4Pos = engine.toPositionKey()
-    val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true)
+    val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true, holdStamp = null)
 
     // hasGoodOutgoing makes the card trainable; the scheduler filters on it.
     val testNode =
@@ -89,6 +91,8 @@ class TestTraining : TestWithKoin() {
         // Root node: the new card queue sorts by ascending depth.
         depth = 0,
         hasGoodOutgoing = true,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     database.insertNodes(testNode)
@@ -303,10 +307,10 @@ class TestTraining : TestWithKoin() {
 
       engine.playSanMove("e4")
       val e4Pos = engine.toPositionKey()
-      val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true)
+      val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true, holdStamp = null)
       engine.playSanMove("e5")
       val e5Pos = engine.toPositionKey()
-      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true)
+      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true, holdStamp = null)
 
       // Create the node with the move
       val testNode =
@@ -316,6 +320,8 @@ class TestTraining : TestWithKoin() {
           dueNowFromLastWeek(),
           depth = 1,
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       resetDatabase()
       database.insertNodes(testNode)
@@ -352,9 +358,9 @@ class TestTraining : TestWithKoin() {
       val e4Pos = engine.toPositionKey()
       engine.playSanMove("e5")
       val e5Pos = engine.toPositionKey()
-      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true)
+      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true, holdStamp = null)
       engine.playSanMove("Nf3")
-      val nf3Move = DataMove(e5Pos, engine.toPositionKey(), "Nf3", isGood = true)
+      val nf3Move = DataMove(e5Pos, engine.toPositionKey(), "Nf3", isGood = true, holdStamp = null)
       val whiteToMoveNode =
         DataNode(
           positionKey = e5Pos,
@@ -362,6 +368,8 @@ class TestTraining : TestWithKoin() {
           dueNowFromLastWeek(),
           depth = 2,
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       resetDatabase()
       database.insertNodes(whiteToMoveNode)
@@ -387,13 +395,15 @@ class TestTraining : TestWithKoin() {
       val startPosition = engine.toPositionKey()
       engine.playSanMove("h8=Q+")
       val endPosition = engine.toPositionKey()
-      val startMove = DataMove(startPosition, endPosition, "h8=Q", isGood = true)
+      val startMove = DataMove(startPosition, endPosition, "h8=Q", isGood = true, holdStamp = null)
       val node =
         DataNode(
           positionKey = startPosition,
           PreviousAndNextMoves(listOf(), listOf(startMove)),
           dueNowFromLastWeek(),
           hasGoodOutgoing = true,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
         )
       database.eraseAll()
       database.insertNodes(node)

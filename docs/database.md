@@ -118,7 +118,7 @@ erDiagram
     }
 ```
 
-The diagram leaves out some columns. Every synced row also has `updatedAt`, `originDevice` and `deviceSeq`. The node row also has `lastReview`, `firstReview`, `reps`, `lapses`, `step` and `createdAt`, and the move row also has `createdAt`.
+The diagram leaves out some columns. Every synced row also has `updatedAt`, `originDevice` and `deviceSeq`. On a move, `originDevice` and `deviceSeq` belong to the user's manual hold: a move with no manual hold stores `""` and `0`, and the mapper reads it back as no stamp. The node row also has `lastReview`, `firstReview`, `reps`, `lapses`, `step` and `createdAt`, and the move row also has `createdAt`.
 
 | Table | Purpose |
 |---|---|
@@ -230,7 +230,7 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 | Concept | Room / IndexedDB | Server | Synced |
 |---|---|---|---|
 | Position and its card state | `NodeEntity` / `nodes` | `position` + `user_node` | Yes, except `depth`, `hasGoodOutgoing` and `createdAt` |
-| Move | `MoveEntity` / `moves` | `move_edge` + `user_edge` | Yes, except `isGood` and `createdAt`. `user_edge.is_good` carries `ownIsGood`. A stamped move without an own marking is pushed as a deleted row. A move that no device ever stamped is not pushed. |
+| Move | `MoveEntity` / `moves` | `move_edge` + `user_edge` | Yes, except `isGood` and `createdAt`. `user_edge.is_good` carries `ownIsGood`. A stamped move without an own marking is pushed as a deleted row. A move with no manual hold has no stamp and is not pushed. |
 | Repertoire | `RepertoireEntity` / `repertoires` | `user_repertoire` | Yes |
 | Move in a repertoire | `EdgeRepertoireTagEntity` / `edgeRepertoireTags` | `user_edge_repertoire_tag` | Yes |
 | Setting | `Settings` library, not a table | `user_setting` | Not yet. The client skips settings on push and does not apply pulled ones. |

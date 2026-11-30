@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -58,7 +59,7 @@ internal class TestSyncStorePushBatching {
             isDeleted = false,
             updatedAt = at,
             originDevice = DeviceId("device-a"),
-            deviceSeq = seq,
+            deviceSeq = DeviceSeq(seq),
           )
         },
       edges =
@@ -71,7 +72,7 @@ internal class TestSyncStorePushBatching {
             isDeleted = false,
             updatedAt = at,
             originDevice = DeviceId("device-a"),
-            deviceSeq = seq,
+            deviceSeq = DeviceSeq(seq),
           )
         },
       settings =
@@ -82,7 +83,7 @@ internal class TestSyncStorePushBatching {
             isDeleted = false,
             updatedAt = at,
             originDevice = DeviceId("device-a"),
-            deviceSeq = seq,
+            deviceSeq = DeviceSeq(seq),
           )
         },
       repertoires =
@@ -94,7 +95,7 @@ internal class TestSyncStorePushBatching {
             isDeleted = false,
             updatedAt = at,
             originDevice = DeviceId("device-a"),
-            deviceSeq = seq,
+            deviceSeq = DeviceSeq(seq),
           )
         },
       tags =
@@ -109,7 +110,7 @@ internal class TestSyncStorePushBatching {
               isDeleted = false,
               updatedAt = at,
               originDevice = DeviceId("device-a"),
-              deviceSeq = seq,
+              deviceSeq = DeviceSeq(seq),
             )
           },
       device = DEVICE,
@@ -163,7 +164,7 @@ internal class TestSyncStorePushBatching {
         false,
         serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 1,
+        deviceSeq = DeviceSeq(1),
       )
     val newer =
       SettingSyncRow(
@@ -172,7 +173,7 @@ internal class TestSyncStorePushBatching {
         false,
         serverNow,
         originDevice = DeviceId("device-a"),
-        deviceSeq = 2,
+        deviceSeq = DeviceSeq(2),
       )
     val together = newUser()
     val apart = newUser()

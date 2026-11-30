@@ -2,6 +2,8 @@ package proj.memorchess.axl.core.data
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /**
  * A repertoire's tag on an edge. An edge can carry one tag per repertoire it belongs to.
@@ -16,6 +18,6 @@ data class DataEdgeRepertoireTag(
   val isGood: Boolean? = null,
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: DeviceId,
+  val deviceSeq: DeviceSeq,
 )

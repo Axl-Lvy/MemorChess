@@ -4,14 +4,16 @@ import com.russhwolf.settings.Settings
 import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceIdentity
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** The sync fields of one setting key. */
 internal data class SettingSyncMetadata(
   val isDeleted: Boolean,
   val updatedAt: Instant,
-  val originDevice: String,
-  val deviceSeq: Long,
+  val originDevice: DeviceId,
+  val deviceSeq: DeviceSeq,
 )
 
 /** Sync metadata for setting keys, stored beside each setting's value. */
@@ -28,7 +30,7 @@ class SettingSyncMetadataStore(
    * Stamps [key] as written now by this device. Returns the allocated `deviceSeq`, so the caller
    * can queue an outbox entry with the same sequence.
    */
-  fun stamp(key: String, isDeleted: Boolean = false): Long {
+  fun stamp(key: String, isDeleted: Boolean = false): DeviceSeq {
     while (!lock.tryLock()) {
       /* spin: the critical section is one deviceSeq allocation plus four Settings writes */
     }
@@ -36,7 +38,7 @@ class SettingSyncMetadataStore(
       val seq = deviceIdentity.nextDeviceSeq()
       settings.putBoolean(isDeletedKey(key), isDeleted)
       settings.putString(originDeviceKey(key), deviceIdentity.originDevice.value)
-      settings.putLong(deviceSeqKey(key), seq)
+      settings.putLong(deviceSeqKey(key), seq.value)
       // Written last: read() gates on updatedAt, so a crash mid-stamp leaves the old value visible.
       settings.putInstant(updatedAtKey(key), DateUtil.now())
       return seq
@@ -48,11 +50,13 @@ class SettingSyncMetadataStore(
   /** Reads [key]'s sync metadata, or `null` when it has never been [stamp]ed. */
   internal fun read(key: String): SettingSyncMetadata? {
     val updatedAt = settings.getInstantOrNull(updatedAtKey(key)) ?: return null
+    val originDevice = settings.getStringOrNull(originDeviceKey(key)) ?: return null
+    val deviceSeq = settings.getLongOrNull(deviceSeqKey(key)) ?: return null
     return SettingSyncMetadata(
       isDeleted = settings.getBoolean(isDeletedKey(key), false),
       updatedAt = updatedAt,
-      originDevice = settings.getString(originDeviceKey(key), ""),
-      deviceSeq = settings.getLong(deviceSeqKey(key), 0L),
+      originDevice = DeviceId(originDevice),
+      deviceSeq = DeviceSeq(deviceSeq),
     )
   }
 

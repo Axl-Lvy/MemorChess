@@ -132,7 +132,7 @@ class SyncApiClient(
   suspend fun erase(
     accessToken: AccessToken,
     deviceId: DeviceId,
-    deviceSeq: Long,
+    deviceSeq: DeviceSeq,
   ): SyncEraseOutcome {
     return try {
       val response: HttpResponse =

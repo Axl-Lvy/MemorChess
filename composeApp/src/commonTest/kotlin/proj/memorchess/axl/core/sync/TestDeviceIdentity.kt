@@ -18,12 +18,24 @@ class TestDeviceIdentity {
   }
 
   @kotlin.test.Test
+  fun `nextStamp carries this device and a fresh seq`() = runTest {
+    val identity = DeviceIdentity.ephemeral()
+
+    val first = identity.nextStamp()
+    val second = identity.nextStamp()
+
+    first.originDevice shouldBe identity.originDevice
+    second.originDevice shouldBe identity.originDevice
+    second.deviceSeq.value shouldBeGreaterThan first.deviceSeq.value
+  }
+
+  @kotlin.test.Test
   fun `the first allocated sequence is exactly one and never zero`() = runTest {
     val identity = DeviceIdentity.ephemeral()
 
     val first = identity.nextDeviceSeq()
 
-    first shouldBeExactly 1L
+    first.value shouldBeExactly 1L
   }
 
   @kotlin.test.Test
@@ -34,9 +46,9 @@ class TestDeviceIdentity {
     val second = identity.nextDeviceSeq()
     val third = identity.nextDeviceSeq()
 
-    first shouldBeExactly 1L
-    second shouldBeExactly 2L
-    third shouldBeExactly 3L
+    first.value shouldBeExactly 1L
+    second.value shouldBeExactly 2L
+    third.value shouldBeExactly 3L
   }
 
   @kotlin.test.Test
@@ -72,7 +84,7 @@ class TestDeviceIdentity {
       val second = DeviceIdentity.persisted(settings)
 
       // Only block boundaries persist, so a fresh instance resumes above every handed-out number.
-      second.nextDeviceSeq() shouldBeGreaterThan lastAllocated
+      second.nextDeviceSeq().value shouldBeGreaterThan lastAllocated.value
     }
 
   @kotlin.test.Test
@@ -104,6 +116,6 @@ class TestDeviceIdentity {
 
     val next = identity.nextDeviceSeq()
 
-    next shouldBeExactly 1_000_000_000_001L
+    next.value shouldBeExactly 1_000_000_000_001L
   }
 }
