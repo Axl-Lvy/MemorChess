@@ -31,6 +31,11 @@
   --mc-progress-soft: #B4F5421F;
   --mc-streak: #FF4FA3;
   --mc-shadow: #1A1030;
+  /* The search overlay reads these as space-separated RGB triplets. */
+  --color-backdrop: 18 10 34;
+  --color-background: 30 19 56;
+  --color-background-subtle: 46 29 82;
+  --color-foreground: 248 244 255;
 }
 
 [data-md-color-scheme="default"] {
@@ -54,6 +59,10 @@
   --mc-progress-soft: #6D28D91A;
   --mc-streak: #B01463;
   --mc-shadow: #1A103014;
+  --color-backdrop: 244 240 255;
+  --color-background: 255 255 255;
+  --color-background-subtle: 237 228 255;
+  --color-foreground: 26 16 48;
 }
 
 [data-md-color-scheme] {
@@ -522,6 +531,18 @@ body {
   border-radius: var(--mc-r-md);
   background: color-mix(in srgb, var(--mc-panel) 88%, transparent);
   cursor: default;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.mc-viewport:hover .mc-controls,
+.mc-controls:focus-within,
+dialog.mc-popup .mc-controls {
+  opacity: 1;
+}
+@media (hover: none) {
+  .mc-controls {
+    opacity: 1;
+  }
 }
 .mc-controls .mc-btn {
   width: 28px;

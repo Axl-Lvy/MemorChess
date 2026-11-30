@@ -21,9 +21,11 @@
     ["", "", ""],
   ];
 
-  /** Fits the card width, but never below 75 % so labels stay readable. */
-  function inlineScale(viewportWidth, diagramWidth) {
-    return Math.max(MIN_INLINE_SCALE, Math.min(1, (viewportWidth - PAD * 2) / diagramWidth));
+  /** Fits the whole diagram in the card, but never below 75 % so labels stay readable. */
+  function inlineScale(viewportWidth, diagramWidth, diagramHeight) {
+    const fitWidth = (viewportWidth - PAD * 2) / diagramWidth;
+    const fitHeight = (MAX_INLINE_HEIGHT - PAD * 2) / diagramHeight;
+    return Math.max(MIN_INLINE_SCALE, Math.min(1, fitWidth, fitHeight));
   }
 
   class PanZoom {
@@ -141,7 +143,7 @@
         this.x = (w - this.width * this.scale) / 2;
         this.y = this.height * this.scale < h ? (h - this.height * this.scale) / 2 : PAD;
       } else {
-        this.scale = inlineScale(w, this.width);
+        this.scale = inlineScale(w, this.width, this.height);
         this.x = Math.max(PAD, (w - this.width * this.scale) / 2);
         this.y = PAD;
       }
@@ -182,7 +184,7 @@
   window.mcDiagrams.onRender((figure, svg) => {
     const viewport = figure.querySelector(".mc-viewport");
     const box = svg.viewBox.baseVal;
-    const scale = inlineScale(viewport.clientWidth, box.width);
+    const scale = inlineScale(viewport.clientWidth, box.width, box.height);
     viewport.style.height = `${Math.min(MAX_INLINE_HEIGHT, box.height * scale + PAD * 2)}px`;
     figure.mcSvgSource = svg.cloneNode(true);
     new PanZoom(viewport, svg, { wheelNeedsCtrl: true, start: "inline" });
