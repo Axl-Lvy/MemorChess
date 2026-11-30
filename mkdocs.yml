@@ -20,6 +20,11 @@ nav:
       - adr/0002-toolchain-version-holds.md
 
 theme:
+  logo: assets/images/logo.svg
+  favicon: assets/images/logo.svg
+  font:
+    text: Nunito
+    code: JetBrains Mono
   features:
     - navigation.instant
     - navigation.sections
@@ -28,14 +33,24 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
+
+extra_css:
+  - assets/stylesheets/kinetic.css
+
+extra_javascript:
+  - assets/javascripts/brand.js
 
 markdown_extensions:
   - admonition
