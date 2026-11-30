@@ -87,6 +87,24 @@ class TestSyncApplier {
   }
 
   @Test
+  fun eraseAllWipesTheDatabaseAndTheCache() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
+    val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
+    applier.applyNode(row("a"))
+    applier.applyNode(row("b"))
+    cache.resolve(PositionKey("a"))
+    cache.resolve(PositionKey("b"))
+
+    applier.eraseAll()
+
+    database.getPositionIncludingDeleted(PositionKey("a")) shouldBe null
+    database.getPositionIncludingDeleted(PositionKey("b")) shouldBe null
+    cache.peek(PositionKey("a")) shouldBe null
+    cache.peek(PositionKey("b")) shouldBe null
+  }
+
+  @Test
   fun applyMoveOnExistingEndpointsWritesAndFlipsHasGoodOutgoing() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))

@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.RepertoireTagStore
 import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.interactions.LinesExplorer
+import proj.memorchess.axl.core.sync.SyncApplier
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.getGames
 
@@ -14,9 +15,10 @@ class TestLinesExplorerJvm : TestWithKoin() {
   private lateinit var interactionsManager: LinesExplorer
   private val treeStore: TreeStore by inject()
   private val tagStore: RepertoireTagStore by inject()
+  private val syncApplier: SyncApplier by inject()
 
   override suspend fun setUp() {
-    treeStore.eraseAll()
+    syncApplier.eraseAll()
     interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
     interactionsManager.initState()
   }
@@ -25,7 +27,7 @@ class TestLinesExplorerJvm : TestWithKoin() {
   fun testManyGames() = test {
     val gameList = getGames().shuffled().take(10)
     gameList.forEach { game ->
-      treeStore.eraseAll()
+      syncApplier.eraseAll()
       interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
       interactionsManager.initState()
       val refEngine = GameEngine()
