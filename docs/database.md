@@ -23,7 +23,7 @@ flowchart TB
 - [`getPlatformSpecificLocalDatabase()`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/LocalDatabase.kt) is an `expect` function. Each platform's `actual` picks the implementation.
 - [`InMemoryDatabaseQueryManager`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/InMemoryDatabaseQueryManager.kt) backs graphs that must not touch the real database, such as the read-only repertoire viewer. It behaves like the platform stores: a delete leaves a tombstone, and an insert merges move maps.
 - Two smaller stores sit beside `DatabaseQueryManager`, each with its own interface and one implementation per platform family. [`DailyActivityStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DailyActivityStore.kt) records one row per calendar day for the streak. [`ExplorerCache`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/explorer/ExplorerCache.kt) keeps Lichess opening explorer responses. Neither is synced.
-- App settings do not live in these databases. They use the key-value `Settings` library. A setting change still goes into the outbox, so settings sync like rows do.
+- App settings do not live in these databases. They use the key-value `Settings` library. A setting change still marks its key in the outbox, but settings are not synced yet: the sync engine skips setting keys when it pushes. See [Sync](sync.md).
 
 ## The client model
 
@@ -211,7 +211,7 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 | Move | `MoveEntity` / `moves` | `move_edge` + `user_edge` | Yes, except `isGood` and `createdAt`. `user_edge.is_good` carries `ownIsGood`. A stamped move without an own marking is pushed as a deleted row. A move that no device ever stamped is not pushed. |
 | Repertoire | `RepertoireEntity` / `repertoires` | `user_repertoire` | Yes |
 | Move in a repertoire | `EdgeRepertoireTagEntity` / `edgeRepertoireTags` | `user_edge_repertoire_tag` | Yes |
-| Setting | `Settings` library, not a table | `user_setting` | Yes |
+| Setting | `Settings` library, not a table | `user_setting` | Not yet. The client skips settings on push and does not apply pulled ones. |
 | Trainable projection | `NodeRepertoireTrainableEntity` / `nodeRepertoireTrainable` | none | No, derived locally |
 | Outbox | `OutboxEntryEntity` / `outbox` | none | No, it drives the push |
 | Daily activity | `DailyActivityEntity` / `dailyActivity` | none | No |
