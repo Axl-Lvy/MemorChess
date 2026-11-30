@@ -15,7 +15,9 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.BoardLocation
+import proj.memorchess.axl.core.engine.BoardMove
 import proj.memorchess.axl.core.engine.GameEngine
+import proj.memorchess.axl.core.graph.Node
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.graph.RepertoireTagStore
 import proj.memorchess.axl.core.graph.TreeStore
@@ -340,6 +342,84 @@ class TestSingleMoveTrainer : TestWithKoin() {
       lastPlayedSquare = played
       lastCorrectSquare = correct
     }
+  }
+
+  @Test fun theFirstCardHasNoLastMove() = test { singleMoveTrainer.lastMove.shouldBeNull() }
+
+  @Test
+  fun theMovePlayedByTheUserIsTheLastMove() = test {
+    clickOnTile("e2")
+    clickOnTile("e4")
+
+    singleMoveTrainer.lastMove shouldBe BoardMove(BoardLocation(1, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun aWrongMoveIsTheLastMoveUntilTheRetry() = test {
+    clickOnTile("d2")
+    clickOnTile("d4")
+
+    singleMoveTrainer.lastMove shouldBe BoardMove(BoardLocation(1, 3), BoardLocation(3, 3))
+
+    singleMoveTrainer.retry()
+
+    singleMoveTrainer.lastMove.shouldBeNull()
+  }
+
+  @Test
+  fun aCardReachedByAKnownMoveShowsThatMoveAsTheLastMove() = test {
+    val startPosition = testNode.positionKey
+    val afterE4 = afterE4Node()
+
+    singleMoveTrainer.updateNode(afterE4, arrivedFrom = startPosition)
+
+    singleMoveTrainer.lastMove shouldBe BoardMove(BoardLocation(1, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun aRetryKeepsTheMoveThatReachedTheCard() = test {
+    val afterE4 = afterE4Node()
+    singleMoveTrainer.updateNode(afterE4, arrivedFrom = testNode.positionKey)
+    singleMoveTrainer.clickOnTile(Pair(6, 4))
+    singleMoveTrainer.clickOnTile(Pair(4, 4))
+
+    singleMoveTrainer.retry()
+
+    singleMoveTrainer.lastMove shouldBe BoardMove(BoardLocation(1, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun aCardReachedFromAnUnrelatedPositionHasNoLastMove() = test {
+    val afterE4 = afterE4Node()
+    val unrelated = GameEngine().apply { playSanMove("d4") }.toPositionKey()
+
+    singleMoveTrainer.updateNode(afterE4, arrivedFrom = unrelated)
+
+    singleMoveTrainer.lastMove.shouldBeNull()
+  }
+
+  @Test
+  fun aNewCardWithoutAPredecessorClearsTheLastMove() = test {
+    clickOnTile("e2")
+    clickOnTile("e4")
+    val afterE4 = afterE4Node()
+
+    singleMoveTrainer.updateNode(afterE4)
+
+    singleMoveTrainer.lastMove.shouldBeNull()
+  }
+
+  private suspend fun afterE4Node(): Node {
+    val e4Position = GameEngine().apply { playSanMove("e4") }.toPositionKey()
+    val enteringMove = DataMove(testNode.positionKey, e4Position, "e4", isGood = true)
+    database.insertNodes(
+      DataNode(
+        e4Position,
+        PreviousAndNextMoves(listOf(enteringMove), listOf()),
+        testNode.cardState,
+      ),
+    )
+    return checkNotNull(treeStore.node(e4Position))
   }
 
   private suspend fun storedCard(): CardState =
