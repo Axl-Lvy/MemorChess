@@ -70,16 +70,16 @@ After the player plays the answer, the board asks `nextAfter` first. It starts f
 
 ```mermaid
 flowchart TD
-    answered["Card answered"] --> after{"nextAfter:<br/>caps allow and eligible<br/>card on the current line?"}
-    after -- yes --> show["Show it"]
-    after -- no --> t1{"Learning card<br/>due now?"}
-    t1 -- yes --> show
-    t1 -- no --> t2{"Total cap left and<br/>review card due today?"}
-    t2 -- yes --> show
-    t2 -- no --> t3{"New and total caps left and<br/>new card available?"}
-    t3 -- yes --> show
-    t3 -- no --> t4{"Learning card<br/>due later?"}
-    t4 -- yes --> show
+    answered["Card answered"] --> after(["nextAfter: caps allow and an<br/>eligible card on the current line?"])
+    after -- yes --> s0["Show the card on the line"]
+    after -- no --> t1(["1. Learning card due now?"])
+    t1 -- yes --> s1["Show it (no cap)"]
+    t1 -- no --> t2(["2. Total cap left and<br/>review card due today?"])
+    t2 -- yes --> s2["Show the shallowest"]
+    t2 -- no --> t3(["3. New and total caps left<br/>and new card available?"])
+    t3 -- yes --> s3["Show the shallowest, oldest"]
+    t3 -- no --> t4(["4. Learning card due later?"])
+    t4 -- yes --> s4["Show it (no cap)"]
     t4 -- no --> done["Nothing left today"]
 ```
 
