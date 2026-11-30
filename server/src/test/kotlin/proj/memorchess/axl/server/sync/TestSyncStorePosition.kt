@@ -10,6 +10,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.Revision
 import proj.memorchess.axl.core.sync.SettingSyncRow
@@ -37,7 +38,7 @@ internal class TestSyncStorePosition {
       isDeleted = false,
       updatedAt = now,
       originDevice = DEVICE,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun node(suffix: String) =
@@ -55,7 +56,7 @@ internal class TestSyncStorePosition {
       isDeleted = false,
       updatedAt = now,
       originDevice = DEVICE,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   /** A fresh user with one registered device and [rows] already pushed. */

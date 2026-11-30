@@ -14,6 +14,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** Room-backed soft-delete and sync outbox coverage, on an isolated SQLite database. */
 class TestRoomOutboxAndSoftDelete {
@@ -35,13 +38,19 @@ class TestRoomOutboxAndSoftDelete {
   fun softDeletingANodeStampsUpdatedAt() = runTest {
     val key = PositionKey("k1")
     manager.insertNodes(
-      DataNode(key, PreviousAndNextMoves(emptyList(), emptyList()), CardStateFactory.new()),
+      DataNode(
+        key,
+        PreviousAndNextMoves(emptyList(), emptyList()),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
 
     manager.deletePosition(
       key,
-      originDevice = "device-a",
-      deviceSeq = 7L,
+      originDevice = DeviceId("device-a"),
+      deviceSeq = DeviceSeq(7L),
       updatedAt = Instant.fromEpochSeconds(1_000),
     )
 
@@ -51,9 +60,16 @@ class TestRoomOutboxAndSoftDelete {
   @Test
   fun reAddingASoftDeletedNodeRevivesItAsLive() = runTest {
     val key = PositionKey("k1")
-    val node = DataNode(key, PreviousAndNextMoves(emptyList(), emptyList()), CardStateFactory.new())
+    val node =
+      DataNode(
+        key,
+        PreviousAndNextMoves(emptyList(), emptyList()),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
     manager.insertNodes(node)
-    manager.deletePosition(key, "device-a", 1L, Instant.fromEpochSeconds(1))
+    manager.deletePosition(key, DeviceId("device-a"), DeviceSeq(1L), Instant.fromEpochSeconds(1))
 
     manager.insertNodes(node)
 
@@ -64,43 +80,43 @@ class TestRoomOutboxAndSoftDelete {
   fun markDirtyThenGetOutboxRoundTripsThroughRoom() = runTest {
     val key = DirtyKey.NodeKey(PositionKey("k1"))
 
-    manager.markDirty(key, 1L)
+    manager.markDirty(key, DeviceSeq(1L))
 
-    manager.getOutbox() shouldBe listOf(OutboxEntry(key, 1L))
+    manager.getOutbox() shouldBe listOf(OutboxEntry(key, DeviceSeq(1L)))
   }
 
   @Test
   fun reMarkingTheSameKeyDirtyKeepsTheHigherSequenceAndDoesNotDuplicateTheRow() = runTest {
     val key = DirtyKey.EdgeKey(PositionKey("k1"), PositionKey("k2"))
 
-    manager.markDirty(key, 1L)
-    manager.markDirty(key, 2L)
+    manager.markDirty(key, DeviceSeq(1L))
+    manager.markDirty(key, DeviceSeq(2L))
 
-    manager.getOutbox() shouldBe listOf(OutboxEntry(key, 2L))
+    manager.getOutbox() shouldBe listOf(OutboxEntry(key, DeviceSeq(2L)))
   }
 
   @Test
   fun clearDirtyRemovesExactlyTheClearedKeys() = runTest {
     val kept = DirtyKey.SettingKey("appTheme")
     val cleared = DirtyKey.NodeKey(PositionKey("k1"))
-    manager.markDirty(kept, 1L)
-    manager.markDirty(cleared, 1L)
+    manager.markDirty(kept, DeviceSeq(1L))
+    manager.markDirty(cleared, DeviceSeq(1L))
 
-    manager.clearDirty(listOf(OutboxEntry(cleared, 1L)))
+    manager.clearDirty(listOf(OutboxEntry(cleared, DeviceSeq(1L))))
 
-    manager.getOutbox() shouldBe listOf(OutboxEntry(kept, 1L))
+    manager.getOutbox() shouldBe listOf(OutboxEntry(kept, DeviceSeq(1L)))
   }
 
   @Test
   fun clearDirtySurvivesAMarkThatLandsAfterTheEntryWasRead() = runTest {
     val key = DirtyKey.NodeKey(PositionKey("k1"))
-    manager.markDirty(key, 1L)
+    manager.markDirty(key, DeviceSeq(1L))
     val read = manager.getOutbox()
 
-    manager.markDirty(key, 2L)
+    manager.markDirty(key, DeviceSeq(2L))
     manager.clearDirty(read)
 
-    manager.getOutbox() shouldBe listOf(OutboxEntry(key, 2L))
+    manager.getOutbox() shouldBe listOf(OutboxEntry(key, DeviceSeq(2L)))
   }
 
   @Test
@@ -111,11 +127,11 @@ class TestRoomOutboxAndSoftDelete {
     val repertoire = DirtyKey.RepertoireKey("italian-game")
     val tag = DirtyKey.TagKey(PositionKey("k1"), PositionKey("k2"), "italian-game")
 
-    manager.markDirty(node, 1L)
-    manager.markDirty(edge, 1L)
-    manager.markDirty(setting, 1L)
-    manager.markDirty(repertoire, 1L)
-    manager.markDirty(tag, 1L)
+    manager.markDirty(node, DeviceSeq(1L))
+    manager.markDirty(edge, DeviceSeq(1L))
+    manager.markDirty(setting, DeviceSeq(1L))
+    manager.markDirty(repertoire, DeviceSeq(1L))
+    manager.markDirty(tag, DeviceSeq(1L))
 
     manager.getOutbox().map { it.key } shouldContainExactlyInAnyOrder
       listOf(node, edge, setting, repertoire, tag)
@@ -130,6 +146,8 @@ class TestRoomOutboxAndSoftDelete {
         name = "Italian Game",
         color = null,
         updatedAt = Instant.fromEpochSeconds(1_000),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     manager.insertRepertoire(repertoire)
@@ -149,6 +167,8 @@ class TestRoomOutboxAndSoftDelete {
         repertoireId = "italian-game",
         move = "e4",
         updatedAt = Instant.fromEpochSeconds(1_000),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     manager.insertTag(tag)
@@ -162,17 +182,32 @@ class TestRoomOutboxAndSoftDelete {
   fun edgesTaggedWithJoinsTheTagOntoItsMoveThroughRoom() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
-      DataNode(origin, PreviousAndNextMoves(emptyList(), listOf(move)), CardStateFactory.new()),
+      DataNode(
+        origin,
+        PreviousAndNextMoves(emptyList(), listOf(move)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
       DataNode(
         destination,
         PreviousAndNextMoves(listOf(move), emptyList()),
         CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     manager.insertTag(
-      DataEdgeRepertoireTag(origin, destination, repertoireId = "italian-game", move = "e4"),
+      DataEdgeRepertoireTag(
+        origin,
+        destination,
+        repertoireId = "italian-game",
+        move = "e4",
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
 
     manager.edgesTaggedWith("italian-game") shouldBe listOf(TaggedEdge(origin, destination, "e4"))
@@ -182,13 +217,21 @@ class TestRoomOutboxAndSoftDelete {
   fun edgesTaggedWithExcludesADeletedTagThroughRoom() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
-      DataNode(origin, PreviousAndNextMoves(emptyList(), listOf(move)), CardStateFactory.new()),
+      DataNode(
+        origin,
+        PreviousAndNextMoves(emptyList(), listOf(move)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
       DataNode(
         destination,
         PreviousAndNextMoves(listOf(move), emptyList()),
         CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     manager.insertTag(
@@ -198,6 +241,8 @@ class TestRoomOutboxAndSoftDelete {
         repertoireId = "italian-game",
         move = "e4",
         isDeleted = true,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
 
@@ -208,25 +253,33 @@ class TestRoomOutboxAndSoftDelete {
   fun softDeletingAPositionQueuesTheNodeAndIncidentEdgesInTheSameTransaction() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
-      DataNode(origin, PreviousAndNextMoves(emptyList(), listOf(move)), CardStateFactory.new()),
+      DataNode(
+        origin,
+        PreviousAndNextMoves(emptyList(), listOf(move)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
       DataNode(
         destination,
         PreviousAndNextMoves(listOf(move), emptyList()),
         CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     // The insertNodes calls above already queued both nodes; clear that so this assertion is
     // specific to what deletePosition itself queues.
     manager.clearDirty(manager.getOutbox())
 
-    manager.deletePosition(origin, "device-a", 9L, Instant.fromEpochSeconds(1))
+    manager.deletePosition(origin, DeviceId("device-a"), DeviceSeq(9L), Instant.fromEpochSeconds(1))
 
     manager.getOutbox() shouldContainExactlyInAnyOrder
       listOf(
-        OutboxEntry(DirtyKey.NodeKey(origin), 9L),
-        OutboxEntry(DirtyKey.EdgeKey(origin, destination), 9L),
+        OutboxEntry(DirtyKey.NodeKey(origin), DeviceSeq(9L)),
+        OutboxEntry(DirtyKey.EdgeKey(origin, destination), DeviceSeq(9L)),
       )
     // The cascade reached the MoveEntity row itself through the public API, not only the outbox.
     manager.getPosition(destination)!!.previousAndNextMoves.previousMoves.shouldBeEmpty()
@@ -236,25 +289,40 @@ class TestRoomOutboxAndSoftDelete {
   fun softDeletingAMoveQueuesItsEdgeInTheSameTransaction() = runTest {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
-    val move = DataMove(origin, destination, "e4", isGood = true)
+    val move = DataMove(origin, destination, "e4", isGood = true, holdStamp = null)
     manager.insertNodes(
-      DataNode(origin, PreviousAndNextMoves(emptyList(), listOf(move)), CardStateFactory.new()),
+      DataNode(
+        origin,
+        PreviousAndNextMoves(emptyList(), listOf(move)),
+        CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
       DataNode(
         destination,
         PreviousAndNextMoves(listOf(move), emptyList()),
         CardStateFactory.new(),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     manager.clearDirty(manager.getOutbox())
 
-    manager.deleteMove(origin, "e4", "device-a", 3L, Instant.fromEpochSeconds(1))
+    manager.deleteMove(
+      origin,
+      "e4",
+      DeviceId("device-a"),
+      DeviceSeq(3L),
+      Instant.fromEpochSeconds(1),
+    )
 
-    manager.getOutbox() shouldBe listOf(OutboxEntry(DirtyKey.EdgeKey(origin, destination), 3L))
+    manager.getOutbox() shouldBe
+      listOf(OutboxEntry(DirtyKey.EdgeKey(origin, destination), DeviceSeq(3L)))
   }
 
   @Test
   fun eraseAllClearsTheOutbox() = runTest {
-    manager.markDirty(DirtyKey.NodeKey(PositionKey("k1")), 1L)
+    manager.markDirty(DirtyKey.NodeKey(PositionKey("k1")), DeviceSeq(1L))
 
     manager.eraseAll()
 
@@ -266,10 +334,23 @@ class TestRoomOutboxAndSoftDelete {
     val origin = PositionKey("k1")
     val destination = PositionKey("k2")
     manager.insertRepertoire(
-      DataRepertoire(id = "italian-game", name = "Italian Game", color = null),
+      DataRepertoire(
+        id = "italian-game",
+        name = "Italian Game",
+        color = null,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
     manager.insertTag(
-      DataEdgeRepertoireTag(origin, destination, repertoireId = "italian-game", move = "e4"),
+      DataEdgeRepertoireTag(
+        origin,
+        destination,
+        repertoireId = "italian-game",
+        move = "e4",
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
 
     manager.eraseAll()

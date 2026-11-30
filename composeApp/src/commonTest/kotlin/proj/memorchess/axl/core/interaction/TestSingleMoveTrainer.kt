@@ -24,6 +24,8 @@ import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.interactions.SingleMoveTrainer
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 
 class TestSingleMoveTrainer : TestWithKoin() {
@@ -43,12 +45,12 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
     engine.playSanMove("e4")
     val e4Position = engine.toPositionKey()
-    val e4Move = DataMove(startPosition, e4Position, "e4", isGood = true)
+    val e4Move = DataMove(startPosition, e4Position, "e4", isGood = true, holdStamp = null)
 
     val engine2 = GameEngine()
     engine2.playSanMove("d4")
     val d4Position = engine2.toPositionKey()
-    val d4Move = DataMove(startPosition, d4Position, "d4", isGood = false)
+    val d4Move = DataMove(startPosition, d4Position, "d4", isGood = false, holdStamp = null)
 
     val now = DateUtil.now()
     val sevenDaysAgo = now - 7.days
@@ -71,6 +73,8 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = startPosition,
         PreviousAndNextMoves(listOf(), listOf(e4Move, d4Move)),
         cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
 
     database.insertNodes(testNode)
@@ -235,9 +239,11 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = e4Position,
         PreviousAndNextMoves(
           listOf(),
-          listOf(DataMove(e4Position, e5Position, "e5", isGood = true)),
+          listOf(DataMove(e4Position, e5Position, "e5", isGood = true, holdStamp = null)),
         ),
         testNode.cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       )
     database.insertNodes(e4Node)
     singleMoveTrainer.hint()
@@ -333,8 +339,13 @@ class TestSingleMoveTrainer : TestWithKoin() {
     database.insertNodes(
       DataNode(
         positionKey = start,
-        PreviousAndNextMoves(listOf(), listOf(DataMove(start, nf3Position, "Ngf3", isGood = true))),
+        PreviousAndNextMoves(
+          listOf(),
+          listOf(DataMove(start, nf3Position, "Ngf3", isGood = true, holdStamp = null)),
+        ),
         testNode.cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     return SingleMoveTrainer(checkNotNull(treeStore.node(start))) { edge, played, correct ->

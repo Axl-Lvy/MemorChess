@@ -70,8 +70,7 @@ class SyncApplier(
           ownIsGood = pulled.ownIsGood,
           isDeleted = pulled.isDeleted,
           updatedAt = pulled.updatedAt,
-          originDevice = pulled.originDevice,
-          deviceSeq = pulled.deviceSeq,
+          holdStamp = pulled.holdStamp,
         ) ?: pulled,
       )
       recomputeHolders(originKey, destinationKey, remote.move)
@@ -166,6 +165,7 @@ class SyncApplier(
             isGood = effective,
             createdAt = DateUtil.now(),
             updatedAt = DateUtil.now(),
+            holdStamp = null,
           )
       }
     if (updated != null && !updated.isDeleted) {

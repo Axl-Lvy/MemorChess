@@ -2,6 +2,7 @@ package proj.memorchess.axl.core.sync
 
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.sync.Mutex
+import proj.memorchess.axl.core.data.WriteStamp
 
 /**
  * The install's stable [originDevice] id and its monotonic write counter, which together break same
@@ -26,7 +27,7 @@ class DeviceIdentity private constructor(private val settings: Settings?) {
    * Allocates the next strictly increasing sequence number. The counter is persisted in blocks of
    * [RESERVATION_BLOCK_SIZE], so a crash may skip numbers but never reuses one.
    */
-  fun nextDeviceSeq(): Long {
+  fun nextDeviceSeq(): DeviceSeq {
     while (!lock.tryLock()) {
       /* spin: the critical section below is a few var operations plus at most one Settings write */
     }
@@ -36,11 +37,14 @@ class DeviceIdentity private constructor(private val settings: Settings?) {
         settings?.putLong(KEY_DEVICE_SEQ, reservedUpTo)
       }
       seq += 1
-      return seq
+      return DeviceSeq(seq)
     } finally {
       lock.unlock()
     }
   }
+
+  /** A stamp for a new write by this install: its [originDevice] and the next seq. */
+  fun nextStamp(): WriteStamp = WriteStamp(originDevice, nextDeviceSeq())
 
   companion object {
     private const val KEY_ORIGIN_DEVICE = "sync.originDevice"

@@ -1,5 +1,7 @@
 package proj.memorchess.axl.core.data
 
+import proj.memorchess.axl.core.sync.DeviceSeq
+
 /**
  * A key awaiting the next sync push. Repeated edits to one key collapse into a single entry; the
  * pusher reads the current row at push time.
@@ -33,4 +35,4 @@ sealed interface DirtyKey {
  * [DatabaseQueryManager.clearDirty] spare a re-mark that landed after the read; `getOutbox` returns
  * entries ascending by [deviceSeq], which is the push order.
  */
-data class OutboxEntry(val key: DirtyKey, val deviceSeq: Long)
+data class OutboxEntry(val key: DirtyKey, val deviceSeq: DeviceSeq)

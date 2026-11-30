@@ -13,6 +13,7 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceIdentity
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.core.sync.toDataMove
 import proj.memorchess.axl.core.sync.toDataNode
@@ -82,9 +83,9 @@ class TreeStore(
     fromDepth: Int,
   ): Edge {
     val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
-    // TODO: nextDeviceSeq is allocated here even for an exploration-only move (isGood == null,
-    // never persisted), one at a time. A block-allocation batching fix is a larger change; see the
-    // sync design doc.
+    // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
+    // no seq.
+    val stamp = isGood?.let { deviceIdentity.nextStamp() }
     val edge =
       Edge(
         from = from,
@@ -93,18 +94,17 @@ class TreeStore(
         isGood = isGood,
         createdAt = createdAt,
         updatedAt = DateUtil.now(),
-        originDevice = deviceIdentity.originDevice.value,
-        deviceSeq = deviceIdentity.nextDeviceSeq(),
         ownIsGood = isGood,
+        holdStamp = stamp,
       )
     // Load the destination first so an uncached node is not recreated empty and overwritten.
     node(to)
     cache.upsertEdge(edge, fromDepth)
-    if (isGood != null) {
+    if (stamp != null) {
       persistNode(from)
       persistNode(to)
       // An edge is not a row of its own, so it is marked dirty apart from the two node persists.
-      database.markDirty(DirtyKey.EdgeKey(from, to), edge.deviceSeq)
+      database.markDirty(DirtyKey.EdgeKey(from, to), stamp.deviceSeq)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
       trainable.recompute(from)
       notifyDirty()
@@ -117,12 +117,10 @@ class TreeStore(
     if (moves.isEmpty()) return
     val now = DateUtil.now()
     val staging = BatchStaging()
-    val dirtyEdges = mutableListOf<Pair<DirtyKey.EdgeKey, Long>>()
-    // TODO: nextDeviceSeq below is allocated per edge, one at a time, even for exploration-only
-    // moves (isGood == null, never persisted). A block-allocation batching fix is a larger change;
-    // see the sync design doc.
+    val dirtyEdges = mutableListOf<Pair<DirtyKey.EdgeKey, DeviceSeq>>()
     for (insertion in moves) {
       val createdAt = node(insertion.from)?.outgoing?.get(insertion.move)?.createdAt ?: now
+      val stamp = insertion.isGood?.let { deviceIdentity.nextStamp() }
       val edge =
         Edge(
           from = insertion.from,
@@ -131,15 +129,14 @@ class TreeStore(
           isGood = insertion.isGood,
           createdAt = createdAt,
           updatedAt = now,
-          originDevice = deviceIdentity.originDevice.value,
-          deviceSeq = deviceIdentity.nextDeviceSeq(),
           ownIsGood = insertion.isGood,
+          holdStamp = stamp,
         )
-      if (insertion.isGood == null) {
+      if (stamp == null) {
         cache.upsertEdge(edge, insertion.fromDepth)
       } else {
         staging.upsertEdge(edge, insertion.fromDepth)
-        dirtyEdges += DirtyKey.EdgeKey(insertion.from, insertion.to) to edge.deviceSeq
+        dirtyEdges += DirtyKey.EdgeKey(insertion.from, insertion.to) to stamp.deviceSeq
       }
     }
     if (staging.isEmpty()) return
@@ -177,9 +174,8 @@ class TreeStore(
           isGood = effective,
           createdAt = prior?.createdAt ?: now,
           updatedAt = prior?.updatedAt ?: now,
-          originDevice = prior?.originDevice.orEmpty(),
-          deviceSeq = prior?.deviceSeq ?: 0L,
           ownIsGood = prior?.ownIsGood,
+          holdStamp = prior?.holdStamp,
         )
       staging.upsertEdge(edge, move.fromDepth)
     }
@@ -228,9 +224,8 @@ class TreeStore(
       createdAt = stored.createdAt,
       updatedAt = stored.updatedAt,
       isDeleted = stored.isDeleted,
-      originDevice = stored.originDevice,
-      deviceSeq = stored.deviceSeq,
       ownIsGood = stored.ownIsGood,
+      holdStamp = stored.holdStamp,
     )
   }
 
@@ -292,7 +287,7 @@ class TreeStore(
         database.deleteMove(
           move.origin,
           move.move,
-          deviceIdentity.originDevice.value,
+          deviceIdentity.originDevice,
           deviceIdentity.nextDeviceSeq(),
           now,
         )
@@ -303,7 +298,7 @@ class TreeStore(
     for (position in plan.positions) {
       database.deletePosition(
         position,
-        deviceIdentity.originDevice.value,
+        deviceIdentity.originDevice,
         deviceIdentity.nextDeviceSeq(),
         now,
       )
@@ -335,45 +330,31 @@ class TreeStore(
   }
 
   /**
-   * Persists a graph from [GraphSerializer.deserialize] as manual holds, restamped with this
-   * device's identity so the same file imported on two devices converges.
+   * Imports [graph], a file read by [GraphSerializer.parse], as manual holds stamped with this
+   * device's identity, so the same file imported on two devices converges.
    *
-   * Each edge appears in both endpoint nodes but gets one write sequence, reused for both copies,
-   * and is marked dirty at it, since [DataMove] rows are not covered by the node's outbox entry.
-   * Only `originDevice` and `deviceSeq` are restamped; `updatedAt` stays as the file recorded it,
-   * so a restore still loses to a newer edit, and a timestamp tie resolves by `originDevice`.
+   * Each edge appears in both endpoint nodes but carries one stamp, and is marked dirty at it,
+   * since [DataMove] rows are not covered by the node's outbox entry. `updatedAt` stays as the file
+   * recorded it, so a restore still loses to a newer edit, and a timestamp tie resolves by
+   * `originDevice`.
    */
-  suspend fun importNodes(nodes: List<DataNode>) {
+  suspend fun importGraph(graph: ParsedGraph) {
+    val nodes = graph.toDataNodes(deviceIdentity::nextStamp)
     if (nodes.isEmpty()) return
 
-    val edgeStamps = mutableMapOf<EdgeIdentity, DataMove>()
-    fun stamp(move: DataMove): DataMove =
-      edgeStamps.getOrPut(EdgeIdentity(move.origin, move.destination, move.move)) {
-        move.copy(
-          ownIsGood = if (move.isDeleted) null else move.isGood,
-          originDevice = deviceIdentity.originDevice.value,
-          deviceSeq = deviceIdentity.nextDeviceSeq(),
-        )
-      }
-
-    val stampedNodes = nodes.map { importedNode ->
-      importedNode.copy(
-        previousAndNextMoves =
-          PreviousAndNextMoves(
-            previousMoves = importedNode.previousAndNextMoves.previousMoves.values.map(::stamp),
-            nextMoves = importedNode.previousAndNextMoves.nextMoves.values.map(::stamp),
-          ),
-        originDevice = deviceIdentity.originDevice.value,
-        deviceSeq = deviceIdentity.nextDeviceSeq(),
-      )
-    }
-
-    database.insertNodes(*stampedNodes.toTypedArray())
-    for (edge in edgeStamps.values) {
-      database.markDirty(DirtyKey.EdgeKey(edge.origin, edge.destination), edge.deviceSeq)
+    database.insertNodes(*nodes.toTypedArray())
+    val edges =
+      nodes
+        .flatMap {
+          it.previousAndNextMoves.nextMoves.values + it.previousAndNextMoves.previousMoves.values
+        }
+        .distinctBy { EdgeIdentity(it.origin, it.destination, it.move) }
+    for (edge in edges) {
+      val stamp = checkNotNull(edge.holdStamp) { "GraphSerializer stamps every imported move" }
+      database.markDirty(DirtyKey.EdgeKey(edge.origin, edge.destination), stamp.deviceSeq)
     }
     // Invalidate after the durable write, or a retry would read the superseded row.
-    for (node in stampedNodes) cache.invalidate(node.positionKey)
+    for (node in nodes) cache.invalidate(node.positionKey)
     notifyDirty()
   }
 
@@ -402,7 +383,7 @@ class TreeStore(
     val destination = node(from)?.outgoing?.get(move)?.to
     cache.removeEdge(from, move, destination)
     val seq = deviceIdentity.nextDeviceSeq()
-    database.deleteMove(from, move, deviceIdentity.originDevice.value, seq, DateUtil.now())
+    database.deleteMove(from, move, deviceIdentity.originDevice, seq, DateUtil.now())
     persistNode(from)
     // Tombstone the tags before recomputing so the deleted edge's tags are excluded.
     if (destination != null) tagStore.tombstoneTags(from, destination)
@@ -425,7 +406,7 @@ class TreeStore(
     }
     val seq = deviceIdentity.nextDeviceSeq()
     // Write to the database before patching the cache, so the invalidation sees the deleted row.
-    database.deletePosition(positionKey, deviceIdentity.originDevice.value, seq, DateUtil.now())
+    database.deletePosition(positionKey, deviceIdentity.originDevice, seq, DateUtil.now())
     trainable.clear(positionKey)
     if (node != null) {
       for (edge in node.outgoing.values.toList()) {
@@ -498,7 +479,7 @@ class TreeStore(
       createdAt =
         incoming.values.filter { !it.isDeleted }.minOfOrNull { it.createdAt } ?: DateUtil.now(),
       updatedAt = DateUtil.now(),
-      originDevice = deviceIdentity.originDevice.value,
+      originDevice = deviceIdentity.originDevice,
       deviceSeq = deviceIdentity.nextDeviceSeq(),
     )
 }
@@ -538,8 +519,7 @@ private fun Edge.toDataMove(): DataMove =
     isDeleted = isDeleted,
     createdAt = createdAt,
     updatedAt = updatedAt,
-    originDevice = originDevice,
-    deviceSeq = deviceSeq,
+    holdStamp = holdStamp,
   )
 
 private val LOGGER = Logger.withTag("TreeStore")

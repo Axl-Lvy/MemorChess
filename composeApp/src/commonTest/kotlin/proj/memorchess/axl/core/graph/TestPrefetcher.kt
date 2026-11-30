@@ -11,6 +11,8 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /**
  * Unit tests for [Prefetcher]'s fan out policy. An [UnconfinedTestDispatcher] scope makes each warm
@@ -25,10 +27,25 @@ class TestPrefetcher {
   private fun key(name: String) = PositionKey("$name w K")
 
   private fun edge(from: PositionKey, san: String, to: PositionKey) =
-    Edge(from = from, move = san, to = to, isGood = true, createdAt = now, updatedAt = now)
+    Edge(
+      from = from,
+      move = san,
+      to = to,
+      isGood = true,
+      createdAt = now,
+      updatedAt = now,
+      holdStamp = null,
+    )
 
   private fun emptyRow(positionKey: PositionKey) =
-    DataNode(positionKey, PreviousAndNextMoves(), CardStateFactory.new(), 0)
+    DataNode(
+      positionKey,
+      PreviousAndNextMoves(),
+      CardStateFactory.new(),
+      0,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
 
   @Test
   fun everyDistinctNeighborIsWarmedExactlyOnce() = runTest {
@@ -95,10 +112,12 @@ class TestPrefetcher {
               child,
               PreviousAndNextMoves(
                 emptyList(),
-                listOf(DataMove(child, grandchild, "e5", isGood = true)),
+                listOf(DataMove(child, grandchild, "e5", isGood = true, holdStamp = null)),
               ),
               CardStateFactory.new(),
               1,
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
             )
           } else {
             emptyRow(positionKey)

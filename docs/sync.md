@@ -54,8 +54,9 @@ The wire types live in `shared`, so the client and the server use the same class
 
 - Only facts travel. Derived values, such as a node's depth or a move's effective marking, are recomputed after a pull. Merging derived values one by one would leave the store inconsistent.
 - An edge row carries the player's own marking only. A deleted edge row means the player no longer holds the move. Installed repertoires can still hold it through their tags.
+- A move's stamp belongs to its manual hold. A move that only installed repertoires hold has no stamp on this device and sends no edge row. A pulled manual hold therefore always beats such a move.
 - The JSON configuration ignores unknown keys, so a newer peer can add fields.
-- Every row carries `updatedAt`, `originDevice` and `deviceSeq`, which the conflict rule uses.
+- Every row carries `updatedAt`, `originDevice` and `deviceSeq`, which the conflict rule uses. `originDevice` is a `DeviceId` and `deviceSeq` is a `DeviceSeq`. Both encode as their bare value.
 
 ## Who wins a conflict
 
@@ -98,7 +99,7 @@ Tombstones cannot stay forever, but the server can only drop one after every dev
 
 ## Erase
 
-`POST /v1/me/erase` tombstones every live node, edge, repertoire and tag of the user. Settings are left alone. The server records the erase in `sync_erase_cutoff`. A device that has not acknowledged the erase revision yet can still push old rows. The server stores such a row as a tombstone when its `updatedAt` is before the erase time, unless the device that erased wrote it after the erase. [`SyncErase.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncErase.kt) drives the erase from the client. When the player is signed out, it erases locally and leaves a reset pending for the next sign-in.
+`POST /v1/me/erase` tombstones every live node, edge, repertoire and tag of the user. Settings are left alone. The server stamps these tombstones with `DeviceId.ERASE_ORIGIN` (the nil UUID) and `DeviceSeq.ERASE` (0), a stamp no device can claim. The server records the erase in `sync_erase_cutoff`. A device that has not acknowledged the erase revision yet can still push old rows. The server stores such a row as a tombstone when its `updatedAt` is before the erase time, unless the device that erased wrote it after the erase. [`SyncErase.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncErase.kt) drives the erase from the client. When the player is signed out, it erases locally and leaves a reset pending for the next sign-in.
 
 ## Applying pulled rows
 

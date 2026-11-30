@@ -27,6 +27,8 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 
 /** JS object stored in the "nodes" object store. */
 private external interface JsNodeEntity : JsAny {
@@ -162,8 +164,9 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     isDeleted = isDeleted,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    originDevice = originDevice,
-    deviceSeq = deviceSeq.toLong(),
+    holdStamp =
+      if (originDevice.isEmpty()) null
+      else WriteStamp(DeviceId(originDevice), DeviceSeq(deviceSeq.toLong())),
   )
 
 private fun JsNodeEntity.toDataNode(
@@ -197,8 +200,8 @@ private fun JsNodeEntity.toDataNode(
     isDeleted = isDeleted,
     hasGoodOutgoing = hasGoodOutgoing == 1,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
-    originDevice = originDevice,
-    deviceSeq = deviceSeq.toLong(),
+    originDevice = DeviceId(originDevice),
+    deviceSeq = DeviceSeq(deviceSeq.toLong()),
   )
 }
 
@@ -262,8 +265,8 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
     createdAt = node.createdAt.epochSeconds.toDouble()
     isDeleted = node.isDeleted
     updatedAt = node.updatedAt.epochSeconds.toDouble()
-    originDevice = node.originDevice
-    deviceSeq = node.deviceSeq.toDouble()
+    originDevice = node.originDevice.value
+    deviceSeq = node.deviceSeq.value.toDouble()
   }
 }
 
@@ -282,8 +285,8 @@ private fun DataMove.toJsMoveEntity(): JsMoveEntity {
     isDeleted = dataMove.isDeleted
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
     updatedAt = dataMove.updatedAt.epochSeconds.toDouble()
-    originDevice = dataMove.originDevice
-    deviceSeq = dataMove.deviceSeq.toDouble()
+    originDevice = dataMove.holdStamp?.originDevice?.value ?: ""
+    deviceSeq = (dataMove.holdStamp?.deviceSeq?.value ?: 0L).toDouble()
   }
 }
 
@@ -296,8 +299,8 @@ private fun DataRepertoire.toJsRepertoireEntity(): JsRepertoireEntity {
     installedVersion = repertoire.installedVersion
     isDeleted = repertoire.isDeleted
     updatedAt = repertoire.updatedAt.epochSeconds.toDouble()
-    originDevice = repertoire.originDevice
-    deviceSeq = repertoire.deviceSeq.toDouble()
+    originDevice = repertoire.originDevice.value
+    deviceSeq = repertoire.deviceSeq.value.toDouble()
   }
 }
 
@@ -309,8 +312,8 @@ private fun JsRepertoireEntity.toDataRepertoire(): DataRepertoire =
     installedVersion = installedVersion,
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    originDevice = originDevice,
-    deviceSeq = deviceSeq.toLong(),
+    originDevice = DeviceId(originDevice),
+    deviceSeq = DeviceSeq(deviceSeq.toLong()),
   )
 
 private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoireTagEntity {
@@ -323,8 +326,8 @@ private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoir
     isGood = tag.isGood
     isDeleted = tag.isDeleted
     updatedAt = tag.updatedAt.epochSeconds.toDouble()
-    originDevice = tag.originDevice
-    deviceSeq = tag.deviceSeq.toDouble()
+    originDevice = tag.originDevice.value
+    deviceSeq = tag.deviceSeq.value.toDouble()
   }
 }
 
@@ -337,8 +340,8 @@ private fun JsEdgeRepertoireTagEntity.toDataEdgeRepertoireTag(): DataEdgeReperto
     isGood = isGood,
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    originDevice = originDevice,
-    deviceSeq = deviceSeq.toLong(),
+    originDevice = DeviceId(originDevice),
+    deviceSeq = DeviceSeq(deviceSeq.toLong()),
   )
 
 /** The pending store that holds this kind of key. */
@@ -386,25 +389,25 @@ private fun DirtyKey.toPendingRecord(deviceSeq: Long): JsPending {
 }
 
 private fun JsPendingNode.toOutboxEntry(): OutboxEntry =
-  OutboxEntry(DirtyKey.NodeKey(positionKey.toPositionKey()), deviceSeq.toLong())
+  OutboxEntry(DirtyKey.NodeKey(positionKey.toPositionKey()), DeviceSeq(deviceSeq.toLong()))
 
 private fun JsPendingMove.toOutboxEntry(): OutboxEntry =
   OutboxEntry(
     DirtyKey.EdgeKey(origin.toPositionKey(), destination.toPositionKey()),
-    deviceSeq.toLong(),
+    DeviceSeq(deviceSeq.toLong()),
   )
 
 private fun JsPendingRepertoire.toOutboxEntry(): OutboxEntry =
-  OutboxEntry(DirtyKey.RepertoireKey(id), deviceSeq.toLong())
+  OutboxEntry(DirtyKey.RepertoireKey(id), DeviceSeq(deviceSeq.toLong()))
 
 private fun JsPendingTag.toOutboxEntry(): OutboxEntry =
   OutboxEntry(
     DirtyKey.TagKey(origin.toPositionKey(), destination.toPositionKey(), repertoireId),
-    deviceSeq.toLong(),
+    DeviceSeq(deviceSeq.toLong()),
   )
 
 private fun JsPendingSetting.toOutboxEntry(): OutboxEntry =
-  OutboxEntry(DirtyKey.SettingKey(settingKey), deviceSeq.toLong())
+  OutboxEntry(DirtyKey.SettingKey(settingKey), DeviceSeq(deviceSeq.toLong()))
 
 internal const val NODES_STORE = "nodes"
 internal const val MOVES_STORE = "moves"
@@ -429,7 +432,7 @@ internal const val REPERTOIRES_STORE = "repertoires"
 internal const val TAGS_STORE = "edgeRepertoireTags"
 internal const val NODE_REPERTOIRE_TRAINABLE_STORE = "nodeRepertoireTrainable"
 internal const val DB_NAME = "memorchess"
-internal const val DB_VERSION = 16
+internal const val DB_VERSION = 17
 
 /** Compound-key value for `hasGoodOutgoing = true`. */
 private val GOOD: JsAny = 1.toJsKey()
@@ -448,11 +451,11 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
    */
   private suspend fun com.juul.indexeddb.WriteTransaction.markPending(
     key: DirtyKey,
-    deviceSeq: Long,
+    deviceSeq: DeviceSeq,
   ) {
     val store = objectStore(key.pendingStore())
     val existing = store.get(key.pendingKey())?.unsafeCast<JsPending>()
-    val newSeq = maxOf(existing?.deviceSeq?.toLong() ?: Long.MIN_VALUE, deviceSeq)
+    val newSeq = maxOf(existing?.deviceSeq?.toLong() ?: Long.MIN_VALUE, deviceSeq.value)
     store.put(key.toPendingRecord(newSeq))
   }
 
@@ -560,8 +563,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun deletePosition(
     position: PositionKey,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val database = db()
@@ -579,8 +582,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   private suspend fun com.juul.indexeddb.WriteTransaction.softDeletePosition(
     position: PositionKey,
     incidentMoves: List<JsMoveEntity>,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val nodesStore = objectStore(NODES_STORE)
@@ -589,8 +592,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     if (jsNode != null && !jsNode.isDeleted) {
       jsNode.isDeleted = true
       jsNode.updatedAt = updatedAt.epochSeconds.toDouble()
-      jsNode.originDevice = originDevice
-      jsNode.deviceSeq = deviceSeq.toDouble()
+      jsNode.originDevice = originDevice.value
+      jsNode.deviceSeq = deviceSeq.value.toDouble()
       nodesStore.put(jsNode)
       markPending(DirtyKey.NodeKey(position), deviceSeq)
     }
@@ -599,8 +602,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       move.isDeleted = true
       move.ownIsGood = null
       move.updatedAt = updatedAt.epochSeconds.toDouble()
-      move.originDevice = originDevice
-      move.deviceSeq = deviceSeq.toDouble()
+      move.originDevice = originDevice.value
+      move.deviceSeq = deviceSeq.value.toDouble()
       movesStore.put(move)
       markPending(
         DirtyKey.EdgeKey(move.origin.toPositionKey(), move.destination.toPositionKey()),
@@ -612,8 +615,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   override suspend fun deleteMove(
     origin: PositionKey,
     move: String,
-    originDevice: String,
-    deviceSeq: Long,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
     val database = db()
@@ -626,8 +629,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         m.isDeleted = true
         m.ownIsGood = null
         m.updatedAt = updatedAt.epochSeconds.toDouble()
-        m.originDevice = originDevice
-        m.deviceSeq = deviceSeq.toDouble()
+        m.originDevice = originDevice.value
+        m.deviceSeq = deviceSeq.value.toDouble()
         movesStore.put(m)
         markPending(DirtyKey.EdgeKey(origin, m.destination.toPositionKey()), deviceSeq)
       }
@@ -969,7 +972,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
-  override suspend fun markDirty(key: DirtyKey, deviceSeq: Long) {
+  override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) {
     val database = db()
     database.writeTransaction(key.pendingStore()) { markPending(key, deviceSeq) }
   }
@@ -1005,7 +1008,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         val key = entry.key.pendingKey()
         val existing = store.get(key)?.unsafeCast<JsPending>()
         // Only remove the mark when no fresher write has landed since it was read for push.
-        if (existing != null && existing.deviceSeq.toLong() <= entry.deviceSeq) store.delete(key)
+        if (existing != null && existing.deviceSeq.toLong() <= entry.deviceSeq.value)
+          store.delete(key)
       }
     }
   }

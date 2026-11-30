@@ -15,6 +15,8 @@ import proj.memorchess.axl.core.data.RepertoireMasterySnapshot
 import proj.memorchess.axl.core.pgn.PgnImportException
 import proj.memorchess.axl.core.pgn.PgnImportPreview
 import proj.memorchess.axl.core.pgn.PgnImportSummary
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,6 +85,8 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
             descriptor.name,
             descriptor.color,
             installedVersion = descriptor.version,
+            originDevice = TEST_DEVICE,
+            deviceSeq = DeviceSeq(1L),
           )
       },
       loadAuthoredIds = authoredIds,
@@ -182,6 +186,8 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
               id = "italian-game",
               name = "Italian Game",
               color = RepertoireColor.WHITE,
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
             ),
           )
         },
@@ -199,7 +205,15 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
       buildViewModel(
         { CachedManifestResult.Fresh(manifest()) },
         loadMyRepertoires = {
-          currentIds.map { DataRepertoire(id = it, name = it, color = RepertoireColor.WHITE) }
+          currentIds.map {
+            DataRepertoire(
+              id = it,
+              name = it,
+              color = RepertoireColor.WHITE,
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
+            )
+          }
         },
       )
     viewModel.myRepertoires.first { it.isNotEmpty() }
@@ -309,7 +323,15 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
       buildViewModel(
         { CachedManifestResult.Fresh(manifest()) },
         loadMyRepertoires = {
-          currentIds.map { DataRepertoire(id = it, name = it, color = RepertoireColor.WHITE) }
+          currentIds.map {
+            DataRepertoire(
+              id = it,
+              name = it,
+              color = RepertoireColor.WHITE,
+              originDevice = TEST_DEVICE,
+              deviceSeq = DeviceSeq(1L),
+            )
+          }
         },
       )
     viewModel.myRepertoires.first { it.isNotEmpty() }
@@ -1246,11 +1268,20 @@ private class FakeRegistry {
   val rows = mutableMapOf<String, DataRepertoire>()
 
   fun markInstalled(id: String) {
-    rows[id] = DataRepertoire(id, id, color = null, installedVersion = 1)
+    rows[id] =
+      DataRepertoire(
+        id,
+        id,
+        color = null,
+        installedVersion = 1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      )
   }
 
   fun markOwn(id: String) {
-    rows[id] = DataRepertoire(id, id, color = null)
+    rows[id] =
+      DataRepertoire(id, id, color = null, originDevice = TEST_DEVICE, deviceSeq = DeviceSeq(1L))
   }
 
   fun isInstalled(id: String): Boolean = rows[id]?.installedVersion != null
