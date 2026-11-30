@@ -36,7 +36,9 @@ internal object IndexedDbInstance {
         NODES_STORE,
         MOVES_STORE,
         EXPLORER_CACHE_STORE,
-        OUTBOX_STORE,
+        // The single outbox store that the pending stores replaced; older installs still have it.
+        "outbox",
+        *PENDING_STORES,
         DAILY_ACTIVITY_STORE,
         REPERTOIRES_STORE,
         TAGS_STORE,
@@ -69,9 +71,11 @@ internal object IndexedDbInstance {
 
     database.createObjectStore(EXPLORER_CACHE_STORE, KeyPath("key"))
 
-    val outboxStore =
-      database.createObjectStore(OUTBOX_STORE, KeyPath("kind", "key1", "key2", "key3"))
-    outboxStore.createIndex("deviceSeq", KeyPath("deviceSeq"), unique = false)
+    database.createObjectStore(PENDING_NODES_STORE, KeyPath("positionKey"))
+    database.createObjectStore(PENDING_MOVES_STORE, KeyPath("origin", "destination"))
+    database.createObjectStore(PENDING_REPERTOIRES_STORE, KeyPath("id"))
+    database.createObjectStore(PENDING_TAGS_STORE, KeyPath("origin", "destination", "repertoireId"))
+    database.createObjectStore(PENDING_SETTINGS_STORE, KeyPath("settingKey"))
 
     database.createObjectStore(DAILY_ACTIVITY_STORE, KeyPath("date"))
 
