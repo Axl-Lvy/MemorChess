@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceIdentity
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.CountingDatabaseQueryManager
 import proj.memorchess.axl.test_util.GatingDatabaseQueryManager
@@ -121,6 +122,33 @@ class TestTreeStore {
       persisted.hasGoodOutgoing,
       "a bad (isGood == false) edge must not set hasGoodOutgoing",
     )
+  }
+
+  @Test
+  fun exploringAMoveUsesNoSeqAndHasNoHoldStamp() = runTest {
+    val identity = DeviceIdentity.ephemeral()
+    val store = testTreeStore(TestDatabases.empty(), deviceIdentity = identity)
+
+    val edge = store.addMove(from = start, move = "e4", to = posA, isGood = null, fromDepth = 0)
+
+    edge.holdStamp shouldBe null
+    identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
+  }
+
+  @Test
+  fun exploringMovesInABatchUsesNoSeq() = runTest {
+    val identity = DeviceIdentity.ephemeral()
+    val store = testTreeStore(TestDatabases.empty(), deviceIdentity = identity)
+
+    store.addMoves(
+      listOf(
+        MoveInsertion(start, "e4", posA, isGood = null, fromDepth = 0),
+        MoveInsertion(posA, "e5", posB, isGood = null, fromDepth = 1),
+      ),
+    )
+
+    store.node(start)!!.outgoing.getValue("e4").holdStamp shouldBe null
+    identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
   }
 
   @Test

@@ -83,10 +83,9 @@ class TreeStore(
     fromDepth: Int,
   ): Edge {
     val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
-    // TODO: nextDeviceSeq is allocated here even for an exploration-only move (isGood == null,
-    // never persisted), one at a time. A block-allocation batching fix is a larger change; see the
-    // sync design doc.
-    val stamp = deviceIdentity.nextStamp()
+    // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
+    // no seq.
+    val stamp = isGood?.let { deviceIdentity.nextStamp() }
     val edge =
       Edge(
         from = from,
@@ -101,7 +100,7 @@ class TreeStore(
     // Load the destination first so an uncached node is not recreated empty and overwritten.
     node(to)
     cache.upsertEdge(edge, fromDepth)
-    if (isGood != null) {
+    if (stamp != null) {
       persistNode(from)
       persistNode(to)
       // An edge is not a row of its own, so it is marked dirty apart from the two node persists.
@@ -119,12 +118,9 @@ class TreeStore(
     val now = DateUtil.now()
     val staging = BatchStaging()
     val dirtyEdges = mutableListOf<Pair<DirtyKey.EdgeKey, DeviceSeq>>()
-    // TODO: nextDeviceSeq below is allocated per edge, one at a time, even for exploration-only
-    // moves (isGood == null, never persisted). A block-allocation batching fix is a larger change;
-    // see the sync design doc.
     for (insertion in moves) {
       val createdAt = node(insertion.from)?.outgoing?.get(insertion.move)?.createdAt ?: now
-      val stamp = deviceIdentity.nextStamp()
+      val stamp = insertion.isGood?.let { deviceIdentity.nextStamp() }
       val edge =
         Edge(
           from = insertion.from,
@@ -136,7 +132,7 @@ class TreeStore(
           ownIsGood = insertion.isGood,
           holdStamp = stamp,
         )
-      if (insertion.isGood == null) {
+      if (stamp == null) {
         cache.upsertEdge(edge, insertion.fromDepth)
       } else {
         staging.upsertEdge(edge, insertion.fromDepth)
