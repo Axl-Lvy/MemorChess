@@ -2,7 +2,6 @@ package proj.memorchess.axl.ui.components.board
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,20 +16,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.description_board_piece
 import memorchess.composeapp.generated.resources.description_board_tile
 import org.jetbrains.compose.resources.stringResource
 import proj.memorchess.axl.core.config.CHESS_BOARD_COLOR_SETTING
-import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
-import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardUtils
 import proj.memorchess.axl.core.engine.TileColor
 import proj.memorchess.axl.ui.theme.ChessBoardColorScheme
@@ -63,9 +60,8 @@ fun BoardGrid(
   modifier: Modifier = Modifier,
 ) {
   val scope = rememberCoroutineScope()
-  val tilePositions = remember { mutableMapOf<BoardLocation, DpOffset>() }
 
-  val animationDuration = MOVE_ANIMATION_SPEED_SETTING.getValue().duration
+  val animationDuration = KineticMotion.pieceSlideDuration()
 
   // Hoisted for z order: as a sibling composed after the pieces and arrow, it paints above them.
   val plusOneOffsetY = remember { Animatable(0f) }
@@ -92,16 +88,8 @@ fun BoardGrid(
   BoxWithConstraints(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
     // One measurement instead of a BoxWithConstraints per tile, which made board screens hitch.
     val tileSize = maxWidth / 8
-    remember(tileSize) {
-      for (row in 0..7) {
-        for (col in 0..7) {
-          tilePositions[BoardLocation(row, col)] = DpOffset(tileSize * col, -tileSize * row)
-        }
-      }
-      tileSize
-    }
     DrawTileGrid(state, scope, feedback)
-    DrawPieceGrid(state, animationDuration, tilePositions)
+    DrawPieceGrid(state, animationDuration, tileSize)
     BestMoveArrow(bestMoveArrow, state.inverted, Modifier.fillMaxSize())
     val playedSquare = feedback.playedSquare
     if (
@@ -346,39 +334,35 @@ private fun PlayedSquareOverlay(
 }
 
 /**
- * Draws each piece at its tile, animating moves between tiles.
+ * Draws each piece at its tile, with the pieces of a move sliding above them.
  *
  * The description template is resolved once per grid, since per-cell lookups dominated composition.
  *
  * @param state The board state containing piece and move information.
- * @param animationDuration Duration for animating piece movement between tiles.
- * @param tilePositions Map of board locations to their pixel positions for animation.
+ * @param animationDuration Duration of each piece slide.
+ * @param tileSize Side of one board tile.
  */
 @Composable
-private fun DrawPieceGrid(
-  state: BoardGridState,
-  animationDuration: Duration,
-  tilePositions: Map<BoardLocation, DpOffset>,
-) {
+private fun DrawPieceGrid(state: BoardGridState, animationDuration: Duration, tileSize: Dp) {
   val pieceDescriptionTemplate = stringResource(Res.string.description_board_piece)
   DrawGrid({ this }) {
     val location = state.getBoardLocationAt(it)
     Box(modifier = Modifier.aspectRatio(1f).weight(1f)) {
-      val piece = state.tileToPiece[location]
-      if (
-        piece != null &&
-          (animationDuration == Duration.ZERO ||
-            (!state.piecesToMove.contains(location) &&
-              !state.piecesToMove.values.contains(location)))
-      ) {
+      val piece = state.displayedPieces[location]
+      if (piece != null) {
         val tileName = BoardUtils.tileName(location.row, location.col)
         Piece(
           piece,
           Modifier.fillMaxSize().testTag("Piece $piece at $tileName"),
           contentDescription = formatSingleArgTemplate(pieceDescriptionTemplate, piece.toString()),
         )
-      } else if (animationDuration != Duration.ZERO && state.piecesToMove.contains(location)) {
-        AnimatedPiece(state, location, tilePositions, animationDuration, pieceDescriptionTemplate)
+      }
+    }
+  }
+  Box(Modifier.fillMaxSize()) {
+    for (slide in state.slides) {
+      key(slide) {
+        SlidingPiece(state, slide, tileSize, animationDuration, pieceDescriptionTemplate)
       }
     }
   }
@@ -412,77 +396,47 @@ private fun DrawGrid(
 }
 
 /**
- * Slides a piece to its destination tile, then removes it from the move list.
+ * Slides [slide]'s piece to its destination tile, then ends the slide. The offset is read in the
+ * placement lambda, so the slide runs in layout, not recomposition.
  *
- * @param state The current board grid state containing piece and move information.
- * @param location The board location of the piece to animate.
- * @param tilePositions Map of board locations to their pixel offsets on the board.
+ * @param state The board state that owns [slide].
+ * @param slide The slide to play.
+ * @param tileSize Side of one board tile.
  * @param animationDuration Duration of the slide, sourced once from the caller.
  * @param pieceDescriptionTemplate Content description template, resolved once by the caller.
  */
 @Composable
-private fun AnimatedPiece(
+private fun SlidingPiece(
   state: BoardGridState,
-  location: BoardLocation,
-  tilePositions: Map<BoardLocation, DpOffset>,
+  slide: PieceSlide,
+  tileSize: Dp,
   animationDuration: Duration,
   pieceDescriptionTemplate: String,
 ) {
-  val destinationLocation = state.piecesToMove[location]
-  val startPos = tilePositions[location]
-  checkNotNull(startPos) { "Tile at $location not positioned yet" }
-  val endPos = tilePositions[destinationLocation]
-  checkNotNull(endPos) { "Tile at $destinationLocation not positioned yet" }
-  val targetOffset = endPos - startPos
-  var moved by remember { mutableStateOf(false) }
-  val x by
-    animateDpAsState(
-      targetValue =
-        if (moved) {
-          targetOffset.x
-        } else {
-          0.dp
-        },
-      label = "x offset",
-      animationSpec =
-        tween(
-          durationMillis = animationDuration.inWholeMilliseconds.toInt(),
-          delayMillis = 0,
-          easing = KineticMotion.pieceGlide,
-        ),
-    )
-  val y by
-    animateDpAsState(
-      targetValue =
-        if (moved) {
-          targetOffset.y
-        } else {
-          0.dp
-        },
-      label = "y offset",
-      animationSpec =
-        tween(
-          durationMillis = animationDuration.inWholeMilliseconds.toInt(),
-          delayMillis = 0,
-          easing = KineticMotion.pieceGlide,
-        ),
-    )
-  val pieceToMove = state.tileToPiece[destinationLocation]
-  checkNotNull(pieceToMove) { "No piece at $destinationLocation" }
-  val offsetMultiplier = if (state.inverted) -1 else 1
-  // Read in the placement lambda so the slide runs in layout, not recomposition.
+  val progress = remember { Animatable(0f) }
+  val start = state.squareIndexOf(slide.from)
+  val end = state.squareIndexOf(slide.to)
   Piece(
-    pieceToMove,
-    Modifier.offset {
-        IntOffset((x * offsetMultiplier).roundToPx(), (y * offsetMultiplier).roundToPx())
-      }
-      .fillMaxSize(),
-    contentDescription = formatSingleArgTemplate(pieceDescriptionTemplate, pieceToMove.toString()),
+    slide.piece,
+    Modifier.size(tileSize).testTag("Sliding ${slide.piece}").offset {
+      val tilePx = tileSize.toPx()
+      val fraction = progress.value
+      IntOffset(
+        ((start % 8 + (end % 8 - start % 8) * fraction) * tilePx).roundToInt(),
+        ((start / 8 + (end / 8 - start / 8) * fraction) * tilePx).roundToInt(),
+      )
+    },
+    contentDescription = formatSingleArgTemplate(pieceDescriptionTemplate, slide.piece.toString()),
   )
-  LaunchedEffect(Unit) {
-    moved = true // NOSONAR: Compose state triggers recomposition
-    delay(animationDuration)
-    state.piecesToMove.remove(location)
+  LaunchedEffect(slide) {
+    progress.animateTo(
+      1f,
+      tween(
+        durationMillis = animationDuration.inWholeMilliseconds.toInt(),
+        easing = KineticMotion.pieceGlide,
+      ),
+    )
+    state.finishSlide(slide)
   }
 }
 
