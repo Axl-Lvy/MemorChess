@@ -1,3 +1,229 @@
 # Database schemas
 
-This page is being written.
+MemorChess keeps its data in three kinds of store. Android, iOS and desktop use Room on SQLite. The browser uses IndexedDB, because a wasm app has no SQL database. The server uses PostgreSQL to hold synced data and the published repertoire catalog. This page describes each store, shows how the stores line up, and lists the rules that keep them consistent.
+
+## Why one interface and several stores
+
+The app is local-first: every write goes to the device's own database, and the app works offline and without an account. The graph and scheduling code must run the same way on every platform. It therefore never talks to Room or IndexedDB directly. It talks to one interface, [`DatabaseQueryManager`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DatabaseQueryManager.kt), and each platform supplies its own implementation.
+
+```mermaid
+flowchart TB
+    graph["Graph and scheduling code<br/>(TreeStore, TrainingScheduler, sync)"]
+    dqm["DatabaseQueryManager"]
+    room["NonJsLocalDatabaseQueryManager<br/>Room on SQLite<br/>Android, iOS, desktop"]
+    idb["JsLocalDatabaseQueryManager<br/>IndexedDB<br/>browser"]
+    mem["InMemoryDatabaseQueryManager<br/>no persistence<br/>throwaway graphs"]
+
+    graph --> dqm
+    dqm --> room
+    dqm --> idb
+    dqm --> mem
+```
+
+- [`getPlatformSpecificLocalDatabase()`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/LocalDatabase.kt) is an `expect` function. Each platform's `actual` picks the implementation.
+- [`InMemoryDatabaseQueryManager`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/InMemoryDatabaseQueryManager.kt) backs graphs that must not touch the real database, such as the read-only repertoire viewer. It behaves like the platform stores: a delete leaves a tombstone, and an insert merges move maps.
+- Two smaller stores sit beside `DatabaseQueryManager`, each with its own interface and one implementation per platform family. [`DailyActivityStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DailyActivityStore.kt) records one row per calendar day for the streak. [`ExplorerCache`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/explorer/ExplorerCache.kt) keeps Lichess opening explorer responses. Neither is synced.
+- App settings do not live in these databases. They use the key-value `Settings` library. A setting change still goes into the outbox, so settings sync like rows do.
+
+## The client model
+
+Room and IndexedDB hold the same eight tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent.
+
+```mermaid
+erDiagram
+    NodeEntity ||--o{ MoveEntity : "origin"
+    NodeEntity ||--o{ MoveEntity : "destination"
+    MoveEntity ||--o{ EdgeRepertoireTagEntity : "tagged by"
+    RepertoireEntity ||--o{ EdgeRepertoireTagEntity : "tags"
+    NodeEntity ||--o{ NodeRepertoireTrainableEntity : "trainable in"
+    RepertoireEntity ||--o{ NodeRepertoireTrainableEntity : "trains"
+
+    NodeEntity {
+        bytes positionKey PK
+        instant dueDate
+        string phase
+        double stability
+        double difficulty
+        int depth "local only"
+        bool hasGoodOutgoing "local only"
+        bool isDeleted
+        string originDevice
+        long deviceSeq
+    }
+    MoveEntity {
+        bytes origin PK
+        bytes destination PK
+        string move
+        bool isGood "effective, local only"
+        bool ownIsGood "user's own marking"
+        bool isDeleted
+    }
+    RepertoireEntity {
+        string repertoireId PK
+        string name
+        string color
+        int installedVersion
+        bool isDeleted
+    }
+    EdgeRepertoireTagEntity {
+        bytes origin PK
+        bytes destination PK
+        string repertoireId PK
+        string move
+        bool isGood "null for membership only"
+        bool isDeleted
+    }
+    NodeRepertoireTrainableEntity {
+        bytes positionKey PK
+        string repertoireId PK
+        instant lastReview
+    }
+    OutboxEntryEntity {
+        string kind PK
+        string key1 PK
+        string key2 PK
+        string key3 PK
+        long deviceSeq
+    }
+    DailyActivityEntity {
+        string date PK
+        int cardsReviewed
+        bool isActive
+        int streakLength
+    }
+    ExplorerCacheEntity {
+        string key PK
+        string json
+        instant fetchedAt
+    }
+```
+
+The diagram leaves out some columns. Every synced row also has `updatedAt`, `originDevice` and `deviceSeq`. The node row also has `lastReview`, `firstReview`, `reps`, `lapses`, `step` and `createdAt`, and the move row also has `createdAt`.
+
+| Table | Purpose |
+|---|---|
+| `NodeEntity` | One row per position. It holds the position's flashcard state and two values that `TreeStore` derives: `depth` and `hasGoodOutgoing`. |
+| `MoveEntity` | One row per move between two positions. `ownIsGood` is the user's own marking, or `null` when the user has not marked the move. `isGood` is the effective marking, which the app derives from `ownIsGood` and the repertoire tags. |
+| `RepertoireEntity` | One row per repertoire. `installedVersion` is the catalog version for an installed repertoire, and `null` for one the user created. |
+| `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `isGood`. A tag with `isGood = null` only records membership. |
+| `NodeRepertoireTrainableEntity` | A derived projection: one row for each position that has a live good move tagged with that repertoire. Training uses it to find cards one repertoire at a time. It is never synced. |
+| `OutboxEntryEntity` | One row per row that changed and is not yet pushed. It names the changed row (`kind` plus up to three keys) instead of copying it. See [Sync](sync.md). |
+| `DailyActivityEntity` | One row per local calendar day, for the review streak. Not synced. |
+| `ExplorerCacheEntity` | Cached Lichess explorer responses, keyed by `${source.path}:${fen}`. Never expires. Not synced. |
+
+### Room
+
+[`CustomDatabase`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/CustomDatabase.kt) declares the entities. They live in `composeApp/src/nonJsMain/.../core/data/`, except `ExplorerCacheEntity`, which lives in its `explorer/` subfolder. Room runs on the bundled SQLite driver. [`DateConverters`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/DateConverters.kt) stores each `Instant` as epoch seconds.
+
+The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` and `(hasGoodOutgoing, phase, dueDate, depth, createdAt)`. They let training find the next due card or the next new card without a full scan. See [Training & scheduling](training.md).
+
+### IndexedDB
+
+[`IndexedDbInstance`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/IndexedDbInstance.kt) creates the object stores in the `memorchess` database. The record shapes are `external interface`s. [`JsLocalDataBaseQueryManager.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsLocalDataBaseQueryManager.wasmJs.kt) declares the graph, repertoire and outbox records. [`JsDailyActivityStore.wasmJs.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/JsDailyActivityStore.wasmJs.kt) and [`JsExplorerCache.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/wasmJsMain/kotlin/proj/memorchess/axl/core/data/explorer/JsExplorerCache.kt) declare the other two.
+
+| Room table | IndexedDB store | Key path |
+|---|---|---|
+| `NodeEntity` | `nodes` | `positionKey` |
+| `MoveEntity` | `moves` | `[origin, destination]` |
+| `RepertoireEntity` | `repertoires` | `id` |
+| `EdgeRepertoireTagEntity` | `edgeRepertoireTags` | `[origin, destination, repertoireId]` |
+| `NodeRepertoireTrainableEntity` | `nodeRepertoireTrainable` | `[positionKey, repertoireId]` |
+| `OutboxEntryEntity` | `outbox` | `[kind, key1, key2, key3]` |
+| `DailyActivityEntity` | `dailyActivity` | `date` |
+| `ExplorerCacheEntity` | `explorerCache` | `key` |
+
+IndexedDB has three quirks that shape the records. Times are epoch seconds stored as a JS `Double`, because a `Long` would become a `BigInt`. A missing time, such as `lastReview` on a card that was never reviewed, is stored as `0`, and the range queries and mappers rely on that. `hasGoodOutgoing` is stored as `0` or `1`, because IndexedDB cannot range-index a JS boolean. The nodes store has the same two composite indexes as Room, named `good_phase_due` and `good_phase_due_depth_created`.
+
+### How a position is stored locally
+
+Both client stores key positions by bytes, not by the FEN text. [`PositionKeyCodec`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKeyCodec.kt) packs a `PositionKey` into an 8-byte occupancy bitboard plus one 4-bit code per piece. Castling rights, the en passant square and the side to move fit into spare piece codes. When a key does not round-trip exactly through that layout, the codec stores its UTF-8 text after 8 zero bytes instead. A packed key never has zero occupancy, so the two forms cannot collide. The mappers call the codec, so the rest of the code only sees `PositionKey`.
+
+## The server model
+
+The server applies [`schema.sql`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/resources/schema.sql) on every boot through [`Schema.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/db/Schema.kt). Every statement uses `IF NOT EXISTS`, so running the script again changes nothing.
+
+```mermaid
+erDiagram
+    position ||--o{ move_edge : "origin_id"
+    position ||--o{ move_edge : "destination_id"
+    position ||--o{ user_node : "position_id"
+    move_edge ||--o{ user_edge : "edge_id"
+    move_edge ||--o{ user_edge_repertoire_tag : "edge_id"
+    move_edge ||--o{ repertoire_edge : "edge_id"
+    repertoire_version ||--o{ repertoire_edge : "id, version"
+
+    position {
+        bigint id PK
+        text position_key UK
+    }
+    move_edge {
+        bigint id PK
+        bigint origin_id FK
+        bigint destination_id FK
+        text move
+    }
+    user_node {
+        text user_id PK
+        bigint position_id PK
+        text phase
+        bigint revision
+    }
+    user_edge {
+        text user_id PK
+        bigint edge_id PK
+        bool is_good
+        bigint revision
+    }
+    user_edge_repertoire_tag {
+        text user_id PK
+        bigint edge_id PK
+        text repertoire_id PK
+        bool is_good
+        bigint revision
+    }
+    repertoire_version {
+        text id PK
+        int version PK
+        text author_id
+        text status
+    }
+    repertoire_edge {
+        text repertoire_id PK
+        int version PK
+        bigint edge_id PK
+        bool is_good
+    }
+```
+
+The tables fall into three groups.
+
+- **Shared graph.** `position` and `move_edge` store each position and each move once for all users. `position_key` is the cropped FEN text, not the client's packed bytes. These tables only grow. Deleting a user's row never deletes the shared position or edge.
+- **Per-user sync rows.** `user_node`, `user_edge`, `user_setting`, `user_repertoire` and `user_edge_repertoire_tag` hold what is personal to one user. `user_node`, `user_edge` and `user_edge_repertoire_tag` point at the shared graph by id. A server tag has no `move` column, because `move_edge` already holds the move. It has no foreign key to `user_repertoire` either. Each row carries `is_deleted`, `deleted_at`, `updated_at`, `origin_device`, `device_seq` and `revision`. `revision` comes from one global sequence, `sync_revision`, and an index on `(user_id, revision)` serves the pull query "everything for this user above this revision".
+- **Catalog.** `repertoire_version` holds one row per published version of a repertoire. `repertoire_edge` holds that version's moves with the author's marking. `repertoire_install_count` counts installs per repertoire id.
+
+Three more tables hold sync bookkeeping: `sync_device` (one row per device, with the revisions it was served and acknowledged), `sync_gc_floor` and `sync_erase_cutoff`. [Sync](sync.md) explains them.
+
+## How the stores line up
+
+| Concept | Room / IndexedDB | Server | Synced |
+|---|---|---|---|
+| Position and its card state | `NodeEntity` / `nodes` | `position` + `user_node` | Yes, except `depth`, `hasGoodOutgoing` and `createdAt` |
+| Move | `MoveEntity` / `moves` | `move_edge` + `user_edge` | Yes, except `isGood` and `createdAt`. `user_edge.is_good` carries `ownIsGood`. A stamped move without an own marking is pushed as a deleted row. A move that no device ever stamped is not pushed. |
+| Repertoire | `RepertoireEntity` / `repertoires` | `user_repertoire` | Yes |
+| Move in a repertoire | `EdgeRepertoireTagEntity` / `edgeRepertoireTags` | `user_edge_repertoire_tag` | Yes |
+| Setting | `Settings` library, not a table | `user_setting` | Yes |
+| Trainable projection | `NodeRepertoireTrainableEntity` / `nodeRepertoireTrainable` | none | No, derived locally |
+| Outbox | `OutboxEntryEntity` / `outbox` | none | No, it drives the push |
+| Daily activity | `DailyActivityEntity` / `dailyActivity` | none | No |
+| Explorer cache | `ExplorerCacheEntity` / `explorerCache` | none | No |
+| Published repertoire | none | `repertoire_version` + `repertoire_edge` | Read through the catalog API |
+
+[`SyncRowMappers.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncRowMappers.kt) converts between local rows and wire rows. When a pulled node is applied, the caller passes in the local-only fields of the existing node, so they survive. For a pulled move, [`SyncApplier`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncApplier.kt) copies the synced fields onto the stored move and keeps its local `createdAt`. A move that is new on this device gets `createdAt = updatedAt`. In both cases, the applier then derives the effective marking again from the move's holders.
+
+## Rules
+
+- **Stored fields stay primitive.** Room entities, IndexedDB records and server rows hold no domain types. They use strings, numbers, booleans and byte arrays, plus `Instant`, which Room converts to epoch seconds and the server stores as `timestamptz`. The mappers convert to domain types, as `MoveEntity` does for `PositionKey`. An enum such as `CardPhase` is stored by its name.
+- **SQL does not hard-code enum names.** New queries pass an enum's name as a parameter instead of writing it as a string literal. Some existing Room queries in `NodeEntityDao` and `RepertoireDao` still compare `phase` with literals such as `'REVIEW'`. Do not add more.
+- **No migrations.** The app is not in production. A schema change bumps two separate constants: `version` in `CustomDatabase` and `DB_VERSION` in `JsLocalDataBaseQueryManager.wasmJs.kt`. Room then drops and rebuilds every table (`fallbackToDestructiveMigration`), and IndexedDB drops and rebuilds every store. The server has no migration tool either. `schema.sql` grows with `IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` statements.
+- **Never re-enable Room schema export.** `exportSchema = false` stays, and `composeApp/schemas/` is gitignored.
+- **Keep this page current.** A schema change updates this page in the same PR.
