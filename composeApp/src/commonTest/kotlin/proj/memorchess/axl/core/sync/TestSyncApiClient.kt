@@ -273,7 +273,8 @@ class TestSyncApiClient {
     method shouldBe HttpMethod.Post
     path shouldBe "/v1/me/erase"
     authorization shouldBe "Bearer tok"
-    SYNC_JSON.decodeFromString<SyncEraseRequest>(body) shouldBe SyncEraseRequest(DEVICE, 7L)
+    SYNC_JSON.decodeFromString<SyncEraseRequest>(body) shouldBe
+      SyncEraseRequest(DEVICE, DeviceSeq(7L))
   }
 
   @Test

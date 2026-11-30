@@ -36,7 +36,7 @@ class TestSyncApplierHolders {
       isDeleted = deleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun tag(
@@ -54,7 +54,7 @@ class TestSyncApplierHolders {
       isDeleted = deleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun edge(isGood: Boolean, deleted: Boolean = false, seq: Long = 1L) =
@@ -66,7 +66,7 @@ class TestSyncApplierHolders {
       isDeleted = deleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private suspend fun withBothNodes(): Pair<InMemoryDatabaseQueryManager, SyncApplier> {

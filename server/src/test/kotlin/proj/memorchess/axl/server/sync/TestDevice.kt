@@ -2,6 +2,7 @@ package proj.memorchess.axl.server.sync
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.sync.DeviceId
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.RejectionCode
 import proj.memorchess.axl.core.sync.ResolutionSource
 import proj.memorchess.axl.core.sync.SettingSyncRow
@@ -30,7 +31,7 @@ internal class TestDevice(deviceId: String) {
         isDeleted = false,
         updatedAt = at,
         originDevice = deviceId,
-        deviceSeq = ++writeSeq,
+        deviceSeq = DeviceSeq(++writeSeq),
       )
     dirty += key
   }
@@ -42,7 +43,7 @@ internal class TestDevice(deviceId: String) {
         isDeleted = true,
         updatedAt = at,
         originDevice = deviceId,
-        deviceSeq = ++writeSeq,
+        deviceSeq = DeviceSeq(++writeSeq),
       )
     dirty += key
   }
@@ -60,7 +61,7 @@ internal class TestDevice(deviceId: String) {
       if (rejection.code != RejectionCode.CLOCK_TOO_FAR_AHEAD) continue
       val stale = rows[rejection.id] ?: continue
       // A re-stamp is a new version, so it takes a new sequence number.
-      rows[rejection.id] = stale.copy(updatedAt = serverNow, deviceSeq = ++writeSeq)
+      rows[rejection.id] = stale.copy(updatedAt = serverNow, deviceSeq = DeviceSeq(++writeSeq))
       dirty += rejection.id
     }
 

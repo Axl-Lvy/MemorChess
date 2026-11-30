@@ -9,6 +9,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
@@ -27,7 +28,7 @@ internal class TestSyncStoreGc {
       isDeleted = deleted,
       updatedAt = now,
       originDevice = DEVICE_A,
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun node(suffix: String) =
@@ -45,7 +46,7 @@ internal class TestSyncStoreGc {
       isDeleted = false,
       updatedAt = now,
       originDevice = DEVICE_A,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private suspend fun register(user: UserId, devices: List<DeviceId>) {
@@ -230,7 +231,7 @@ internal class TestSyncStoreGc {
       user,
       DEVICE_A,
       SyncPushRequest(
-        listOf(doomed.copy(isDeleted = true, deviceSeq = 2)),
+        listOf(doomed.copy(isDeleted = true, deviceSeq = DeviceSeq(2))),
         emptyList(),
         emptyList(),
         device = DEVICE_A,

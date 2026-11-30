@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -99,7 +100,7 @@ internal class TestSyncStoreErase {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = origin,
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private fun edge(
@@ -117,7 +118,7 @@ internal class TestSyncStoreErase {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private fun setting(updatedAt: Instant = now) =
@@ -127,7 +128,7 @@ internal class TestSyncStoreErase {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = OTHER,
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun repertoire(updatedAt: Instant = now, origin: DeviceId = OTHER, deviceSeq: Long = 1) =
@@ -138,7 +139,7 @@ internal class TestSyncStoreErase {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = origin,
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private fun tag(
@@ -156,7 +157,7 @@ internal class TestSyncStoreErase {
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,
-      deviceSeq = deviceSeq,
+      deviceSeq = DeviceSeq(deviceSeq),
     )
 
   private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
@@ -239,7 +240,7 @@ internal class TestSyncStoreErase {
   @Test
   fun aNeverSeenRowStampedBeforeTheCutoffIsStoredAsATombstone() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val (pushed, response) = pushStamped(user, now - 1.minutes)
 
@@ -249,7 +250,7 @@ internal class TestSyncStoreErase {
     caught.erasable.forEach {
       it.updatedAt shouldBe now
       it.originDevice shouldBe DeviceId.ERASE_ORIGIN
-      it.deviceSeq shouldBe 0L
+      it.deviceSeq shouldBe DeviceSeq.ERASE
     }
     caught.pusherConvergesOn(pushed)
   }
@@ -257,7 +258,7 @@ internal class TestSyncStoreErase {
   @Test
   fun aRowStampedAfterTheCutoffStaysLive() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     pushStamped(user, now + 1.seconds)
 
@@ -269,7 +270,7 @@ internal class TestSyncStoreErase {
   @Test
   fun aRowStampedExactlyAtTheCutoffStaysLive() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     pushStamped(user, now)
 
@@ -279,7 +280,7 @@ internal class TestSyncStoreErase {
   @Test
   fun aRowStampedJustBeforeTheCutoffIsStoredAsATombstone() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val (pushed, _) = pushStamped(user, now - 1.milliseconds)
 
@@ -292,7 +293,7 @@ internal class TestSyncStoreErase {
   fun aDeviceThatPulledPastTheEraseKeepsARowFromItsSlowClock() = runTest {
     val user = newUser()
     seedOneNode(user)
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
     catchUp(user, OTHER)
 
     pushStamped(user, now - 1.minutes)
@@ -305,7 +306,7 @@ internal class TestSyncStoreErase {
     val user = newUser()
     seedOneNode(user)
     catchUp(user, OTHER)
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     pushStamped(user, now - 1.minutes)
 
@@ -318,7 +319,7 @@ internal class TestSyncStoreErase {
   fun theErasersOwnLaterWriteFromASlowClockStaysLive() = runTest {
     val user = newUser()
     seedOneNode(user)
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     pushStamped(user, now - 1.minutes, device = ERASER, deviceSeq = 43L)
 
@@ -331,7 +332,7 @@ internal class TestSyncStoreErase {
   fun theErasersWriteFromBeforeTheEraseIsCut() = runTest {
     val user = newUser()
     seedOneNode(user)
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     pushStamped(user, now - 1.minutes, device = ERASER, deviceSeq = 42L)
 
@@ -353,8 +354,8 @@ internal class TestSyncStoreErase {
   fun aSecondEraseMovesTheCutoff() = runTest {
     val user = newUser()
     val second = now + 10.minutes
-    store.erase(user, ERASER, 42L, now)
-    store.erase(user, ERASER, 43L, second)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
+    store.erase(user, ERASER, DeviceSeq(43L), second)
 
     val (pushed, _) = pushStamped(user, now + 5.minutes, serverNow = second)
 
@@ -379,8 +380,8 @@ internal class TestSyncStoreErase {
       ),
       now,
     )
-    store.erase(user, ERASER, 42L, now)
-    val edited = first.copy(reps = 3, updatedAt = now - 5.minutes, deviceSeq = 2)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
+    val edited = first.copy(reps = 3, updatedAt = now - 5.minutes, deviceSeq = DeviceSeq(2))
 
     store.push(
       user,
@@ -402,7 +403,7 @@ internal class TestSyncStoreErase {
   @Test
   fun settingsIgnoreTheCutoff() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     store.push(
       user,
@@ -424,7 +425,7 @@ internal class TestSyncStoreErase {
   @Test
   fun deletingAUserAlsoForgetsItsEraseCutoff() = runTest {
     val user = newUser()
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
     store.deleteUser(user)
     store.registerDevice(user, OTHER, DevicePlatform.JVM, afterReset = false, now)
 
@@ -439,7 +440,7 @@ internal class TestSyncStoreErase {
     populate(user)
     catchUp(user, OTHER)
 
-    val revision = store.erase(user, ERASER, 42L, now)
+    val revision = store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val caught = catchUp(user, OTHER)
     caught.nodes shouldHaveSize 2
@@ -449,7 +450,7 @@ internal class TestSyncStoreErase {
     caught.erasable.forEach {
       it.isDeleted shouldBe true
       it.originDevice shouldBe ERASER
-      it.deviceSeq shouldBe 42L
+      it.deviceSeq shouldBe DeviceSeq(42L)
     }
     (revision > Revision.ZERO) shouldBe true
   }
@@ -460,7 +461,7 @@ internal class TestSyncStoreErase {
     populate(user)
     catchUp(user, OTHER)
 
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     catchUp(user, OTHER).settings.shouldBeEmpty()
     store.registerDevice(user, FRESH, DevicePlatform.JVM, afterReset = false, now)
@@ -486,7 +487,7 @@ internal class TestSyncStoreErase {
       now,
     )
 
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val byKey = catchUp(user, OTHER).nodes.associateBy { it.positionKey }
     byKey.getValue(future).updatedAt shouldBe now + 5.seconds + 1.milliseconds
@@ -498,7 +499,7 @@ internal class TestSyncStoreErase {
     val user = newUser()
     populate(user)
 
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val caught = catchUp(user, ERASER)
     caught.erasable shouldHaveSize 6
@@ -511,7 +512,7 @@ internal class TestSyncStoreErase {
     val pushed = populate(user)
     catchUp(user, OTHER)
 
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val caught = catchUp(user, OTHER)
     caught.erasable shouldHaveSize 6
@@ -546,7 +547,7 @@ internal class TestSyncStoreErase {
     )
     catchUp(user, OTHER)
 
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val nodes = catchUp(user, OTHER).nodes
     nodes shouldHaveSize 501
@@ -557,17 +558,17 @@ internal class TestSyncStoreErase {
   fun erasingTwiceIsHarmless() = runTest {
     val user = newUser()
     populate(user)
-    store.erase(user, ERASER, 42L, now)
+    store.erase(user, ERASER, DeviceSeq(42L), now)
     catchUp(user, OTHER)
 
-    store.erase(user, ERASER, 43L, now) shouldBe Revision.ZERO
+    store.erase(user, ERASER, DeviceSeq(43L), now) shouldBe Revision.ZERO
 
     catchUp(user, OTHER).erasable.shouldBeEmpty()
   }
 
   @Test
   fun erasingAUserWithNoRowsReturnsZero() = runTest {
-    store.erase(newUser(), ERASER, 42L, now) shouldBe Revision.ZERO
+    store.erase(newUser(), ERASER, DeviceSeq(42L), now) shouldBe Revision.ZERO
   }
 
   @Test
@@ -577,7 +578,7 @@ internal class TestSyncStoreErase {
     populate(mine)
     populate(theirs)
 
-    store.erase(mine, ERASER, 42L, now)
+    store.erase(mine, ERASER, DeviceSeq(42L), now)
 
     val caught = catchUp(theirs, OTHER)
     caught.erasable shouldHaveSize 6
@@ -589,7 +590,7 @@ internal class TestSyncStoreErase {
     val user = newUser()
     populate(user)
 
-    shouldThrow<UnknownDeviceException> { store.erase(user, UNREGISTERED, 42L, now) }
+    shouldThrow<UnknownDeviceException> { store.erase(user, UNREGISTERED, DeviceSeq(42L), now) }
 
     catchUp(user, OTHER).erasable.forEach { it.isDeleted shouldBe false }
   }

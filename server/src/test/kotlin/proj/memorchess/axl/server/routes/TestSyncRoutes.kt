@@ -23,6 +23,7 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.RejectionCode
@@ -112,7 +113,7 @@ class TestSyncRoutes {
       isDeleted = false,
       updatedAt = at,
       originDevice = DeviceId(DEVICE),
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private suspend fun HttpClient.push(token: String, vararg rows: SettingSyncRow) =
@@ -338,7 +339,7 @@ class TestSyncRoutes {
           isDeleted = false,
           updatedAt = serverNow,
           originDevice = DeviceId("device-a"),
-          deviceSeq = 1,
+          deviceSeq = DeviceSeq(1),
         )
       }
 
@@ -423,7 +424,7 @@ class TestSyncRoutes {
                       isDeleted = false,
                       updatedAt = serverNow,
                       originDevice = DeviceId("device-a"),
-                      deviceSeq = 1,
+                      deviceSeq = DeviceSeq(1),
                     ),
                   ),
                 edges = emptyList(),
@@ -453,7 +454,7 @@ class TestSyncRoutes {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId(DEVICE),
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private suspend fun HttpClient.erase(token: String?, body: String) =
@@ -464,7 +465,7 @@ class TestSyncRoutes {
     }
 
   private fun eraseBody(device: String, deviceSeq: Long = 1) =
-    SYNC_JSON.encodeToString(SyncEraseRequest(DeviceId(device), deviceSeq))
+    SYNC_JSON.encodeToString(SyncEraseRequest(DeviceId(device), DeviceSeq(deviceSeq)))
 
   @Test
   fun `erase requires authentication`() = withServer { client, _ ->

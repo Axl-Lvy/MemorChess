@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.Revision
 import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
@@ -282,7 +283,7 @@ internal class TestSyncStoreDevices {
       isDeleted = false,
       updatedAt = now,
       originDevice = DEVICE,
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private suspend fun userWithOneSetting(): UserId {

@@ -139,7 +139,7 @@ class SyncApiClient(
         httpClient.post("$baseUrl/me/erase") {
           bearerAuth(accessToken.value)
           contentType(ContentType.Application.Json)
-          setBody(SyncEraseRequest(deviceId, deviceSeq))
+          setBody(SyncEraseRequest(deviceId, DeviceSeq(deviceSeq)))
         }
       when {
         response.status.isSuccess() -> SyncEraseOutcome.Ok(response.body())

@@ -145,7 +145,16 @@ class TestSyncRowMappers {
   @Test
   fun aPulledManualHoldBecomesTheOwnMarking() {
     val row =
-      EdgeSyncRow("a", "b", "e4", isGood = false, isDeleted = false, now, DeviceId("device-1"), 3L)
+      EdgeSyncRow(
+        "a",
+        "b",
+        "e4",
+        isGood = false,
+        isDeleted = false,
+        now,
+        DeviceId("device-1"),
+        DeviceSeq(3L),
+      )
 
     row.toDataMove().ownIsGood shouldBe false
     row.copy(isDeleted = true).toDataMove().ownIsGood shouldBe null
@@ -201,7 +210,7 @@ class TestSyncRowMappers {
         isDeleted = false,
         updatedAt = now,
         originDevice = DeviceId("d"),
-        deviceSeq = 1L,
+        deviceSeq = DeviceSeq(1L),
       )
 
     val node =

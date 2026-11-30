@@ -9,6 +9,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.Revision
 import proj.memorchess.axl.core.sync.SettingSyncRow
@@ -36,7 +37,7 @@ internal class TestSyncStorePull {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = seq,
+      deviceSeq = DeviceSeq(seq),
     )
 
   private fun node(key: String) =
@@ -54,7 +55,7 @@ internal class TestSyncStorePull {
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId("device-a"),
-      deviceSeq = 1,
+      deviceSeq = DeviceSeq(1),
     )
 
   private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"

@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -360,7 +361,7 @@ internal class SyncStore(
                     isDeleted = rows.getBoolean(11),
                     updatedAt = rows.getTimestamp(12).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(13)),
-                    deviceSeq = rows.getLong(14),
+                    deviceSeq = DeviceSeq(rows.getLong(14)),
                   ),
               )
             }
@@ -397,7 +398,7 @@ internal class SyncStore(
                     isDeleted = rows.getBoolean(5),
                     updatedAt = rows.getTimestamp(6).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(7)),
-                    deviceSeq = rows.getLong(8),
+                    deviceSeq = DeviceSeq(rows.getLong(8)),
                   ),
               )
             }
@@ -429,7 +430,7 @@ internal class SyncStore(
                     isDeleted = rows.getBoolean(3),
                     updatedAt = rows.getTimestamp(4).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(5)),
-                    deviceSeq = rows.getLong(6),
+                    deviceSeq = DeviceSeq(rows.getLong(6)),
                   ),
               )
             }
@@ -782,7 +783,7 @@ internal class SyncStore(
   internal suspend fun erase(
     userId: UserId,
     deviceId: DeviceId,
-    deviceSeq: Long,
+    deviceSeq: DeviceSeq,
     serverNow: Instant,
   ): Revision = inTransaction { connection ->
     connection.acquireUserLock(userId)
@@ -816,7 +817,7 @@ internal class SyncStore(
     table: String,
     userId: UserId,
     deviceId: DeviceId,
-    deviceSeq: Long,
+    deviceSeq: DeviceSeq,
     serverNow: Instant,
   ): List<Revision> =
     prepareStatement(
@@ -830,7 +831,7 @@ internal class SyncStore(
         statement.setTimestamp(1, serverNow.toTimestamp())
         statement.setTimestamp(2, serverNow.toTimestamp())
         statement.setString(3, deviceId.value)
-        statement.setLong(4, deviceSeq)
+        statement.setLong(4, deviceSeq.value)
         statement.setString(5, userId.value)
         statement.executeQuery().use { rows ->
           buildList { while (rows.next()) add(Revision(rows.getLong(1))) }
@@ -850,7 +851,7 @@ internal class SyncStore(
         statement.setTimestamp(2, cutoff.erasedAt.toTimestamp())
         statement.setLong(3, cutoff.erasedRevision.value)
         statement.setString(4, cutoff.erasedBy.value)
-        statement.setLong(5, cutoff.eraseDeviceSeq)
+        statement.setLong(5, cutoff.eraseDeviceSeq.value)
         statement.executeUpdate()
       }
   }
@@ -869,7 +870,7 @@ internal class SyncStore(
             erasedAt = rows.getTimestamp(1).toInstant().toKotlinInstant(),
             erasedRevision = Revision(rows.getLong(2)),
             erasedBy = DeviceId(rows.getString(3)),
-            eraseDeviceSeq = rows.getLong(4),
+            eraseDeviceSeq = DeviceSeq(rows.getLong(4)),
           )
         }
       }
@@ -901,7 +902,7 @@ internal class SyncStore(
                     isDeleted = rows.getBoolean(4),
                     updatedAt = rows.getTimestamp(5).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(6)),
-                    deviceSeq = rows.getLong(7),
+                    deviceSeq = DeviceSeq(rows.getLong(7)),
                   ),
               )
             }
@@ -940,7 +941,7 @@ internal class SyncStore(
                     isDeleted = rows.getBoolean(4),
                     updatedAt = rows.getTimestamp(5).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(6)),
-                    deviceSeq = rows.getLong(7),
+                    deviceSeq = DeviceSeq(rows.getLong(7)),
                   ),
               )
             }
@@ -1010,7 +1011,7 @@ internal class SyncStore(
               isDeleted = rows.getBoolean(versionStart),
               updatedAt = rows.getTimestamp(versionStart + 1).toInstant().toKotlinInstant(),
               originDevice = DeviceId(rows.getString(versionStart + 2)),
-              deviceSeq = rows.getLong(versionStart + 3),
+              deviceSeq = DeviceSeq(rows.getLong(versionStart + 3)),
             )
           stored[key] = table.readPayload(rows, incomingByKey.getValue(key), version)
         }
@@ -1037,7 +1038,7 @@ internal class SyncStore(
         statement.setTimestamp(tail + 1, if (row.isDeleted) row.updatedAt.toTimestamp() else null)
         statement.setTimestamp(tail + 2, row.updatedAt.toTimestamp())
         statement.setString(tail + 3, row.originDevice.value)
-        statement.setLong(tail + 4, row.deviceSeq)
+        statement.setLong(tail + 4, row.deviceSeq.value)
         statement.setLong(tail + 5, revision.value)
         statement.addBatch()
       }
@@ -1115,7 +1116,7 @@ private class StoredVersion(
   val isDeleted: Boolean,
   val updatedAt: Instant,
   val originDevice: DeviceId,
-  val deviceSeq: Long,
+  val deviceSeq: DeviceSeq,
 )
 
 /**
@@ -1459,7 +1460,7 @@ private data class EraseCutoff(
   val erasedAt: Instant,
   val erasedRevision: Revision,
   val erasedBy: DeviceId,
-  val eraseDeviceSeq: Long,
+  val eraseDeviceSeq: DeviceSeq,
 ) {
   /**
    * Whether [row], pushed by a device that has not pulled this erase, predates it. The eraser's own
@@ -1477,7 +1478,7 @@ private fun NodeSyncRow.cutOffAt(cutoff: EraseCutoff) =
       isDeleted = true,
       updatedAt = cutoff.erasedAt,
       originDevice = DeviceId.ERASE_ORIGIN,
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq.ERASE,
     )
 
 /** Returns this edge as an erase tombstone when [cutoff] cuts it, else as is. */
@@ -1488,7 +1489,7 @@ private fun EdgeSyncRow.cutOffAt(cutoff: EraseCutoff) =
       isDeleted = true,
       updatedAt = cutoff.erasedAt,
       originDevice = DeviceId.ERASE_ORIGIN,
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq.ERASE,
     )
 
 /** Returns this repertoire as an erase tombstone when [cutoff] cuts it, else as is. */
@@ -1499,7 +1500,7 @@ private fun RepertoireSyncRow.cutOffAt(cutoff: EraseCutoff) =
       isDeleted = true,
       updatedAt = cutoff.erasedAt,
       originDevice = DeviceId.ERASE_ORIGIN,
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq.ERASE,
     )
 
 /** Returns this tag as an erase tombstone when [cutoff] cuts it, else as is. */
@@ -1510,7 +1511,7 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
       isDeleted = true,
       updatedAt = cutoff.erasedAt,
       originDevice = DeviceId.ERASE_ORIGIN,
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq.ERASE,
     )
 
 /** Stable identifier for an edge in a rejection report, matching what the client can compute. */

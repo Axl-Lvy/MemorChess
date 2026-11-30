@@ -27,7 +27,7 @@ sealed interface SyncRow {
    * instead of [updatedAt], since a counter never moves backwards. Only comparable between rows
    * with the same [originDevice].
    */
-  val deviceSeq: Long
+  val deviceSeq: DeviceSeq
 
   /** Whether this row is a tombstone. A deletion is an ordinary write, never a special case. */
   val isDeleted: Boolean
@@ -57,7 +57,7 @@ data class NodeSyncRow(
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
-  override val deviceSeq: Long,
+  override val deviceSeq: DeviceSeq,
 ) : SyncRow
 
 /**
@@ -73,7 +73,7 @@ data class EdgeSyncRow(
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
-  override val deviceSeq: Long,
+  override val deviceSeq: DeviceSeq,
 ) : SyncRow
 
 /** One persisted setting: a [key] and its serialized value. */
@@ -84,7 +84,7 @@ data class SettingSyncRow(
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
-  override val deviceSeq: Long,
+  override val deviceSeq: DeviceSeq,
 ) : SyncRow
 
 /**
@@ -105,7 +105,7 @@ data class RepertoireSyncRow(
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
-  override val deviceSeq: Long,
+  override val deviceSeq: DeviceSeq,
 ) : SyncRow
 
 /**
@@ -126,7 +126,7 @@ data class EdgeRepertoireTagSyncRow(
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
-  override val deviceSeq: Long,
+  override val deviceSeq: DeviceSeq,
 ) : SyncRow
 
 /** Encodes a [RepertoireColor] as its enum name, decoding an unknown name as `null`. */

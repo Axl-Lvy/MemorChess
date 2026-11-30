@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
@@ -54,7 +55,7 @@ internal class TestSyncStoreDeleteUser {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId("device-a"),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
         edges =
@@ -67,7 +68,7 @@ internal class TestSyncStoreDeleteUser {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId("device-a"),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
         settings =
@@ -78,7 +79,7 @@ internal class TestSyncStoreDeleteUser {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId("device-a"),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
         repertoires =
@@ -90,7 +91,7 @@ internal class TestSyncStoreDeleteUser {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId("device-a"),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
         tags =
@@ -103,7 +104,7 @@ internal class TestSyncStoreDeleteUser {
               isDeleted = false,
               updatedAt = serverNow,
               originDevice = DeviceId("device-a"),
-              deviceSeq = 1,
+              deviceSeq = DeviceSeq(1),
             ),
           ),
         device = DEVICE,

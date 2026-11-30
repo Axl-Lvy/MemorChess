@@ -26,7 +26,7 @@ fun DataNode.toNodeSyncRow(): NodeSyncRow =
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = DeviceId(originDevice),
-    deviceSeq = deviceSeq,
+    deviceSeq = DeviceSeq(deviceSeq),
   )
 
 /**
@@ -60,7 +60,7 @@ fun NodeSyncRow.toDataNode(
     hasGoodOutgoing = existingHasGoodOutgoing,
     createdAt = existingCreatedAt,
     originDevice = originDevice.value,
-    deviceSeq = deviceSeq,
+    deviceSeq = deviceSeq.value,
   )
 
 /**
@@ -77,7 +77,7 @@ fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
     isDeleted = isDeleted || ownIsGood == null,
     updatedAt = updatedAt,
     originDevice = DeviceId(originDevice),
-    deviceSeq = deviceSeq,
+    deviceSeq = DeviceSeq(deviceSeq),
   )
 }
 
@@ -96,7 +96,7 @@ fun EdgeSyncRow.toDataMove(): DataMove =
     createdAt = updatedAt,
     updatedAt = updatedAt,
     originDevice = originDevice.value,
-    deviceSeq = deviceSeq,
+    deviceSeq = deviceSeq.value,
   )
 
 /** The wire shape of a [DataRepertoire]. */
@@ -109,7 +109,7 @@ fun DataRepertoire.toRepertoireSyncRow(): RepertoireSyncRow =
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = DeviceId(originDevice),
-    deviceSeq = deviceSeq,
+    deviceSeq = DeviceSeq(deviceSeq),
   )
 
 /** Rebuilds a [DataRepertoire] from a pulled [RepertoireSyncRow]. */
@@ -122,7 +122,7 @@ fun RepertoireSyncRow.toDataRepertoire(): DataRepertoire =
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice.value,
-    deviceSeq = deviceSeq,
+    deviceSeq = deviceSeq.value,
   )
 
 /** The wire shape of a [DataEdgeRepertoireTag]. */
@@ -136,7 +136,7 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = DeviceId(originDevice),
-    deviceSeq = deviceSeq,
+    deviceSeq = DeviceSeq(deviceSeq),
   )
 
 /** Rebuilds a [DataEdgeRepertoireTag] from a pulled [EdgeRepertoireTagSyncRow]. */
@@ -150,5 +150,5 @@ fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice.value,
-    deviceSeq = deviceSeq,
+    deviceSeq = deviceSeq.value,
   )

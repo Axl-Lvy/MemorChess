@@ -23,7 +23,7 @@ internal class TestSyncCodec {
       isDeleted = false,
       updatedAt = Instant.parse("2026-09-03T10:15:30Z"),
       originDevice = DeviceId("device-a"),
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq(0),
     )
 
   private val edge =
@@ -35,7 +35,7 @@ internal class TestSyncCodec {
       isDeleted = false,
       updatedAt = Instant.fromEpochMilliseconds(1),
       originDevice = DeviceId("device-b"),
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq(0),
     )
 
   private val setting =
@@ -45,7 +45,7 @@ internal class TestSyncCodec {
       isDeleted = false,
       updatedAt = Instant.parse("2100-01-01T00:00:00Z"),
       originDevice = DeviceId("device-a"),
-      deviceSeq = 0,
+      deviceSeq = DeviceSeq(0),
     )
 
   private val repertoire =
@@ -57,7 +57,7 @@ internal class TestSyncCodec {
       isDeleted = false,
       updatedAt = Instant.fromEpochSeconds(1_000),
       originDevice = DeviceId("device-a"),
-      deviceSeq = 1L,
+      deviceSeq = DeviceSeq(1),
     )
 
   private val tag =
@@ -70,7 +70,7 @@ internal class TestSyncCodec {
       isDeleted = false,
       updatedAt = Instant.fromEpochSeconds(1_000),
       originDevice = DeviceId("device-a"),
-      deviceSeq = 1L,
+      deviceSeq = DeviceSeq(1),
     )
 
   @Test
