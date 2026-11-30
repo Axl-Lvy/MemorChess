@@ -27,7 +27,7 @@ flowchart TB
 
 ## The client model
 
-Room and IndexedDB hold the same twelve tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent.
+Room and IndexedDB hold the same twelve tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent. Sync can deliver a row before the row it references, for example [a tag before its positions](sync.md#applying-pulled-rows), and a foreign key would refuse it.
 
 ```mermaid
 erDiagram
@@ -164,8 +164,6 @@ Both client stores key positions by bytes, not by the FEN text. [`PositionKeyCod
 
 ## The server model
 
-The server applies [`schema.sql`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/resources/schema.sql) on every boot through [`Schema.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/db/Schema.kt). Every statement uses `IF NOT EXISTS`, so running the script again changes nothing.
-
 ```mermaid
 erDiagram
     position ||--o{ move_edge : "origin_id"
@@ -248,6 +246,6 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 
 - **Stored fields stay primitive.** Room entities, IndexedDB records and server rows hold no domain types. They use strings, numbers, booleans and byte arrays, plus `Instant`, which Room converts to epoch seconds and the server stores as `timestamptz`. The mappers convert to domain types, as `MoveEntity` does for `PositionKey`. An enum such as `CardPhase` is stored by its name.
 - **SQL does not hard-code enum names.** New queries pass an enum's name as a parameter instead of writing it as a string literal. Some existing Room queries in `NodeEntityDao` and `RepertoireDao` still compare `phase` with literals such as `'REVIEW'`. Do not add more.
-- **No migrations.** The app is not in production. A schema change bumps two separate constants: `version` in `CustomDatabase` and `DB_VERSION` in `JsLocalDataBaseQueryManager.wasmJs.kt`. Room then drops and rebuilds every table (`fallbackToDestructiveMigration`), and IndexedDB drops and rebuilds every store. The server has no migration tool either. `schema.sql` grows with `IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` statements.
+- **No migrations.** The app is not in production. A schema change bumps two separate constants: `version` in `CustomDatabase` and `DB_VERSION` in `JsLocalDataBaseQueryManager.wasmJs.kt`. Room then drops and rebuilds every table (`fallbackToDestructiveMigration`), and IndexedDB drops and rebuilds every store. The server has no migration tool either. [`schema.sql`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/resources/schema.sql) grows with `IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` statements.
 - **Never re-enable Room schema export.** `exportSchema = false` stays, and `composeApp/schemas/` is gitignored.
 - **Keep this page current.** A schema change updates this page in the same PR.

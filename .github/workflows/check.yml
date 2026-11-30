@@ -26,6 +26,7 @@ jobs:
     outputs:
       tier: ${{ steps.tier.outputs.tier }}
       translations: ${{ steps.tier.outputs.translations }}
+      site: ${{ steps.tier.outputs.site }}
       # Agent pipeline PRs (head branch agent/*) run without secrets and can never opt out
       # of checks; the agent runner writes their titles, so [skip-tests] is not trusted there.
       agent: ${{ startsWith(github.head_ref, 'agent/') }}
@@ -78,6 +79,18 @@ jobs:
               - 'composeApp/src/commonMain/composeResources/values-*/**'
               - '.github/scripts/check_translations.py'
               - '.github/workflows/check.yml'
+            site:
+              - '.github/scripts/code_provenance*'
+              - '.github/scripts/test_*.py'
+              - '.github/scripts/benchmark_history_page.html'
+              - '.github/scripts/build_benchmark_history.py'
+              - '.github/scripts/extract_benchmark_summary.py'
+              - '.github/workflows/pages.yml'
+              - '.github/workflows/pages-build.yml'
+              - '.github/workflows/check.yml'
+              - '.github/agent/**'
+              - 'docs/**'
+              - 'mkdocs.yml'
             platform:
               - 'androidApp/**'
               - 'composeApp/src/androidMain/**'
@@ -98,22 +111,27 @@ jobs:
           CODE: ${{ steps.filter.outputs.code }}
           PLATFORM: ${{ steps.filter.outputs.platform }}
           TRANSLATIONS: ${{ steps.filter.outputs.translations }}
+          SITE: ${{ steps.filter.outputs.site }}
         run: |
-          # A forced tier skips the paths filter, so derive the flag from the tier:
-          # a forced full run (schedule, "Force running tests") checks translations,
-          # a forced noop ([skip-tests]) opts out of them like every other check.
+          # A forced tier skips the paths filter, so derive the flags from the tier:
+          # a forced full run (schedule, "Force running tests") checks translations and
+          # the site, a forced noop ([skip-tests]) opts out of them like every other check.
           if [ -n "$FORCE" ]; then
             echo "tier=$FORCE" >> "$GITHUB_OUTPUT"
             if [ "$FORCE" = "noop" ]; then
               echo "translations=false" >> "$GITHUB_OUTPUT"
+              echo "site=false" >> "$GITHUB_OUTPUT"
             else
               echo "translations=true" >> "$GITHUB_OUTPUT"
+              echo "site=true" >> "$GITHUB_OUTPUT"
             fi
             echo "tier (forced) = $FORCE"
             exit 0
           fi
           echo "translations=$TRANSLATIONS" >> "$GITHUB_OUTPUT"
           echo "translations = $TRANSLATIONS"
+          echo "site=$SITE" >> "$GITHUB_OUTPUT"
+          echo "site = $SITE"
           if [ "$PLATFORM" = "true" ]; then
             echo "tier=full" >> "$GITHUB_OUTPUT"
             echo "tier = full"
@@ -159,6 +177,13 @@ jobs:
 
       - name: Check translation completeness
         run: python .github/scripts/check_translations.py
+
+  # Build the GitHub Pages site (provenance report, benchmark page, developer docs) so a
+  # broken docs link or script fails the PR before pages.yml deploys it from master.
+  pages-build:
+    needs: [detect]
+    if: needs.detect.outputs.site == 'true'
+    uses: ./.github/workflows/pages-build.yml
 
   # Run JVM tests with Kover coverage (designated Gradle cache writer)
   jvm-tests:
@@ -580,7 +605,7 @@ jobs:
   check-status:
     name: All checks passed
     runs-on: ubuntu-latest
-    needs: [detect, format-check, translations-check, jvm-tests, compile-multiplat, compile-benchmark, android-tests, wasm-tests, ios-tests, publish-test-results, sonar-analysis]
+    needs: [detect, format-check, translations-check, pages-build, jvm-tests, compile-multiplat, compile-benchmark, android-tests, wasm-tests, ios-tests, publish-test-results, sonar-analysis]
     if: always()
     steps:
       - name: Check job results
@@ -589,6 +614,7 @@ jobs:
           AGENT: ${{ needs.detect.outputs.agent }}
           FORMAT: ${{ needs.format-check.result }}
           TRANSLATIONS: ${{ needs.translations-check.result }}
+          SITE: ${{ needs.pages-build.result }}
           JVM: ${{ needs.jvm-tests.result }}
           MULTIPLAT: ${{ needs.compile-multiplat.result }}
           BENCHCOMPILE: ${{ needs.compile-benchmark.result }}
@@ -602,11 +628,16 @@ jobs:
 
           echo "Resolved tier: $TIER"
 
-          # translations-check has its own path gate, independent of the tier, so it is
-          # verified before the noop exit and "skipped" counts as passing.
+          # translations-check and pages-build have their own path gates, independent of
+          # the tier, so they are verified before the noop exit and "skipped" counts as
+          # passing.
           case "$TRANSLATIONS" in
             success|skipped) ;;
             *) fail translations-check "$TRANSLATIONS" ;;
+          esac
+          case "$SITE" in
+            success|skipped) ;;
+            *) fail pages-build "$SITE" ;;
           esac
 
           if [ "$TIER" = "noop" ]; then
