@@ -21,7 +21,7 @@ MemorChess is a Kotlin Multiplatform app for memorizing chess openings with spac
 ```
 
 - When a feature is ready to try in the running app, use the `try-live` skill.
-- Read the `:macrobenchmark` and `:microbenchmark` READMEs before running benchmarks.
+- Read the `benchmark/macro` and `benchmark/micro` READMEs before running benchmarks.
 
 ## Modules
 
