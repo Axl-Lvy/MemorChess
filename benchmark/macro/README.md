@@ -48,7 +48,7 @@ relative comparisons, never absolute values:
 ```
 
 Results are printed in the test output and written as JSON under
-`macrobenchmark/build/outputs/`, including captured Perfetto traces that can be opened in
+`benchmark/macro/build/outputs/`, including captured Perfetto traces that can be opened in
 [ui.perfetto.dev](https://ui.perfetto.dev).
 
 ## Running on the Gradle Managed Device (CI)

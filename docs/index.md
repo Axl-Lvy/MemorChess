@@ -35,7 +35,7 @@ flowchart LR
 | `androidApp` | The Android application that packages `composeApp`. |
 | `server` | A Ktor server on the JVM, backed by PostgreSQL. It stores synced data and hosts the published repertoire catalog. When it is given a static directory, it also serves the compiled browser app. |
 | `e2e` | Tests that run the real client against a real server. The server starts inside the test JVM from the server's test fixtures, and PostgreSQL runs in Docker. |
-| `microbenchmark`, `macrobenchmark` | JVM micro-benchmarks of hot code paths such as `GameEngine` and `PositionKey`, and Android benchmarks of the installed `androidApp`. |
+| `microbenchmark`, `macrobenchmark` (folders `benchmark/micro`, `benchmark/macro`) | JVM micro-benchmarks of hot code paths such as `GameEngine` and `PositionKey`, and Android benchmarks of the installed `androidApp`. |
 
 `shared` exists because the server must agree with the client on what a position is and on how sync conflicts resolve. Code that both sides need lives there, under the same package names that `composeApp` uses. Kotlin `internal` does not cross module boundaries, so anything `composeApp` uses from `shared` is `public`.
 
