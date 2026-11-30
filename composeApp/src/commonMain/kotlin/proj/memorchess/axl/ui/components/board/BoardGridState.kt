@@ -1,10 +1,13 @@
 package proj.memorchess.axl.ui.components.board
 
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import kotlin.time.Duration
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.ChessPiece
 import proj.memorchess.axl.core.engine.PieceKind
 import proj.memorchess.axl.core.interactions.InteractionsManager
+import proj.memorchess.axl.ui.theme.KineticMotion
 
 /**
  * Holds and manages the state of the chess board grid for UI rendering and interactions.
@@ -12,10 +15,18 @@ import proj.memorchess.axl.core.interactions.InteractionsManager
  * @property interactionsManager The manager handling board interactions and game state.
  */
 class BoardGridState(val inverted: Boolean, val interactionsManager: InteractionsManager) {
-  /** Maps each board location to its current piece, or null if empty. */
+  /** Maps each board location to the piece the engine has there, or null if empty. */
   val tileToPiece = mutableStateMapOf<BoardLocation, ChessPiece?>()
-  /** Maps source locations to their destination locations for pieces to move. */
-  val piecesToMove = mutableStateMapOf<BoardLocation, BoardLocation>()
+
+  /**
+   * Maps each board location to the piece drawn on its tile right now. It differs from
+   * [tileToPiece] only while a move slides: the arrival tile is empty or still shows the captured
+   * piece.
+   */
+  val displayedPieces = mutableStateMapOf<BoardLocation, ChessPiece?>()
+
+  /** Pieces currently gliding, drawn above [displayedPieces]. */
+  internal val slides = mutableStateListOf<PieceSlide>()
 
   /** Returns the currently selected tile coordinates, or null if none is selected. */
   val selectedTile: Pair<Int, Int>?
@@ -24,7 +35,9 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
   init {
     for (row in 0..7) {
       for (col in 0..7) {
-        tileToPiece[BoardLocation(row, col)] = interactionsManager.engine.pieceAt(row, col)
+        val piece = interactionsManager.engine.pieceAt(row, col)
+        tileToPiece[BoardLocation(row, col)] = piece
+        displayedPieces[BoardLocation(row, col)] = piece
       }
     }
     interactionsManager.registerCallBack {
@@ -56,44 +69,46 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
 
   /** Updates the board tiles without animation, syncing state with the game engine. */
   private fun updateTilesWithoutAnimation() {
-    for (row in 0..7) {
-      for (col in 0..7) {
-        val loc = BoardLocation(row, col)
-        val newPiece = interactionsManager.engine.pieceAt(row, col)
-        if (tileToPiece[loc] != newPiece) {
-          tileToPiece[loc] = newPiece
-        }
+    slides.clear()
+    for (location in allLocations()) {
+      val newPiece = interactionsManager.engine.pieceAt(location.row, location.col)
+      if (tileToPiece[location] != newPiece) {
+        tileToPiece[location] = newPiece
+      }
+      if (displayedPieces[location] != newPiece) {
+        displayedPieces[location] = newPiece
       }
     }
   }
 
-  /** Updates the board tiles with animation, calculating piece movement between positions. */
+  /**
+   * Syncs state with the game engine, then plans the slides that carry each moved piece to its new
+   * tile. Nothing slides when [KineticMotion.pieceSlideDuration] is zero.
+   */
   private fun updateTilesWithAnimation() {
-    piecesToMove.clear()
-    val previousPiecePositions = mutableMapOf<ChessPiece, BoardLocation>()
-    val newPiecePositions = mutableMapOf<ChessPiece, BoardLocation>()
-    for (row in 0..7) {
-      for (col in 0..7) {
-        val loc = BoardLocation(row, col)
-        val newPiece = interactionsManager.engine.pieceAt(row, col)
-        val previousPiece = tileToPiece[loc]
-        if (previousPiece != newPiece) {
-          if (newPiece != null) {
-            newPiecePositions[newPiece] = loc
-          } else if (previousPiece != null) {
-            previousPiecePositions[previousPiece] = loc
-          }
-          tileToPiece[loc] = newPiece
-        }
-      }
-    }
-    previousPiecePositions.forEach { (piece, previousPosition) ->
-      val newPosition = newPiecePositions[piece]
-      if (newPosition != null) {
-        piecesToMove[previousPosition] = newPosition
-      }
+    val before = tileToPiece.toMap()
+    updateTilesWithoutAnimation()
+    if (KineticMotion.pieceSlideDuration() == Duration.ZERO) return
+    for (slide in planSlides(before, tileToPiece.toMap())) {
+      slides += slide
+      displayedPieces[slide.to] = before[slide.to].takeIf { slide.capturedAt == slide.to }
+      slide.capturedAt?.let { displayedPieces[it] = before[it] }
     }
   }
+
+  /** Ends [slide]: removes it and shows the final piece, dropping any captured one. */
+  internal fun finishSlide(slide: PieceSlide) {
+    if (!slides.remove(slide)) return
+    displayedPieces[slide.to] = tileToPiece[slide.to]
+    slide.capturedAt?.let { displayedPieces[it] = tileToPiece[it] }
+  }
+
+  /** Index in the grid, as passed to [getBoardLocationAt], of [location]'s tile. */
+  internal fun squareIndexOf(location: BoardLocation): Int =
+    if (inverted) location.row * 8 + (7 - location.col) else (7 - location.row) * 8 + location.col
+
+  private fun allLocations() =
+    (0..7).flatMap { row -> (0..7).map { col -> BoardLocation(row, col) } }
 
   /**
    * Retrieves the board location at the specified grid index.
