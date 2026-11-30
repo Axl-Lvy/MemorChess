@@ -651,33 +651,43 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
-  override suspend fun nextReadyLearningCard(now: Instant, repertoireId: String?): TrainingEntry? =
+  override suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String?,
+    lastReviewedSince: Instant?,
+  ): TrainingEntry? =
     nextLearningCard(
       dueBound = now.epochSeconds.toDouble(),
       ready = true,
       repertoireId = repertoireId,
+      lastReviewedSince = lastReviewedSince,
     )
 
   override suspend fun nextPendingLearningCard(
     now: Instant,
     repertoireId: String?,
+    lastReviewedSince: Instant?,
   ): TrainingEntry? =
     nextLearningCard(
       dueBound = now.epochSeconds.toDouble(),
       ready = false,
       repertoireId = repertoireId,
+      lastReviewedSince = lastReviewedSince,
     )
 
   /**
    * Earliest-due in-session card: due at or before [now] when [ready], otherwise after it. Runs one
    * bounded cursor per in-session phase on `good_phase_due` and keeps the smaller due date, to
-   * match the Room query.
+   * match the Room query. A card last reviewed before [lastReviewedSince] is skipped, a never
+   * reviewed one (stored as `0.0`) included.
    */
   private suspend fun nextLearningCard(
     dueBound: Double,
     ready: Boolean,
     repertoireId: String?,
+    lastReviewedSince: Instant?,
   ): TrainingEntry? {
+    val reviewedSince = lastReviewedSince?.epochSeconds?.toDouble()
     val database = db()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
       val index = objectStore(NODES_STORE).index("good_phase_due")
@@ -701,7 +711,11 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           index
             .openCursor(range, Cursor.Direction.Next)
             .map { it.value as JsNodeEntity }
-            .firstOrNull { !it.isDeleted && isTrainableFor(it.positionKey, repertoireId) }
+            .firstOrNull {
+              !it.isDeleted &&
+                (reviewedSince == null || it.lastReview >= reviewedSince) &&
+                isTrainableFor(it.positionKey, repertoireId)
+            }
         if (candidate != null && (best == null || candidate.dueDate < best.dueDate)) {
           best = candidate
         }
@@ -801,26 +815,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           .count { !it.isDeleted && it.lastReview > 0.0 }
       val dueReviews = dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end).size
       val dueNew = dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end).size
-      val inSession = IN_SESSION_PHASES.sumOf { phase ->
-        store
-          .index("good_phase_due")
-          .openCursor(
-            bound(
-              jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-              jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
-            ),
-            Cursor.Direction.Next,
-          )
-          .map { it.value as JsNodeEntity }
-          .toList()
-          .count { !it.isDeleted }
-      }
+      val inSession = inSessionRows(repertoireId = null)
       SchedulingCounts(
         introducedToday = introduced,
         trainedToday = trained,
         dueReviews = dueReviews,
         dueNew = dueNew,
-        inSession = inSession,
+        inSession = inSession.size,
+        carriedOverInSession = inSession.count { it.lastReview < start },
       )
     }
   }
@@ -849,32 +851,44 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   }
 
   override suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
   ): ScopedSchedulingCounts {
     val database = db()
+    val start = dayStart.epochSeconds.toDouble()
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
       val dueReviews =
         dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId).size
       val dueNew =
         dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId).size
-      val inSession = IN_SESSION_PHASES.sumOf { phase ->
-        objectStore(NODES_STORE)
-          .index("good_phase_due")
-          .openCursor(
-            bound(
-              jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-              jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
-            ),
-            Cursor.Direction.Next,
-          )
-          .map { it.value as JsNodeEntity }
-          .toList()
-          .count { !it.isDeleted && isTrainableFor(it.positionKey, repertoireId) }
-      }
-      ScopedSchedulingCounts(dueReviews, dueNew, inSession)
+      val inSession = inSessionRows(repertoireId)
+      ScopedSchedulingCounts(
+        dueReviews = dueReviews,
+        dueNew = dueNew,
+        inSession = inSession.size,
+        carriedOverInSession = inSession.count { it.lastReview < start },
+      )
     }
+  }
+
+  /** Live trainable mid learning rows, optionally scoped to [repertoireId]. */
+  private suspend fun com.juul.indexeddb.Transaction.inSessionRows(
+    repertoireId: String?,
+  ): List<JsNodeEntity> = IN_SESSION_PHASES.flatMap { phase ->
+    objectStore(NODES_STORE)
+      .index("good_phase_due")
+      .openCursor(
+        bound(
+          jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
+          jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
+        ),
+        Cursor.Direction.Next,
+      )
+      .map { it.value as JsNodeEntity }
+      .toList()
+      .filter { !it.isDeleted && isTrainableFor(it.positionKey, repertoireId) }
   }
 
   override suspend fun pruneImpact(key: PositionKey, cap: Int): PruneImpact {

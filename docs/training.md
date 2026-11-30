@@ -61,31 +61,31 @@ FSRS has four grades ([`ReviewGrade`](https://github.com/Axl-Lvy/MemorChess/blob
 
 `nextDue` tries four tiers in order:
 
-1. A learning or relearning card that is due now. These cards ignore the daily caps.
+1. A learning or relearning card that is due now. One last reviewed today ignores the daily caps. One last reviewed on an earlier day is served only while the total cap has room (see [Daily caps](#daily-caps)).
 2. A review card due before the end of the day, overdue cards included, shallowest position first. Room has no tie-break between equal depths. IndexedDB takes the earliest `dueDate`, so the two backends can pick different cards.
 3. A new card, shallowest position first, then oldest first.
-4. A learning or relearning card that is due later. This makes a card that was just failed come back in the same session.
+4. A learning or relearning card that is due later, under the same cap rule as tier 1. This makes a card that was just failed come back in the same session.
 
-After the player plays the answer, the board asks `nextAfter` first. It starts from the position after the player's move and looks at the opponent's replies from there. It takes the first eligible card among the positions those replies reach, in the order of the node's outgoing edges, with no ranking by depth or due date. This lets the session stay on the current line. A learning card counts as eligible even when it is not due yet, so a card failed minutes ago can come straight back on the line. `nextAfter` respects the caps: it returns nothing when the total cap is used up. It also returns nothing when that first eligible card is new and the new-card cap is used up, even if a later destination holds a review or learning card. When it returns nothing, the board falls back to `nextDue`.
+After the player plays the answer, the board asks `nextAfter` first. It starts from the position after the player's move and looks at the opponent's replies from there. It takes the first eligible card among the positions those replies reach, in the order of the node's outgoing edges, with no ranking by depth or due date. This lets the session stay on the current line. A learning card counts as eligible even when it is not due yet, so a card failed minutes ago can come straight back on the line. `nextAfter` respects the caps: it returns nothing when the total cap is used up, so a card failed today then comes back through `nextDue` instead of on the line. It also returns nothing when that first eligible card is new and the new-card cap is used up, even if a later destination holds a review or learning card. When it returns nothing, the board falls back to `nextDue`.
 
 ```mermaid
 flowchart TD
     answered["Card answered"] --> after(["nextAfter: caps allow and an<br/>eligible card on the current line?"])
     after -- yes --> s0["Show the card on the line"]
-    after -- no --> t1(["1. Learning card due now?"])
-    t1 -- yes --> s1["Show it (no cap)"]
+    after -- no --> t1(["1. Learning card due now, failed today<br/>or total cap left?"])
+    t1 -- yes --> s1["Show it"]
     t1 -- no --> t2(["2. Total cap left and<br/>review card due today?"])
     t2 -- yes --> s2["Show the shallowest"]
     t2 -- no --> t3(["3. New and total caps left<br/>and new card available?"])
     t3 -- yes --> s3["Show the shallowest, oldest"]
-    t3 -- no --> t4(["4. Learning card due later?"])
-    t4 -- yes --> s4["Show it (no cap)"]
+    t3 -- no --> t4(["4. Learning card due later, failed today<br/>or total cap left?"])
+    t4 -- yes --> s4["Show it"]
     t4 -- no --> done["Nothing left today"]
 ```
 
 New cards come from the shallowest positions first because openings are learned from the first move outward. That is why `depth` must be correct. The node table has one composite index on `(hasGoodOutgoing, phase, dueDate, depth, createdAt)` for the review and new-card tiers, and one on `(hasGoodOutgoing, phase, dueDate)` for the learning tiers. See [Database schemas](database.md).
 
-`pendingCount` and `dueCount`, which feed the counters on screen, repeat the cap arithmetic of `nextDue`. A change to the tiers or the caps must change both places.
+`pendingCount` and `dueCount`, which feed the counters on screen, repeat the cap arithmetic of `nextDue`. A change to the tiers or the caps must change both places. Both give the room in the total cap to carried-over learning cards first, then to reviews, then to new cards. `nextDue` differs for a carried-over card that is not due yet (tier 4): a review or new card takes the room before it. The counts cannot tell the two cases apart, so they can attribute the last slots to a different card than `nextDue` serves, but both stay within the total cap. `dueCount` leaves learning cards out of its total, but the room they take is already deducted.
 
 ### Daily caps
 
@@ -94,9 +94,14 @@ Two settings cap a day of training:
 - `maxNewMovesPerDay` (default 10) limits how many positions get their first review. It counts cards whose `firstReview` falls on the day. `lastReview` cannot do this job, because learning steps review a card several times on one day.
 - `maxTotalMovesPerDay` (default 100) limits all reviews, new and old together. It counts positions whose `lastReview` falls on the day, not reviews. A card reviewed three times in one day counts once. Reviewing it again the next day removes it from the earlier day's count.
 
-Cards in their learning steps ignore both caps, as in Anki.
+A card in its learning steps (`LEARNING` or `RELEARNING`) follows one of two rules, by its `lastReview`:
 
-The player can also train ahead on a future day. The caps are computed for that future day's window, but a review stamps the real current time. The future day's counts therefore stay at zero, and training ahead has no effective cap. When a failed card leaves nothing to train while training ahead, the board goes back to one day ahead.
+- Last reviewed today: the card is already in `trainedToday`. It ignores both caps, as in Anki, so a card failed today comes back until the player answers it correctly.
+- Last reviewed before today: the card was carried over, for example after training ahead and failing the cards, or after the player lowered `maxTotalMovesPerDay`. It is a new position for today. `nextDue` (tiers 1 and 4) serves it only while the total cap has room, and `pendingCount` counts it only up to that room. It becomes a card of today once reviewed, which uses one slot of the total cap. The new-card cap does not apply to it, since its `firstReview` is earlier.
+
+The total cap therefore counts every different position trained in a day, carried-over learning cards included.
+
+The player can also train ahead on a future day. The caps are computed for that future day's window, but a review stamps the real current time. The future day's counts therefore stay at zero, and training ahead has no effective cap. Every card reviewed ahead is carried over from the point of view of that future day, so the cards failed while training ahead are capped when their day comes. When a failed card leaves nothing to train while training ahead, the board goes back to one day ahead.
 
 ### Training one repertoire
 

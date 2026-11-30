@@ -7,6 +7,7 @@ import java.io.File
 import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
@@ -259,12 +260,13 @@ class TestRoomSchedulingQueries {
         dueReviews = 3,
         dueNew = 1,
         inSession = 1,
+        carriedOverInSession = 1,
       )
   }
 
   @Test
   fun getSchedulingCounts_emptyStoreIsAllZero() = runTest {
-    manager.getSchedulingCounts(dayStart, dayEnd) shouldBe SchedulingCounts(0, 0, 0, 0, 0)
+    manager.getSchedulingCounts(dayStart, dayEnd) shouldBe SchedulingCounts(0, 0, 0, 0, 0, 0)
   }
 
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
@@ -417,7 +419,105 @@ class TestRoomSchedulingQueries {
     insert("untagged", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100))
     manager.replaceTrainableRepertoires(PositionKey("tagged"), setOf("italian-game"), null)
 
-    manager.getScopedCounts(dayEnd, "italian-game") shouldBe
-      ScopedSchedulingCounts(dueReviews = 0, dueNew = 1, inSession = 0)
+    manager.getScopedCounts(dayStart, dayEnd, "italian-game") shouldBe
+      ScopedSchedulingCounts(dueReviews = 0, dueNew = 1, inSession = 0, carriedOverInSession = 0)
+  }
+
+  private val today = Instant.fromEpochSeconds(5_000)
+  private val todayEnd = Instant.fromEpochSeconds(15_000)
+
+  private suspend fun insertLearningCardsAroundToday() {
+    insert(
+      "before",
+      CardPhase.LEARNING,
+      dueDate = Instant.fromEpochSeconds(100),
+      lastReview = Instant.fromEpochSeconds(4_999),
+    )
+    insert(
+      "atStart",
+      CardPhase.RELEARNING,
+      dueDate = Instant.fromEpochSeconds(200),
+      lastReview = today,
+    )
+    insert("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(50))
+  }
+
+  @Test
+  fun nextReadyLearningCard_withoutLastReviewedSinceReturnsEveryCard() = runTest {
+    insertLearningCardsAroundToday()
+
+    manager.nextReadyLearningCard(now)?.positionKey shouldBe PositionKey("never")
+  }
+
+  @Test
+  fun nextReadyLearningCard_lastReviewedSinceKeepsOnlyCardsReviewedAtOrAfterIt() = runTest {
+    insertLearningCardsAroundToday()
+
+    manager.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
+      PositionKey("atStart")
+    manager.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
+  }
+
+  @Test
+  fun nextPendingLearningCard_lastReviewedSinceKeepsOnlyCardsReviewedAtOrAfterIt() = runTest {
+    insert(
+      "before",
+      CardPhase.LEARNING,
+      dueDate = Instant.fromEpochSeconds(2_000),
+      lastReview = Instant.fromEpochSeconds(4_999),
+    )
+    insert(
+      "atStart",
+      CardPhase.RELEARNING,
+      dueDate = Instant.fromEpochSeconds(3_000),
+      lastReview = today,
+    )
+    insert("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(1_500))
+
+    manager.nextPendingLearningCard(now)?.positionKey shouldBe PositionKey("never")
+    manager.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
+      PositionKey("atStart")
+    manager.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
+  }
+
+  @Test
+  fun getSchedulingCounts_carriedOverInSessionCountsOnlyLearningCardsReviewedBeforeTheDay() =
+    runTest {
+      insertLearningCardsAroundToday()
+      insert(
+        "review",
+        CardPhase.REVIEW,
+        Instant.fromEpochSeconds(100),
+        lastReview = Instant.fromEpochSeconds(1),
+      )
+      insert(
+        "untrainable",
+        CardPhase.LEARNING,
+        Instant.fromEpochSeconds(100),
+        hasGoodOutgoing = false,
+        lastReview = Instant.fromEpochSeconds(1),
+      )
+      insert(
+        "deleted",
+        CardPhase.LEARNING,
+        Instant.fromEpochSeconds(100),
+        lastReview = Instant.fromEpochSeconds(1),
+        isDeleted = true,
+      )
+
+      val counts = manager.getSchedulingCounts(today, todayEnd)
+
+      counts.inSession shouldBe 3
+      counts.carriedOverInSession shouldBe 2
+    }
+
+  @Test
+  fun getScopedCounts_carriedOverInSessionIsLimitedToTheRepertoire() = runTest {
+    insertLearningCardsAroundToday()
+    manager.replaceTrainableRepertoires(PositionKey("before"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(PositionKey("atStart"), setOf("italian-game"), null)
+
+    manager.getScopedCounts(today, todayEnd, "italian-game") shouldBe
+      ScopedSchedulingCounts(dueReviews = 0, dueNew = 0, inSession = 2, carriedOverInSession = 1)
   }
 }
