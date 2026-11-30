@@ -273,3 +273,205 @@ body {
   border-left-color: var(--mc-action);
   color: var(--mc-action);
 }
+
+/* Layout: a wider grid; text keeps a readable measure, diagrams and tables use the full column. */
+.md-grid {
+  max-width: 1480px;
+  padding-inline: 24px;
+}
+@media (max-width: 760px) {
+  .md-grid {
+    padding-inline: 0;
+  }
+}
+.md-content .md-typeset > * {
+  max-width: 740px;
+}
+.md-content .md-typeset > .md-typeset__scrollwrap,
+.md-content .md-typeset > .mc-diagram {
+  max-width: none;
+}
+
+/* Article text */
+.md-content .md-typeset {
+  font-size: 17px;
+  line-height: 1.75;
+  counter-reset: mc-h2;
+}
+.md-content .md-typeset p {
+  margin: 0 0 18px;
+}
+.md-content .md-typeset strong {
+  color: var(--mc-ink);
+}
+.md-content .md-typeset a {
+  font-weight: 700;
+}
+.md-content .md-typeset h1 {
+  margin: 0 0 18px;
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.md-content .md-typeset h2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 64px 0 14px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  counter-increment: mc-h2;
+}
+.md-content .md-typeset h2::before {
+  content: counter(mc-h2, decimal-leading-zero);
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--mc-r-sm);
+  background: var(--mc-panel2);
+  border: 1px solid var(--mc-line2);
+  box-shadow: 0 4px 0 var(--mc-line2);
+  color: var(--mc-action);
+  font: 500 13px/1 var(--mc-f-mono);
+  letter-spacing: 0;
+}
+.md-content .md-typeset h3 {
+  margin: 40px 0 10px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.md-content .md-typeset .headerlink {
+  color: var(--mc-ink4);
+}
+
+/* Lists */
+.md-content .md-typeset ul,
+.md-content .md-typeset ol {
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.md-content .md-typeset ol {
+  counter-reset: mc-ol;
+}
+.md-content .md-typeset ul > li,
+.md-content .md-typeset ol > li {
+  position: relative;
+  margin: 0 0 12px;
+  padding-left: 30px;
+}
+.md-content .md-typeset ul > li::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 0.68em;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--mc-action);
+  transform: skewX(-6deg);
+}
+.md-content .md-typeset ol > li {
+  padding-left: 46px;
+  counter-increment: mc-ol;
+}
+.md-content .md-typeset ol > li::before {
+  content: counter(mc-ol);
+  position: absolute;
+  left: 0;
+  top: 0.1em;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--mc-action);
+  box-shadow: 0 3px 0 var(--mc-action-dim);
+  color: var(--mc-on-action);
+  font: 800 15px/1 var(--mc-f-display);
+}
+.md-content .md-typeset li > ul,
+.md-content .md-typeset li > ol {
+  margin: 10px 0 0;
+}
+
+/* Code */
+.md-content .md-typeset :not(pre) > code {
+  padding: 0.12em 0.42em;
+  border: 1px solid var(--mc-line);
+  border-radius: 7px;
+  background: var(--mc-panel2);
+  color: var(--mc-ink);
+  font: 500 0.82em var(--mc-f-mono);
+  word-break: break-word;
+}
+.md-content .md-typeset a > code {
+  border-color: transparent;
+  background: var(--mc-action-soft);
+  color: var(--mc-action);
+}
+.md-content .md-typeset pre > code {
+  border: 1px solid var(--mc-line);
+  border-radius: var(--mc-r-md);
+  background: var(--mc-panel);
+}
+
+/* Tables */
+.md-content .md-typeset table:not([class]) {
+  overflow: hidden;
+  border: 1px solid var(--mc-line);
+  border-radius: var(--mc-r-md);
+  background: var(--mc-panel);
+  font-size: 15px;
+  box-shadow: 5px 5px 0 var(--mc-shadow);
+}
+.md-content .md-typeset table:not([class]) th {
+  background: var(--mc-panel2);
+  color: var(--mc-ink);
+  font-weight: 800;
+}
+.md-content .md-typeset table:not([class]) td,
+.md-content .md-typeset table:not([class]) th {
+  border-top: 1px solid var(--mc-line);
+  padding: 10px 14px;
+}
+.md-content .md-typeset table:not([class]) tr:first-child th {
+  border-top: none;
+}
+.md-content .md-typeset__scrollwrap {
+  margin: 0 0 24px;
+  padding: 0 8px 8px 0;
+}
+
+/* Admonitions */
+.md-content .md-typeset .admonition,
+.md-content .md-typeset details {
+  border: 1px solid var(--mc-line);
+  border-radius: var(--mc-r-md);
+  background: var(--mc-panel);
+  box-shadow: 5px 5px 0 var(--mc-shadow);
+  font-size: 15px;
+}
+
+@media (max-width: 760px) {
+  .mc-tag {
+    display: none;
+  }
+  .md-content .md-typeset h1 {
+    font-size: 40px;
+  }
+  .md-content .md-typeset h2 {
+    font-size: 24px;
+    gap: 10px;
+  }
+  .md-content .md-typeset h2::before {
+    width: 30px;
+    height: 30px;
+  }
+}
