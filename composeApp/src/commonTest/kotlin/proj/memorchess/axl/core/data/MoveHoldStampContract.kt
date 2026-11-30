@@ -76,6 +76,17 @@ abstract class MoveHoldStampContract {
   }
 
   @Test
+  fun deletingAPositionStampsAnIncomingMoveThatHadNoStamp() = runTest {
+    val manager = freshManager()
+    manager.insertJoinedBy(move(holdStamp = null))
+    val deleter = WriteStamp(DeviceId("deleter"), DeviceSeq(7L))
+
+    manager.deletePosition(destination, deleter.originDevice, deleter.deviceSeq)
+
+    manager.storedMove().holdStamp shouldBe deleter
+  }
+
+  @Test
   fun moveWithEraseStampKeepsItsStamp() = runTest {
     val manager = freshManager()
     manager.insertJoinedBy(move(holdStamp = testStamp(1L)))

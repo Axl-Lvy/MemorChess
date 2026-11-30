@@ -21,8 +21,8 @@ data class RepertoireEntity(
   val installedVersion: Int? = null,
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: String,
+  val deviceSeq: Long,
 ) {
 
   fun toDataRepertoire(): DataRepertoire =

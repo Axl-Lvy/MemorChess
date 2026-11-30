@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.graph
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
@@ -108,7 +109,7 @@ class TestTreeStoreHolders {
     val reinstalled = database.move(start, "e4")
     reinstalled.isDeleted shouldBe false
     reinstalled.ownIsGood shouldBe null
-    reinstalled.holdStamp?.deviceSeq shouldBe tombstone.holdStamp?.deviceSeq
-    reinstalled.holdStamp?.originDevice shouldBe tombstone.holdStamp?.originDevice
+    tombstone.holdStamp shouldNotBe null
+    reinstalled.holdStamp shouldBe tombstone.holdStamp
   }
 }

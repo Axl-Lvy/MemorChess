@@ -26,8 +26,8 @@ data class EdgeRepertoireTagEntity(
   val isGood: Boolean? = null,
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),
-  val originDevice: String = "",
-  val deviceSeq: Long = 0L,
+  val originDevice: String,
+  val deviceSeq: Long,
 ) {
 
   fun toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
