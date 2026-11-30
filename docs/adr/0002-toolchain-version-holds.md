@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-09-03. Enforced by `packageRules` in `renovate.json`.
+Accepted, 2026-09-03. Enforced by `packageRules` in `.github/renovate.json`.
 
 Partially superseded, 2026-10-25: IntelliJ IDEA is no longer the
 development environment, so the AGP cap and the three holds derived
@@ -101,7 +101,7 @@ tasks become configuration-cache compatible.
   that needs it is out of reach for now.
 - Renovate PRs for these lines will simply not appear. Absence of an
   update PR is not evidence that the dependency is current — check
-  `renovate.json` before concluding the project is up to date.
+  `.github/renovate.json` before concluding the project is up to date.
 
 ## Links
 
