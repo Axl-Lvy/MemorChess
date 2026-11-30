@@ -10,14 +10,13 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 import kotlin.test.Test
 
 /**
  * Pins the best-move arrow's palette role. The engine suggestion rides `progress`, so it is lime in
  * dark and violet in light, while square selection keeps the interactive `action` role. The
- * user-chosen skins keep their own hues and must not be swept along. The hint highlight must stand
- * out on both squares of every theme, and the previous-move tint must stay translucent.
+ * user-chosen skins keep their own hues and must not be swept along. The hint outline must reach
+ * 3:1 contrast on both squares of every theme, and the previous-move tint must stay translucent.
  */
 internal class TestChessBoardColorScheme {
 
@@ -64,23 +63,30 @@ internal class TestChessBoardColorScheme {
   }
 
   @Test
-  fun highlightContrastsWithBothSquaresAsMuchAsTheSquaresAllow() {
+  fun hintOutlineHasAContrastingRingOnBothSquares() {
     ChessBoardColorScheme.entries.forEach { scheme ->
-      val squaresContrast = contrast(scheme.lightSquareColor, scheme.darkSquareColor)
-      val achievable = min(MIN_NON_TEXT_CONTRAST, sqrt(squaresContrast))
+      val onLight =
+        max(
+          contrast(scheme.highlightColor, scheme.lightSquareColor),
+          contrast(scheme.highlightHaloColor, scheme.lightSquareColor),
+        )
+      val onDark =
+        max(
+          contrast(scheme.highlightColor, scheme.darkSquareColor),
+          contrast(scheme.highlightHaloColor, scheme.darkSquareColor),
+        )
 
-      val onLight = contrast(scheme.highlightColor, scheme.lightSquareColor)
-      val onDark = contrast(scheme.highlightColor, scheme.darkSquareColor)
-
-      onLight shouldBeGreaterThanOrEqual achievable * CONTRAST_TOLERANCE
-      onDark shouldBeGreaterThanOrEqual achievable * CONTRAST_TOLERANCE
+      onLight shouldBeGreaterThanOrEqual MIN_NON_TEXT_CONTRAST
+      onDark shouldBeGreaterThanOrEqual MIN_NON_TEXT_CONTRAST
     }
   }
 
   @Test
-  fun highlightIsOpaqueAndDiffersFromSelectionBorder() {
+  fun hintRingsAreOpaqueAndDistinct() {
     ChessBoardColorScheme.entries.forEach { scheme ->
       scheme.highlightColor.alpha shouldBe 1f
+      scheme.highlightHaloColor.alpha shouldBe 1f
+      scheme.highlightHaloColor shouldNotBe scheme.highlightColor
       scheme.highlightColor shouldNotBe scheme.selectedBorderColor
     }
   }
@@ -101,6 +107,5 @@ internal class TestChessBoardColorScheme {
 
   private companion object {
     const val MIN_NON_TEXT_CONTRAST = 3.0
-    const val CONTRAST_TOLERANCE = 0.95
   }
 }

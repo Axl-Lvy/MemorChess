@@ -270,6 +270,14 @@ private fun DrawScope.drawTilesAndOverlays(
         size = Size(tileSize - borderWidth, tileSize - borderWidth),
         style = Stroke(borderWidth),
       )
+      val haloWidth = borderWidth / 2f
+      val haloInset = borderWidth + haloWidth / 2f
+      drawRect(
+        color = colors.highlightHaloColor,
+        topLeft = topLeft + Offset(haloInset, haloInset),
+        size = Size(tileSize - 2f * haloInset, tileSize - 2f * haloInset),
+        style = Stroke(haloWidth),
+      )
     }
     if (isSelected) {
       // Inset by half the stroke so the border stays inside the tile.
