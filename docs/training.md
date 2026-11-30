@@ -100,7 +100,7 @@ The player can also train ahead on a future day. The caps are computed for that 
 
 ### Training one repertoire
 
-Every query takes an optional repertoire id. With one, the queries only consider positions listed for that repertoire in the `NodeRepertoireTrainable` projection, which [`TrainableProjection`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TrainableProjection.kt) keeps in step with the tags. The daily caps stay global across repertoires.
+Every query takes an optional repertoire id. With one, the queries only consider positions listed for that repertoire in the `NodeRepertoireTrainable` projection, which [`TrainableProjection`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TrainableProjection.kt) keeps in step with the tags. See [Trainable positions per repertoire](repertoires.md#trainable-positions-per-repertoire). The daily caps stay global across repertoires.
 
 ## Streaks
 

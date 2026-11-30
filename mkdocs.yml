@@ -11,6 +11,7 @@ exclude_docs: |
 nav:
   - Overview: index.md
   - Position graph: position-graph.md
+  - Repertoires: repertoires.md
   - Database schemas: database.md
   - Training & scheduling: training.md
   - Sync: sync.md

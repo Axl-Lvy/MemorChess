@@ -1,47 +1,55 @@
 # Position graph
 
-A repertoire in MemorChess is not a list of lines. It is a graph: each node is a chess position, and each edge is a move from one position to another. This page explains why, how a position gets its identity, how moves are marked, and how the app navigates the graph without loading all of it.
-
-## Why a graph and not a tree
-
-The same position is often reached by different move orders. For example, 1.e4 e5 2.Nf3 and 1.Nf3 e5 2.e4 reach the same board. In a tree of move sequences, that position would appear twice. The player would review it twice, and the two copies could drift apart. In a graph, both move orders lead to one node, so the position has one flashcard and one review history. In the diagram, the player trains White: White's moves are good, and Black's replies are stored as bad.
-
-```mermaid
-flowchart LR
-    start(["start"])
-    e4["1.e4"]
-    nf3["1.Nf3"]
-    e4e5["1.e4 e5"]
-    nf3e5["1.Nf3 e5"]
-    shared["e4 e5 Nf3<br/>(one node)"]
-    bad["1.e4 e5 2.Qh5<br/>(a second good move)"]
-
-    start -- "e4 (good)" --> e4
-    start -- "Nf3 (good)" --> nf3
-    e4 -. "e5 (bad)" .-> e4e5
-    nf3 -. "e5 (bad)" .-> nf3e5
-    e4e5 -- "Nf3 (good)" --> shared
-    nf3e5 -- "e4 (good)" --> shared
-    e4e5 -- "Qh5 (good)" --> bad
-```
+A repertoire in MemorChess is not a list of lines. It is a graph: each node is a chess position, and each edge is a move from one position to another. This page explains how a position gets its identity, how moves are marked, and how the app navigates the graph without loading all of it.
 
 ## Position identity
 
-[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. Its value is a cropped FEN: the board, the side to move and the castling rights. The cropped FEN has no move counters, because a full FEN gives the same position a different string at move 3 and at move 4. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) also keeps the en passant square only when a pawn of the side to move stands next to the pawn that just made a double push. Otherwise, two identical boards would get different keys after a double pawn push. The check does not test that the capture is legal, so a pinned pawn still keeps the square.
+[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. Its value is a cropped FEN: the board, the side to move, the castling rights, and sometimes the en passant square. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) builds it.
 
-Only `GameEngine.toPositionKey()` produces the cropped form. The `PositionKey` constructor and `validateAndCreateOrNull` take the string as given. A FEN that is not already cropped therefore creates a separate node, so code that reads FENs from outside must go through `GameEngine`.
+| Moves | Full FEN | `PositionKey` |
+|---|---|---|
+| (start) | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
+| 1.Nf3 Nf6 2.Ng1 Ng8 | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
+| 1.e4 d5 | `rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2` | `rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq` |
+| 1.e4 Nf6 2.e5 d5 | `rnbqkb1r/ppp1pppp/5n2/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3` | `rnbqkb1r/ppp1pppp/5n2/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6` |
+
+- The first two rows show the same position. The key drops the move counters, so both rows give one node.
+- After 1.e4 d5, no white pawn stands on c5 or e5. The key drops `d6`.
+- After 1.e4 Nf6 2.e5 d5, the white pawn on e5 can take en passant. The key keeps `d6`. The check does not test that the capture is legal, so a pinned pawn still keeps the square.
+
+Only `GameEngine.toPositionKey()` produces the cropped form. The `PositionKey` type enforces nothing: its constructor takes any string. For example, `PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")` is a second start node, separate from the real one. Code that reads FENs from outside must go through `GameEngine`.
+
+`PositionKey.validateAndCreateOrNull` checks only that `GameEngine` can load the string. It does not check that the string is cropped, so the example above passes. The boundaries check keys as follows:
+
+| Boundary | Check |
+|---|---|
+| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `to` must equal `GameEngine.toPositionKey()`, and each `from` must link back to the start. |
+| Client, repertoire install and deep links | Valid FEN only, through `validateAndCreateOrNull`. |
+| Sync, on the client and on the server | None. The server stores any string that a client pushes. |
+| Local database, outbox, `GraphSerializer` | None. These paths read keys that the app wrote. |
 
 `PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store it in a packed binary form. See [Database schemas](database.md#how-a-position-is-stored-locally).
 
 ## Nodes and edges
 
-- [`Node`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Node.kt) holds a position, its flashcard state, its depth, and two maps of edges keyed by the move in SAN: `outgoing` and `incoming`.
-- [`Edge`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Edge.kt) holds one move with its origin, its destination and its marking. Each endpoint node holds its own copy of the edge.
-- `depth` is the shortest known distance from the start position, in plies. New cards are introduced from the shallowest positions first, so a wrong depth silently reorders the new-card queue.
+A move is written in SAN (Standard Algebraic Notation), the usual chess notation: `e4`, `Nf3`, `exd5`, `O-O`, `e8=Q`.
 
-Each edge is stored in both of its endpoints. The incoming map lets the app step back to the previous position. It also lets the app tell whether the player arrived at a position by a good move or a bad move.
+- [`Edge`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Edge.kt) holds one move: its origin position (`from`), its SAN (`move`), its destination position (`to`), and its marking (`isGood`).
+- [`Node`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Node.kt) holds a position, its flashcard state, its depth, and two maps from SAN to `Edge`. `outgoing` holds the moves played from this position. `incoming` holds the moves that reach this position.
+- `depth` is the shortest known distance from the start position, in plies. `TrainingScheduler` shows new cards from the shallowest position first. Each writer computes `depth` itself, and a merge keeps the smaller value, so `depth` only goes down. Nothing checks it against the real distance. A wrong `depth` causes no error. It only changes the order of new cards: if the position after 1.e4 e5 2.Nf3 Nc6 has depth 0 instead of 4, the player learns it before 1.e4.
 
-The maps are keyed by SAN alone. Two origins that differ only in castling rights or en passant can reach one position with the same SAN. Their two incoming edges then share a key, and one replaces the other in `incoming`.
+For example, take the position after 1.e4 e5, with 2.Nf3 and 2.Qh5 saved. Its node looks like this:
+
+```text
+Node(after 1.e4 e5, depth = 2)
+  incoming = { "e5"  -> Edge(from = after 1.e4,    move = "e5",  to = after 1.e4 e5) }
+  outgoing = { "Nf3" -> Edge(from = after 1.e4 e5, move = "Nf3", to = after 1.e4 e5 2.Nf3),
+               "Qh5" -> Edge(from = after 1.e4 e5, move = "Qh5", to = after 1.e4 e5 2.Qh5) }
+```
+
+The node after 1.e4 e5 2.Nf3 also holds the `Nf3` edge, in its `incoming` map. Each endpoint node holds its own copy of the edge. The `incoming` map lets the app step back to the previous position. It also lets the app tell whether the player arrived at a position by a good move or a bad move.
+
+The maps are keyed by SAN alone, so two incoming edges with the same SAN collide. For example, take two positions with the same board, where White plays `Ke2`. In one position White can still castle. In the other position the king already went to e2 and back, so White cannot castle. Both `Ke2` moves reach the same position, and the second edge replaces the first in `incoming`.
 
 ## Good, bad and unclassified moves
 
@@ -49,9 +57,9 @@ An edge's `isGood` has three values:
 
 - `true`: a good move. In practice, this is a move of the side the player trains.
 - `false`: a bad move. In practice, this is mostly an opponent move. When the player saves a line, [`LinesExplorer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/interactions/LinesExplorer.kt) marks the trained side's moves good. It marks each opponent reply bad unless the reply already has a marking.
-- `null`: an unclassified exploration move. Exploration moves live only in the node cache. They are never persisted and never synced, and they disappear when the cache evicts their node.
+- `null`: an unclassified [exploration move](#exploration-moves). Exploration moves live only in the node cache. They are never persisted and never synced, and they disappear when the cache evicts their node.
 
-`isGood` is the effective marking. It comes from the move's holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). A holder is either the player's own marking (`ownIsGood`) or an installed repertoire that includes the move with its author's marking. The player's own marking always wins. Without it, the move is good when at least one installed repertoire marks it good, and bad otherwise. A move with no holder at all has no marking.
+`isGood` is the effective marking. The app derives it from the holders of the move: the player's own marking and the installed repertoires. See [Move holders](repertoires.md#move-holders).
 
 ### Node state
 
@@ -69,43 +77,62 @@ Unclassified incoming edges do not count towards the agreement.
 
 ## Repertoires share one graph
 
-A repertoire is a set of tags over the shared edges, not a copy of the graph. [`RepertoireTagStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireTagStore.kt) keeps the repertoire registry and the tags. One move can belong to several repertoires and still be one edge with one marking.
-
-Tags come in two kinds. An install tag carries the author's marking in `isGood` and is a holder of the move. A membership tag has `isGood = null`. The app writes one when the player saves a move while working in one repertoire. A membership tag is not a holder, and it survives a reinstall of the repertoire.
-
-- **Install.** [`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt) writes a published repertoire's moves into the graph. Each move becomes held by that repertoire, with the author's marking. The player's own marking still wins over the author's.
-- **Uninstall.** Removing a repertoire removes its holds. [`HolderCleanup`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/HolderCleanup.kt) then deletes every move left with no holder. A position left with no live incoming move loses all its outgoing moves too, recursively, whatever holds them. Moves that something still holds get their marking derived again.
-- **Export.** [`RepertoireMoveExporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveExporter.kt) turns a repertoire's tagged edges into the move list it is published as. It keeps the untagged edges that connect a tagged edge to the start, so every exported line stays playable.
-
-[`TrainableProjection`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TrainableProjection.kt) keeps the per-repertoire list of trainable positions in step with the tags. See [Training & scheduling](training.md).
+A repertoire is a set of tags on the moves of this one graph, not a copy of the graph. See [Repertoires](repertoires.md).
 
 ## Writing to the graph
 
 [`TreeStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TreeStore.kt) is the only entry point for local changes to the graph. Remote changes from sync arrive through `SyncApplier` instead.
 
+### Exploration moves
+
+An exploration move is a move played on the explorer board but not saved. Its `isGood` is `null`, and it exists only in the cache.
+
+### How a saved move is stored
+
+A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The diagram shows `addMove` for 1.e4 with `isGood = true`:
+
 ```mermaid
 sequenceDiagram
-    participant UI
     participant TS as TreeStore
     participant NC as NodeCache
     participant DB as DatabaseQueryManager
     participant TP as TrainableProjection
 
-    UI->>TS: addMove(from, move, to, isGood)
-    TS->>NC: upsertEdge (both endpoints)
-    alt isGood is not null
-        TS->>DB: persist both nodes and their moves
-        TS->>DB: markDirty(EdgeKey)
-        TS->>TP: recompute(from)
-        TS-->>UI: notifyDirty (schedule a sync push)
-    else exploration move
-        Note over TS,NC: stays in the cache only
-    end
+    TS->>NC: upsertEdge(start -e4-> after 1.e4)
+    TS->>DB: insertNodes(start, with its outgoing move e4)
+    TS->>DB: insertNodes(after 1.e4, with its incoming move e4)
+    TS->>DB: markDirty(EdgeKey(start, after 1.e4))
+    TS->>TP: recompute(start)
+    Note over TS: notifyDirty schedules a sync push
 ```
+
+`recompute(start)` rewrites the [trainable rows](repertoires.md#trainable-positions-per-repertoire) of the start position, because its outgoing moves changed. For an exploration move, `addMove` stops after `upsertEdge`.
 
 The database is authoritative, and the cache only holds a working set. A single `addMove` writes through the cache and then persists. Bulk writes (`addMoves`, `install`, and releasing a repertoire's holds) write to the database directly and then invalidate the touched positions in the cache.
 
 Most local writes also queue an outbox entry, so sync can push them later. Derived writes do not: the `hasGoodOutgoing` refresh, the re-marking of moves after holds change, and the local delete of a move that lost its last holder. An install queues its tags and the positions it touches, not the moves, because other devices derive the moves from the tags. See [Sync](sync.md).
+
+### Life cycle of a node
+
+```mermaid
+stateDiagram-v2
+    [*] --> Cached: an exploration move reaches it
+    Cached --> [*]: the cache evicts it
+    [*] --> Stored: a saved, installed or pulled move reaches it
+    Cached --> Stored: a saved move reaches it
+    Stored --> Deleted: delete, uninstall cascade, or sync prune
+    Deleted --> Stored: a new move reaches it (fresh flashcard)
+```
+
+| State | Where it lives | How it gets there |
+|---|---|---|
+| Cached | `NodeCache` only | An exploration move reaches the position. Nothing is written to the database. |
+| Stored | Database row, and the cache when loaded | A marked move reaches the position: `LinesExplorer.save()`, `TreeStore.install`, or a move pulled by sync. |
+| Deleted | Database row with `isDeleted = true` (a tombstone) | The player deletes the position (`TreeStore.deleteNode`). Or an uninstall leaves it with no live incoming move ([`HolderCleanup`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/HolderCleanup.kt)). Or a pulled change leaves it with no live move (`SyncApplier`). |
+
+The tombstone stays in the database, so sync can push the delete to other devices. A new marked move to a deleted position stores it again with a new flashcard. Its review history starts over.
+
+The local graph only grows: the client never removes a tombstone. Only `SyncApplier.eraseAll` removes rows, when the player uses "Erase all data" in Settings or the server answers `resync_required`. The server does remove its tombstones. See [Forgetting deletions](sync.md#forgetting-deletions).
 
 ## Navigating without loading the whole graph
 
