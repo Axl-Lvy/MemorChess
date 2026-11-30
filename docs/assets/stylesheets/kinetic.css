@@ -606,7 +606,7 @@ dialog.mc-popup .mc-viewport {
   .mc-diagram__hint {
     display: none;
   }
-  .mc-diagram__bar .mc-btn {
+  .md-content .md-typeset .mc-diagram__bar .mc-btn {
     margin-left: auto;
   }
   .md-content .md-typeset h1 {

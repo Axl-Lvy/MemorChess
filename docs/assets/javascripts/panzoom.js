@@ -194,4 +194,9 @@
     const expand = event.target.closest("[data-mc-expand]");
     if (expand) openPopup(expand.closest(".mc-diagram"));
   });
+
+  // Instant navigation (links, Back, Forward) keeps the page alive, so a diagram from the old page must not stay on top.
+  window.document$?.subscribe(() => {
+    if (popup?.open) popup.close();
+  });
 })();
