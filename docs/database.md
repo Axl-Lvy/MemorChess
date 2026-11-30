@@ -115,7 +115,7 @@ The diagram leaves out some columns. Every synced row also has `updatedAt`, `ori
 
 [`CustomDatabase`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/CustomDatabase.kt) declares the entities. They live in `composeApp/src/nonJsMain/.../core/data/`, except `ExplorerCacheEntity`, which lives in its `explorer/` subfolder. Room runs on the bundled SQLite driver. [`DateConverters`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/DateConverters.kt) stores each `Instant` as epoch seconds.
 
-The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` and `(hasGoodOutgoing, phase, dueDate, depth, createdAt)`. They let training find the next due card or the next new card without a full scan. See [Training & scheduling](training.md).
+The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` and `(hasGoodOutgoing, phase, dueDate, depth, createdAt)`. Training filters on them to find the next due card or the next new card. They do not make that search bounded: the review and new-card queries still sort every due row by depth. See [Training & scheduling](training.md).
 
 ### IndexedDB
 
