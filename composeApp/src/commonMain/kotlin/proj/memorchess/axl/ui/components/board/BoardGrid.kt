@@ -265,7 +265,7 @@ private fun DrawScope.drawTilesAndOverlays(
     // Hint outline first, so the selection border still shows on a hinted square.
     if (location in feedback.hintSquares) {
       drawRect(
-        color = palette.action,
+        color = colors.highlightColor,
         topLeft = topLeft + Offset(borderWidth / 2f, borderWidth / 2f),
         size = Size(tileSize - borderWidth, tileSize - borderWidth),
         style = Stroke(borderWidth),
