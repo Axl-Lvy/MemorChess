@@ -82,8 +82,7 @@ class TreeStore(
     isGood: Boolean?,
     fromDepth: Int,
   ): Edge {
-    val origin = node(from)
-    val createdAt = origin?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
+    val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
     // TODO: nextDeviceSeq is allocated here even for an exploration-only move (isGood == null,
     // never persisted), one at a time. A block-allocation batching fix is a larger change; see the
     // sync design doc.
@@ -100,12 +99,13 @@ class TreeStore(
         ownIsGood = isGood,
       )
     // Load the destination first so an uncached node is not recreated empty and overwritten.
-    val destination = node(to)
+    node(to)
     cache.upsertEdge(edge, fromDepth)
     if (isGood != null) {
+      val storedDepths = storedDepths(listOf(from, to))
       persistNode(from)
       persistNode(to)
-      depths.lowerBelow(listOfNotNull(origin, destination).mapNotNull { lowered(it) })
+      depths.lowerBelow(storedDepths.filter { (key, stored) -> cachedDepth(key) < stored }.keys)
       // An edge is not a row of its own, so it is marked dirty apart from the two node persists.
       database.markDirty(DirtyKey.EdgeKey(from, to), edge.deviceSeq)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
@@ -459,11 +459,14 @@ class TreeStore(
     database.insertNodes(node.toDataNode())
   }
 
-  /** The key of [prior] when its cached copy is now shallower than [prior] was, else `null`. */
-  private suspend fun lowered(prior: Node): PositionKey? {
-    val current = cache.peek(prior.positionKey)?.depth ?: return null
-    return prior.positionKey.takeIf { current < prior.depth }
-  }
+  /**
+   * The stored depth of each of [keys] that has a row. Read from the database, not the cache, since
+   * an unsaved exploration move already lowers the cached depth.
+   */
+  private suspend fun storedDepths(keys: Collection<PositionKey>): Map<PositionKey, Int> =
+    keys.mapNotNull { key -> database.getPosition(key)?.let { key to it.depth } }.toMap()
+
+  private suspend fun cachedDepth(key: PositionKey): Int = cache.peek(key)?.depth ?: Int.MAX_VALUE
 
   /**
    * Positions a batch write touches, staged outside the bounded cache until written. Each is seeded
@@ -476,7 +479,7 @@ class TreeStore(
 
     fun isEmpty(): Boolean = touched.isEmpty()
 
-    /** The staged positions that already existed and are now shallower. */
+    /** The staged positions that already had a row and are now shallower than that row. */
     fun lowered(): List<PositionKey> =
       priorDepths.filter { (key, prior) -> checkNotNull(tree[key]).depth < prior }.keys.toList()
 
@@ -497,10 +500,8 @@ class TreeStore(
 
     private suspend fun seed(positionKey: PositionKey) {
       if (!touched.add(positionKey)) return
-      node(positionKey)?.let {
-        tree.put(it)
-        priorDepths[positionKey] = it.depth
-      }
+      node(positionKey)?.let { tree.put(it) }
+      priorDepths += storedDepths(listOf(positionKey))
     }
   }
 

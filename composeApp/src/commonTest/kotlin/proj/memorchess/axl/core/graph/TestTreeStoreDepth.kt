@@ -139,6 +139,19 @@ class TestTreeStoreDepth {
   }
 
   @Test
+  fun aMoveSavedFromAPositionCutOffFromTheStartSortsLast() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    store.ensurePosition(start, 0)
+    store.saveLine("e4" to a)
+    store.deleteMove(start, "e4")
+
+    store.addMove(a, "e5", b, isGood = true, fromDepth = store.getDepth(a))
+
+    database.depthOf(b) shouldBe Int.MAX_VALUE
+  }
+
+  @Test
   fun aCycleCutOffFromTheStartSortsLast() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)

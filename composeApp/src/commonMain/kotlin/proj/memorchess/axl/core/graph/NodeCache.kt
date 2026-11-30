@@ -132,7 +132,7 @@ class NodeCache(private val loader: NodeLoader, loadScope: CoroutineScope) {
       // Both endpoints are marked here: a helper that marked only its own key would drop the
       // destination.
       markEdgeUnlocked(edge.from, Direction.OUTGOING, edge.move, edge, fromDepth)
-      markEdgeUnlocked(edge.to, Direction.INCOMING, edge.move, edge, fromDepth + 1)
+      markEdgeUnlocked(edge.to, Direction.INCOMING, edge.move, edge, depthBelow(fromDepth))
       tree.upsertEdge(edge, fromDepth)
     }
   }
