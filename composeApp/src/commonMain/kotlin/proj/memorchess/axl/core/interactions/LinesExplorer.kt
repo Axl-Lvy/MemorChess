@@ -60,7 +60,8 @@ open class LinesExplorer(
    * flight and an unguarded write would let its finalization drop the seeded node.
    */
   suspend fun initState() {
-    treeStore.ensurePosition(startPosition, 0)
+    // ensurePosition only lowers, so a known start keeps its stored depth.
+    if (treeStore.node(startPosition) == null) treeStore.ensurePosition(startPosition, 0)
     state = treeStore.computeState(startPosition, arrivedFrom = null)
   }
 
@@ -158,7 +159,7 @@ open class LinesExplorer(
   override suspend fun afterPlayMove(move: String) {
     val origin = navigation.current
     val destination = engine.toPositionKey()
-    val originDepth = navigation.depth
+    val originDepth = treeStore.getDepth(origin)
     // Replaying a known move writes nothing, so an installed move does not become a manual hold.
     val edge =
       treeStore.node(origin)?.outgoing?.get(move)
@@ -191,7 +192,7 @@ open class LinesExplorer(
     for ((index, position) in reached.withIndex()) {
       val fromCurrent = reached.lastIndex - index
       val mode = if (fromCurrent % 2 == 0) ClassifyMode.GOOD else ClassifyMode.BAD_IF_UNKNOWN
-      classifyIncoming(position, treeStore.getDepth(position), mode, pathEdges)
+      classifyIncoming(position, mode, pathEdges)
     }
     if (repertoireScope != null) {
       for (edge in path.map { it.second }) {
@@ -268,7 +269,6 @@ open class LinesExplorer(
   /** Holds the move into [position] that lies on the saved line, marked according to [mode]. */
   private suspend fun classifyIncoming(
     position: PositionKey,
-    depth: Int,
     mode: ClassifyMode,
     pathEdges: Set<Pair<PositionKey, PositionKey>>,
   ) {
@@ -282,13 +282,12 @@ open class LinesExplorer(
           ClassifyMode.BAD_IF_UNKNOWN -> edge.ownIsGood ?: edge.isGood ?: false
         }
       if (edge.ownIsGood == newIsGood) continue
-      val originDepth = (depth - 1).coerceAtLeast(0)
       treeStore.addMove(
         from = edge.from,
         move = edge.move,
         to = edge.to,
         isGood = newIsGood,
-        fromDepth = originDepth,
+        fromDepth = treeStore.getDepth(edge.from),
       )
     }
   }
