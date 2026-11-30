@@ -198,9 +198,19 @@ abstract class PositionKeyStorageContract {
     keys.forEach { db.markDirty(it, 1L) }
     val read = db.getOutbox()
 
-    keys.take(2).forEach { db.markDirty(it, 2L) }
+    keys.forEach { db.markDirty(it, 2L) }
     db.clearDirty(read)
 
-    db.getOutbox() shouldContainExactlyInAnyOrder keys.take(2).map { OutboxEntry(it, 2L) }
+    db.getOutbox() shouldContainExactlyInAnyOrder keys.map { OutboxEntry(it, 2L) }
+  }
+
+  @Test
+  fun clearDirtyRemovesEveryKindWithMalformedKeys() = runTest {
+    val db = freshManager()
+    everyKind().forEach { db.markDirty(it, 1L) }
+
+    db.clearDirty(db.getOutbox())
+
+    db.getOutbox() shouldBe emptyList()
   }
 }

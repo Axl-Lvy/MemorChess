@@ -40,7 +40,7 @@ When a push would exceed a per-user cap, the server answers `403` with `quota_ex
 
 ## The outbox
 
-A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox. The outbox is five pending tables, one per kind of key: nodes, moves, repertoires, tags and settings. Each pending table has the same typed key columns as the row it names, plus the `deviceSeq` of the mark. The backend writes the mark in the same transaction as the row. See [Database schemas](database.md).
+A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox. The outbox is five pending tables, one per kind of key: nodes, moves, repertoires, tags and settings. Each pending table has the same typed key columns as the row it names, plus the `deviceSeq` of the mark. When one backend call writes a row and its mark, both commit in one transaction. A manual hold on a move gets its mark from a separate `markDirty` call after the node writes, and a setting has no row at all. See [Database schemas](database.md).
 
 - A [`DirtyKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DirtyKey.kt) names one row: a node, an edge, a setting, a repertoire or a tag. Repeated edits to the same key collapse into one entry.
 - At push time, the engine reads the current row for each key. A push therefore always sends the latest state, never a stale copy.
