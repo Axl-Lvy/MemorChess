@@ -44,7 +44,11 @@ include(":androidApp")
 
 include(":macrobenchmark")
 
+project(":macrobenchmark").projectDir = file("benchmark/macro")
+
 include(":microbenchmark")
+
+project(":microbenchmark").projectDir = file("benchmark/micro")
 
 include(":shared")
 
