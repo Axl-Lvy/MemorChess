@@ -265,10 +265,18 @@ private fun DrawScope.drawTilesAndOverlays(
     // Hint outline first, so the selection border still shows on a hinted square.
     if (location in feedback.hintSquares) {
       drawRect(
-        color = palette.action,
+        color = colors.highlightColor,
         topLeft = topLeft + Offset(borderWidth / 2f, borderWidth / 2f),
         size = Size(tileSize - borderWidth, tileSize - borderWidth),
         style = Stroke(borderWidth),
+      )
+      val haloWidth = borderWidth / 2f
+      val haloInset = borderWidth + haloWidth / 2f
+      drawRect(
+        color = colors.highlightHaloColor,
+        topLeft = topLeft + Offset(haloInset, haloInset),
+        size = Size(tileSize - 2f * haloInset, tileSize - 2f * haloInset),
+        style = Stroke(haloWidth),
       )
     }
     if (isSelected) {
