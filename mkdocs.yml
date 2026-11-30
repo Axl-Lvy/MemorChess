@@ -51,6 +51,7 @@ extra_css:
 
 extra_javascript:
   - assets/javascripts/brand.js
+  - assets/javascripts/diagrams.js
 
 markdown_extensions:
   - admonition
@@ -60,5 +61,5 @@ markdown_extensions:
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid
-          class: mermaid
+          class: diagram
           format: !!python/name:pymdownx.superfences.fence_code_format
