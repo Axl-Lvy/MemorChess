@@ -66,7 +66,7 @@ class OpeningTree(private val capacity: Int = MAX_CACHE_NODES) {
   /** Adds or replaces [edge] in both endpoint nodes, creating missing endpoints on demand. */
   internal fun upsertEdge(edge: Edge, fromDepth: Int) {
     val from = ensure(edge.from, fromDepth)
-    val to = ensure(edge.to, fromDepth + 1)
+    val to = ensure(edge.to, depthBelow(fromDepth))
     put(from.copy(outgoing = from.outgoing + (edge.move to edge)))
     put(to.copy(incoming = to.incoming + (edge.move to edge)))
   }
@@ -97,3 +97,8 @@ class OpeningTree(private val capacity: Int = MAX_CACHE_NODES) {
     const val MAX_CACHE_NODES: Int = 512
   }
 }
+
+/**
+ * The depth one ply below [depth], keeping [Int.MAX_VALUE] for a position the start does not reach.
+ */
+internal fun depthBelow(depth: Int): Int = if (depth == Int.MAX_VALUE) depth else depth + 1
