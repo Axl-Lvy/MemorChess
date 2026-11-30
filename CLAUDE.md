@@ -18,7 +18,7 @@ MemorChess is a Kotlin Multiplatform app for memorizing chess openings with spac
 ./gradlew :composeApp:devRun                                                            # desktop on this worktree's seeded dev data (-Preseed to reset)
 ./gradlew :composeApp:devRunHot                                                         # same, with Compose hot reload
 ./gradlew :server:devRun                                                                # local sync server the dev client is signed in to, needs Docker
-zensical serve                                                                          # preview the developer docs (pip install -r docs/requirements.txt first)
+uvx --with-requirements docs/requirements.txt zensical serve                            # preview the developer docs
 ```
 
 - When a feature is ready to try in the running app, use the `try-live` skill.
@@ -39,7 +39,7 @@ zensical serve                                                                  
   - Not worth a type: values used inside one algorithm (FSRS `stability`/`difficulty`), UI ratios, plain counts and depths.
 - **Visibility**: work down the ladder (`private` → `internal` → `public`). A data class with a restricted constructor needs `@ConsistentCopyVisibility`.
 - **Database**: the app is not in production. Change Room/IndexedDB schemas freely without migrations. Never re-enable Room schema export.
-- **Developer docs**: a change to a schema, sync, scheduling, or graph invariant updates the matching page in `docs/` in the same PR.
+- **Developer docs**: a change to a schema, sync, scheduling, or graph invariant updates the matching page in `docs/` in the same PR, and so does moving or renaming a file a page links to.
 - **Credentials**: a test or tool that needs one (e.g. `LICHESS_API_TOKEN`) reads it with `System.getenv` and skips when it is unset; CI injects it from the GitHub Actions secret of the same name. Nothing in the repo generates or stores credentials.
 
 ## Tests
