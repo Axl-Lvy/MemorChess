@@ -18,6 +18,7 @@ class TestLinesExplorerJvm : TestWithKoin() {
   override suspend fun setUp() {
     treeStore.eraseAll()
     interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
+    interactionsManager.initState()
   }
 
   @Test
@@ -26,6 +27,7 @@ class TestLinesExplorerJvm : TestWithKoin() {
     gameList.forEach { game ->
       treeStore.eraseAll()
       interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
+      interactionsManager.initState()
       val refEngine = GameEngine()
       game.forEach {
         interactionsManager.playMove(it)

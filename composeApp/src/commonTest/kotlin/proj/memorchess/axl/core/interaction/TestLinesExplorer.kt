@@ -31,6 +31,7 @@ class TestLinesExplorer : TestWithKoin() {
   private suspend fun initialize() {
     treeStore.eraseAll()
     interactionsManager = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
+    interactionsManager.initState()
   }
 
   override suspend fun setUp() {
@@ -247,6 +248,7 @@ class TestLinesExplorer : TestWithKoin() {
     interactionsManager.save()
     val customPosition = interactionsManager.engine.toPositionKey()
     val explorerFromCustom = LinesExplorer(customPosition, treeStore, tagStore)
+    explorerFromCustom.initState()
     explorerFromCustom.playMove("Nf3")
 
     explorerFromCustom.first()

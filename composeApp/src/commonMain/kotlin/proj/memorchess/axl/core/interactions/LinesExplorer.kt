@@ -159,8 +159,7 @@ open class LinesExplorer(
   override suspend fun afterPlayMove(move: String) {
     val origin = navigation.current
     val destination = engine.toPositionKey()
-    // Only an explorer that skipped initState has an origin the graph does not know yet.
-    val originDepth = treeStore.node(origin)?.depth ?: navigation.depth
+    val originDepth = treeStore.getDepth(origin)
     // Replaying a known move writes nothing, so an installed move does not become a manual hold.
     val edge =
       treeStore.node(origin)?.outgoing?.get(move)
