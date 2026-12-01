@@ -33,8 +33,22 @@ android {
 
   packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 
+  // The release key only exists on CI. Without it the release APK is built unsigned.
+  val releaseSigning =
+    System.getenv("ANDROID_KEYSTORE_PATH")?.let { keystorePath ->
+      signingConfigs.create("release") {
+        storeFile = file(keystorePath)
+        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+        keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+      }
+    }
+
   buildTypes {
-    getByName("release") { isMinifyEnabled = false }
+    getByName("release") {
+      isMinifyEnabled = false
+      signingConfig = releaseSigning
+    }
     getByName("debug") { enableAndroidTestCoverage = true }
     // Build measured by the :macrobenchmark module. Initialized from release so the numbers
     // are representative, signed with the debug config so it installs on any device, and kept
