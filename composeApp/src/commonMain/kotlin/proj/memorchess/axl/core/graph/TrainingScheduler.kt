@@ -9,7 +9,6 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.SchedulingCounts
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.ReviewGrade
@@ -23,10 +22,12 @@ import proj.memorchess.axl.core.streak.StreakTracker
  * grow with the repertoire. Reviews are written back through [TreeStore].
  *
  * Two daily caps bound a session, counted per calendar day in [timeZone]: [maxNewMovesPerDay] for
- * first reviews and [maxTotalMovesPerDay] for all reviews. Cards mid learning steps are exempt from
- * the caps, like Anki. The caps are suppliers so setting changes apply to the long lived singleton;
- * pass `{ Int.MAX_VALUE }` for no cap. Training ahead (a future day) gets a fresh budget for that
- * day, like Anki's study ahead.
+ * first reviews and [maxTotalMovesPerDay] for all reviews. A card mid learning steps that was last
+ * reviewed on the day is exempt from the caps, like Anki, so a card just failed keeps coming back.
+ * One carried over from an earlier day is a new position for the day and counts against
+ * [maxTotalMovesPerDay]. The caps are suppliers so setting changes apply to the long lived
+ * singleton; pass `{ Int.MAX_VALUE }` for no cap. Training ahead (a future day) gets a fresh budget
+ * for that day, like Anki's study ahead.
  *
  * [streakTracker] is optional: when present, [grade] feeds it and [streakDays] and
  * [cardsCompletedToday] read from it.
@@ -45,9 +46,10 @@ class TrainingScheduler(
   /**
    * The next entry to train on [day], or `null` when nothing is left.
    *
-   * Tries in order: ready learning cards (exempt from caps), due reviews, due new cards, then
-   * pending learning cards (exempt), so a just failed card always resurfaces in the same session.
-   * The entry stays scheduled until [grade] graduates it.
+   * Tries in order: ready learning cards, due reviews, due new cards, then pending learning cards,
+   * so a just failed card always resurfaces in the same session. Learning cards last reviewed on
+   * [day] are exempt from the caps. Those carried over from an earlier day are served only while
+   * the total cap has room. The entry stays scheduled until [grade] graduates it.
    *
    * @param repertoireId When not `null`, narrows every tier to this repertoire. Caps stay global.
    */
@@ -60,8 +62,9 @@ class TrainingScheduler(
     val counts = database.getSchedulingCounts(dayStart, dayEnd)
     val newRemaining = (maxNewMovesPerDay() - counts.introducedToday).coerceAtLeast(0)
     val totalRemaining = (maxTotalMovesPerDay() - counts.trainedToday).coerceAtLeast(0)
+    val learningSince = if (totalRemaining > 0) null else dayStart
 
-    database.nextReadyLearningCard(now, repertoireId)?.let {
+    database.nextReadyLearningCard(now, repertoireId, learningSince)?.let {
       return it
     }
     if (totalRemaining > 0) {
@@ -74,12 +77,13 @@ class TrainingScheduler(
         return it
       }
     }
-    return database.nextPendingLearningCard(now, repertoireId)
+    return database.nextPendingLearningCard(now, repertoireId, learningSince)
   }
 
   /**
    * An eligible entry reached from [position]'s outgoing edges, or `null`, so the session can stay
-   * on the current line. Respects the daily caps.
+   * on the current line. Returns nothing once the total cap is used up, so a learning card failed
+   * today is then served by [nextDue] instead.
    *
    * @param repertoireId When not `null`, only destinations tagged with this repertoire count.
    */
@@ -109,6 +113,7 @@ class TrainingScheduler(
 
   /**
    * Entries still to train on [day]: in-session cards plus the due reviews and new cards allowed.
+   * Learning cards carried over from an earlier day are counted only up to the total cap.
    *
    * @param repertoireId When not `null`, narrows the tallies to this repertoire. Caps stay global.
    */
@@ -116,24 +121,14 @@ class TrainingScheduler(
     day: LocalDate = DateUtil.today(timeZone),
     repertoireId: String? = null,
   ): Int {
-    val (dayStart, dayEnd) = dayBounds(day)
-    val globalCounts = database.getSchedulingCounts(dayStart, dayEnd)
-    val scoped = repertoireId?.let { database.getScopedCounts(dayEnd, it) }
-    val (reviewsServable, newServable) =
-      servableCounts(
-        globalCounts,
-        dueReviews = scoped?.dueReviews ?: globalCounts.dueReviews,
-        dueNew = scoped?.dueNew ?: globalCounts.dueNew,
-      )
-    val inSession = scoped?.inSession ?: globalCounts.inSession
-    return inSession + reviewsServable + newServable
+    val servable = servableCounts(day, repertoireId)
+    return servable.learningToday + servable.carriedOverLearning + servable.due
   }
 
   /**
-   * Due reviews and new cards servable on [day] under the caps. Excludes
-   * [SchedulingCounts.inSession], whose cards were already counted when first graded, so a caller
-   * adding that number separately does not double count. Cards left mid learning from an earlier
-   * day are excluded too, since the counts cannot tell the two cases apart.
+   * Due reviews and new cards servable on [day] under the caps. Excludes learning cards, which
+   * [pendingCount] adds, but the room that carried over learning cards take from the total cap is
+   * already deducted.
    *
    * @param repertoireId When not `null`, narrows the tallies to this repertoire. Caps stay global.
    */
@@ -141,30 +136,47 @@ class TrainingScheduler(
     day: LocalDate = DateUtil.today(timeZone),
     repertoireId: String? = null,
   ): Int {
-    val (dayStart, dayEnd) = dayBounds(day)
-    val globalCounts = database.getSchedulingCounts(dayStart, dayEnd)
-    val scoped = repertoireId?.let { database.getScopedCounts(dayEnd, it) }
-    val (reviewsServable, newServable) =
-      servableCounts(
-        globalCounts,
-        dueReviews = scoped?.dueReviews ?: globalCounts.dueReviews,
-        dueNew = scoped?.dueNew ?: globalCounts.dueNew,
-      )
-    return reviewsServable + newServable
+    return servableCounts(day, repertoireId).due
   }
 
-  /** Due reviews and due new cards servable under the caps, as a pair. */
-  private fun servableCounts(
-    caps: SchedulingCounts,
-    dueReviews: Int = caps.dueReviews,
-    dueNew: Int = caps.dueNew,
-  ): Pair<Int, Int> {
-    val totalRemaining = (maxTotalMovesPerDay() - caps.trainedToday).coerceAtLeast(0)
-    val newRemaining = (maxNewMovesPerDay() - caps.introducedToday).coerceAtLeast(0)
-    val reviewsServable = minOf(dueReviews, totalRemaining)
-    val newBudget = minOf(newRemaining, totalRemaining - reviewsServable).coerceAtLeast(0)
-    val newServable = minOf(dueNew, newBudget)
-    return reviewsServable to newServable
+  /**
+   * What the caps let through on a day. [learningToday] is exempt from them, the other fields are
+   * limited by them.
+   */
+  private data class Servable(
+    val learningToday: Int,
+    val carriedOverLearning: Int,
+    val reviews: Int,
+    val new: Int,
+  ) {
+    val due: Int
+      get() = reviews + new
+  }
+
+  /**
+   * The cards servable on [day]. Carried over learning cards take the total cap first, although
+   * [nextDue] serves one that is not due yet only after reviews and new cards.
+   */
+  private suspend fun servableCounts(day: LocalDate, repertoireId: String?): Servable {
+    val (dayStart, dayEnd) = dayBounds(day)
+    val globalCounts = database.getSchedulingCounts(dayStart, dayEnd)
+    val scoped = repertoireId?.let { database.getScopedCounts(dayStart, dayEnd, it) }
+    val dueReviews = scoped?.dueReviews ?: globalCounts.dueReviews
+    val dueNew = scoped?.dueNew ?: globalCounts.dueNew
+    val inSession = scoped?.inSession ?: globalCounts.inSession
+    val carriedOver = scoped?.carriedOverInSession ?: globalCounts.carriedOverInSession
+    val totalRemaining = (maxTotalMovesPerDay() - globalCounts.trainedToday).coerceAtLeast(0)
+    val newRemaining = (maxNewMovesPerDay() - globalCounts.introducedToday).coerceAtLeast(0)
+    val carriedOverServable = minOf(carriedOver, totalRemaining)
+    val reviewsServable = minOf(dueReviews, totalRemaining - carriedOverServable)
+    val newBudget =
+      minOf(newRemaining, totalRemaining - carriedOverServable - reviewsServable).coerceAtLeast(0)
+    return Servable(
+      learningToday = inSession - carriedOver,
+      carriedOverLearning = carriedOverServable,
+      reviews = reviewsServable,
+      new = minOf(dueNew, newBudget),
+    )
   }
 
   /**

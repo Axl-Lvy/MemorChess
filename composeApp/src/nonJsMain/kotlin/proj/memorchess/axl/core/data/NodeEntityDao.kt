@@ -6,6 +6,9 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import kotlin.time.Instant
+import proj.memorchess.axl.core.scheduling.CardPhase
+
+private val IN_SESSION_PHASE_NAMES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
 
 /** DAO for managing [NodeEntity] and [MoveEntity] (linked by [NodeWithMoves]). */
 @Dao
@@ -172,22 +175,31 @@ interface NodeEntityDao {
 
   @Query("SELECT MAX(updatedAt) FROM MoveEntity") suspend fun getLastMoveUpdate(): Instant?
 
-  /** Next learning card due on or before [now], earliest first. */
+  /**
+   * Next learning card due on or before [now], earliest first. When [lastReviewedSince] is not
+   * `null`, cards last reviewed before it are skipped.
+   */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate <= :now " +
+      "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
       "ORDER BY dueDate ASC LIMIT 1",
   )
-  suspend fun nextReadyLearningCard(now: Instant, repertoireId: String? = null): NodeCardProjection?
+  suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String? = null,
+    lastReviewedSince: Instant? = null,
+  ): NodeCardProjection?
 
-  /** Next learning card due after [now], earliest first. */
+  /** Next learning card due after [now], earliest first. See [nextReadyLearningCard]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
       "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate > :now " +
+      "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
       "ORDER BY dueDate ASC LIMIT 1",
@@ -195,6 +207,7 @@ interface NodeEntityDao {
   suspend fun nextPendingLearningCard(
     now: Instant,
     repertoireId: String? = null,
+    lastReviewedSince: Instant? = null,
   ): NodeCardProjection?
 
   /** Next due review card before [dayEndExclusive], shallowest first. */
@@ -266,6 +279,23 @@ interface NodeEntityDao {
   )
   suspend fun countInSession(repertoireId: String? = null): Int
 
+  /**
+   * Count of trainable cards in one of the mid learning [phases] last reviewed before [dayStart],
+   * optionally scoped.
+   */
+  @Query(
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+      "AND phase IN (:phases) " +
+      "AND (lastReview IS NULL OR lastReview < :dayStart) " +
+      "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
+      "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
+  )
+  suspend fun countCarriedOverInSession(
+    dayStart: Instant,
+    phases: List<String>,
+    repertoireId: String? = null,
+  ): Int
+
   /** Computes the day's scheduling tallies in one transaction, unscoped. */
   @Transaction
   suspend fun getSchedulingCounts(dayStart: Instant, dayEndExclusive: Instant): SchedulingCounts =
@@ -275,11 +305,13 @@ interface NodeEntityDao {
       dueReviews = countDueReviews(dayEndExclusive),
       dueNew = countDueNew(dayEndExclusive),
       inSession = countInSession(),
+      carriedOverInSession = countCarriedOverInSession(dayStart, IN_SESSION_PHASE_NAMES),
     )
 
   /** See [DatabaseQueryManager.getScopedCounts]. */
   @Transaction
   suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
   ): ScopedSchedulingCounts =
@@ -287,6 +319,8 @@ interface NodeEntityDao {
       dueReviews = countDueReviews(dayEndExclusive, repertoireId),
       dueNew = countDueNew(dayEndExclusive, repertoireId),
       inSession = countInSession(repertoireId),
+      carriedOverInSession =
+        countCarriedOverInSession(dayStart, IN_SESSION_PHASE_NAMES, repertoireId),
     )
 
   /** Eligible projections among [keys]: learning, or due before [dayEndExclusive]. */

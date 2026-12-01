@@ -60,15 +60,25 @@ interface DatabaseQueryManager {
    * The earliest learning card due at or before [now], or `null`. Loads no edges.
    *
    * @param repertoireId When not `null`, narrows to this repertoire's trainable positions.
+   * @param lastReviewedSince When not `null`, skips cards last reviewed before it.
    */
-  suspend fun nextReadyLearningCard(now: Instant, repertoireId: String? = null): TrainingEntry?
+  suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String? = null,
+    lastReviewedSince: Instant? = null,
+  ): TrainingEntry?
 
   /**
    * The earliest learning card due strictly after [now], or `null`.
    *
    * @param repertoireId See [nextReadyLearningCard].
+   * @param lastReviewedSince See [nextReadyLearningCard].
    */
-  suspend fun nextPendingLearningCard(now: Instant, repertoireId: String? = null): TrainingEntry?
+  suspend fun nextPendingLearningCard(
+    now: Instant,
+    repertoireId: String? = null,
+    lastReviewedSince: Instant? = null,
+  ): TrainingEntry?
 
   /**
    * The shallowest graduated card due before [dayEndExclusive], or `null`.
@@ -101,8 +111,11 @@ interface DatabaseQueryManager {
     repertoireId: String? = null,
   ): TrainingEntry?
 
-  /** The scoped scheduling tallies for [repertoireId]. */
+  /**
+   * The scheduling tallies for [repertoireId], over the same day window as [getSchedulingCounts].
+   */
   suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
   ): ScopedSchedulingCounts
