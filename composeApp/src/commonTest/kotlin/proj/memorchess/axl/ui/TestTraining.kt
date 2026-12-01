@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import org.koin.core.component.inject
+import proj.memorchess.axl.core.config.CELEBRATE_STREAK_MILESTONES_SETTING
 import proj.memorchess.axl.core.config.REDUCE_MOTION_SETTING
 import proj.memorchess.axl.core.config.SHORT_TERM_ENABLED_SETTING
 import proj.memorchess.axl.core.config.TRAINING_MOVE_DELAY_SETTING
@@ -42,6 +43,8 @@ private const val BRAVO_TEXT = "Bravo !"
 private const val FAILED_TEXT = "FAILED"
 private const val WHITE_TO_MOVE_TEXT = "WHITE TO MOVE"
 private const val BLACK_TO_MOVE_TEXT = "BLACK TO MOVE"
+private const val FIRST_DAY_TEXT = "Day 1. Let's go!"
+private const val MILESTONE_PILL_TAG = "streak_milestone_pill"
 
 @OptIn(ExperimentalTestApi::class)
 class TestTraining : TestWithKoin() {
@@ -140,6 +143,35 @@ class TestTraining : TestWithKoin() {
         positions[0].cardState.dueDate > now &&
         positions[0].cardState.lapses == 0
     }
+  }
+
+  @Test
+  fun `first review of the day shows the milestone pill`() = runTestFromSetup {
+    playMove("e2", "e4")
+
+    assertNodeWithTextExists(FIRST_DAY_TEXT)
+  }
+
+  @Test
+  fun `wrong first move then a correct retry shows the milestone pill`() = runTestFromSetup {
+    playMove("e2", "e3")
+    assertNodeWithTextExists(FAILED_TEXT)
+    assertTileContainsPiece("e2", ChessPiece(PieceKind.PAWN, Player.WHITE))
+    assertNodeWithTagDoesNotExists(MILESTONE_PILL_TAG)
+
+    playMove("e2", "e4")
+
+    assertNodeWithTextExists(FIRST_DAY_TEXT)
+  }
+
+  @Test
+  fun `toggle off shows no milestone pill in training`() = runTestFromSetup {
+    CELEBRATE_STREAK_MILESTONES_SETTING.setValue(false)
+
+    playMove("e2", "e4")
+
+    assertNodeWithTextExists(BRAVO_TEXT)
+    assertNodeWithTagDoesNotExists(MILESTONE_PILL_TAG)
   }
 
   @Test
