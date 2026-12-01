@@ -422,12 +422,15 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
   private suspend fun afterE4Node(): Node {
     val e4Position = GameEngine().apply { playSanMove("e4") }.toPositionKey()
-    val enteringMove = DataMove(testNode.positionKey, e4Position, "e4", isGood = true)
+    val enteringMove =
+      DataMove(testNode.positionKey, e4Position, "e4", isGood = true, holdStamp = null)
     database.insertNodes(
       DataNode(
         e4Position,
         PreviousAndNextMoves(listOf(enteringMove), listOf()),
         testNode.cardState,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
       ),
     )
     return checkNotNull(treeStore.node(e4Position))
