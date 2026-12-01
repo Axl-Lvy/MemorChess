@@ -4,7 +4,7 @@ A release build on Android updates itself from GitHub Releases. At start, the ap
 
 ## Which builds check
 
-Only an installed `versionName` that is exactly `<major>.<minor>.<build>` (for example `0.1.14`) takes part, and only in a build that is not debuggable. A debug build is debuggable, and a local or benchmark build made without the release version properties has a `-dev` suffix, so neither checks. On every other platform [`NoAppUpdatePlatform`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/AppUpdatePlatform.kt) reports no installed version, which turns the feature off.
+Only a nightly release takes part: its `versionName` is exactly `<major>.<minor>.<build>` (for example `0.1.14`, see [Android releases](releases.md#version-numbering)) and the build is not debuggable. A debug build ends in `-debug` and is debuggable, and a local or benchmark build ends in `-dev`, so none of them checks. On every other platform [`NoAppUpdatePlatform`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/AppUpdatePlatform.kt) reports no installed version, which turns the feature off.
 
 ## The check
 
@@ -34,4 +34,4 @@ The `composeApp` Android manifest declares the `REQUEST_INSTALL_PACKAGES` permis
 
 ## Testing an update on a phone
 
-Install release `0.1.N` on the phone. Publish `0.1.N+1` by running the release workflow by hand. Start the app and follow the dialog to the installer.
+Install release `0.1.N` on the phone. Publish `0.1.N+1` by running [`release-android.yml`](releases.md#nightly-releases) by hand after a new commit on `master`. Start the app and follow the dialog to the installer.
