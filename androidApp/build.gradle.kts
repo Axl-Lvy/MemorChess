@@ -24,8 +24,10 @@ android {
     applicationId = "proj.memorchess.axl"
     minSdk = libs.versions.android.minSdk.get().toInt()
     targetSdk = libs.versions.android.targetSdk.get().toInt()
-    versionCode = 1
-    versionName = "0.0.1"
+    versionCode = providers.gradleProperty("memorchess.versionCode").orNull?.toInt() ?: 1
+    versionName =
+      providers.gradleProperty("memorchess.versionName").orNull
+        ?: "${providers.gradleProperty("memorchess.versionPrefix").get()}.0-dev"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
