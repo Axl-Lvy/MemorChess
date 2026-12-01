@@ -39,12 +39,12 @@ class TestDevData : TestWithKoin() {
   }
 
   @Test
-  fun emptyDatabaseAfterASeedWasWipedBySchemaChange() = test {
+  fun emptyDatabaseAfterASeedIsReportedAsEmptied() = test {
     File(dataDir, "seeded").writeText("earlier")
 
     val state = prepareDevData(dataDir, getKoin(), DateUtil.now())
 
-    state shouldBe DevDataState.WIPED_BY_SCHEMA_CHANGE
+    state shouldBe DevDataState.EMPTIED_AFTER_SEED
     get<RepertoireTagStore>().repertoires().shouldBeEmpty()
   }
 

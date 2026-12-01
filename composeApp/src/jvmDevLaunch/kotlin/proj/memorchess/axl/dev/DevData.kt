@@ -28,8 +28,8 @@ internal enum class DevDataState {
   /** The database was empty and has just been seeded. */
   SEEDED,
 
-  /** The database is empty although it was seeded before: Room dropped it on a schema change. */
-  WIPED_BY_SCHEMA_CHANGE,
+  /** The database is empty although it was seeded before: its file was deleted or replaced. */
+  EMPTIED_AFTER_SEED,
 }
 
 /** Seeds the dev database reached through [koin] if it is empty, and reports what it found. */
@@ -37,7 +37,7 @@ internal suspend fun prepareDevData(dataDir: File, koin: Koin, now: Instant): De
   val database = koin.get<DatabaseQueryManager>()
   if (database.getNodesPage(null, 1).nodes.isNotEmpty()) return DevDataState.ALREADY_SEEDED
   val marker = File(dataDir, SEEDED_MARKER_FILE)
-  if (marker.exists()) return DevDataState.WIPED_BY_SCHEMA_CHANGE
+  if (marker.exists()) return DevDataState.EMPTIED_AFTER_SEED
   val tagStore = koin.get<RepertoireTagStore>()
   val treeStore = koin.get<TreeStore>()
   DevSeeder(
