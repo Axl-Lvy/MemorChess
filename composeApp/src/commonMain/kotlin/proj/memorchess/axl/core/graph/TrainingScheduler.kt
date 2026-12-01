@@ -170,7 +170,8 @@ class TrainingScheduler(
   /**
    * Records a review of [position] and feeds [streakTracker] on the position's first review of the
    * day, or on any review while the tracker has nothing for the day, so a position last reviewed on
-   * another device via sync still reaches the streak.
+   * another device via sync still reaches the streak. A grade other than [ReviewGrade.AGAIN] also
+   * counts as a correct answer for the streak milestone.
    */
   suspend fun grade(position: PositionKey, grade: ReviewGrade) {
     val node = treeStore.node(position) ?: return
@@ -183,9 +184,15 @@ class TrainingScheduler(
       val (dayStart, _) = dayBounds(day)
       val alreadyReviewedToday = previousLastReview != null && previousLastReview >= dayStart
       if (!alreadyReviewedToday || streakTracker.cardsCompletedToday(day) == 0) {
-        streakTracker.recordReview(day)
+        streakTracker.recordReview(day, cardSeenBefore = previousLastReview != null)
       }
+      if (grade != ReviewGrade.AGAIN) streakTracker.recordCorrectAnswer(day)
     }
+  }
+
+  /** Counts a correct answer that is not graded, such as a retry, for the streak milestone. */
+  fun recordCorrectAnswer() {
+    streakTracker?.recordCorrectAnswer(DateUtil.now().toLocalDateTime(timeZone).date)
   }
 
   /** Positions first reviewed today, or `0` without a [streakTracker]. */
