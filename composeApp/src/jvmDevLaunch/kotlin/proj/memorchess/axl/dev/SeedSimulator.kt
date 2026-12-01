@@ -25,7 +25,8 @@ private const val HISTORY_DAYS = 60
 private const val REVIEW_SHARE = 0.7
 private const val NEVER_INTRODUCED_SHARE = 0.2
 private const val MID_LEARNING_YESTERDAY = 5
-private const val GUARANTEED_STREAK_DAYS = 14
+// One day short of the 21 day milestone, so a fresh seed shows the streak celebration today.
+private const val SEEDED_STREAK_DAYS = 20
 private const val SKIPPED_DAY_CHANCE = 0.15
 private val SESSION_START = LocalTime(19, 0)
 private val TIME_PER_REVIEW = 30.seconds
@@ -76,10 +77,13 @@ internal class SeedSimulator(
   }
 
   private fun sessionDays(today: LocalDate): List<LocalDate> {
-    val streakStart = today.minus(DatePeriod(days = GUARANTEED_STREAK_DAYS))
+    val streakStart = today.minus(DatePeriod(days = SEEDED_STREAK_DAYS))
+    val streakBreak = streakStart.minus(ONE_DAY)
     return (HISTORY_DAYS downTo 1)
       .map { today.minus(DatePeriod(days = it)) }
-      .filter { it >= streakStart || random.nextDouble() >= SKIPPED_DAY_CHANCE }
+      .filter {
+        it >= streakStart || (it != streakBreak && random.nextDouble() >= SKIPPED_DAY_CHANCE)
+      }
   }
 
   /** Runs one evening session in place on [states] and returns how many distinct cards it saw. */
