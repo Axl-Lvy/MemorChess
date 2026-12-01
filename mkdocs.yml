@@ -15,6 +15,7 @@ nav:
   - Database schemas: database.md
   - Training & scheduling: training.md
   - Sync: sync.md
+  - Android releases: releases.md
   - Decisions:
       - adr/0001-three-tier-ci-checks.md
       - adr/0002-toolchain-version-holds.md

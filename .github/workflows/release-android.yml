@@ -1,0 +1,96 @@
+# Publishes a signed release APK as a GitHub release every night when master has commits that
+# the latest v* tag does not point at. See docs/releases.md.
+name: Release Android
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # A manual dispatch from another branch still releases master.
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Plan the release
+        id: plan
+        run: .github/scripts/plan_android_release.sh
+
+      - name: Fail without the signing secrets
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for secret in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!secret}" ]; then
+              echo "::error::Secret $secret is not set. An unsigned APK is never published."
+              exit 1
+            fi
+          done
+
+      - name: Decode the release keystore
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/setup-java@v6
+        if: steps.plan.outputs.skip != 'true'
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Update local.properties
+        if: steps.plan.outputs.skip != 'true'
+        run: .github/scripts/update_properties.sh
+
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.plan.outputs.skip != 'true'
+        with:
+          cache-read-only: true
+
+      - name: Build the signed release APK
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_NAME: ${{ steps.plan.outputs.name }}
+          VERSION_CODE: ${{ steps.plan.outputs.code }}
+        run: >-
+          ./gradlew :androidApp:assembleRelease
+          -Pmemorchess.versionName="$VERSION_NAME"
+          -Pmemorchess.versionCode="$VERSION_CODE"
+
+      - name: Publish the release
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.plan.outputs.name }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          LAST: ${{ steps.plan.outputs.last }}
+          TARGET: ${{ steps.plan.outputs.target }}
+        run: |
+          apk="memorchess-${NAME}.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "$apk"
+          notes=(--generate-notes)
+          if [ -n "$LAST" ]; then
+            notes+=(--notes-start-tag "$LAST")
+          fi
+          gh release create "$TAG" "$apk" --target "$TARGET" --title "${NAME} ($(date -u +%F))" "${notes[@]}"
