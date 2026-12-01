@@ -16,6 +16,7 @@ nav:
   - Training & scheduling: training.md
   - Sync: sync.md
   - Android releases: releases.md
+  - In-app updates: in-app-updates.md
   - Decisions:
       - adr/0001-three-tier-ci-checks.md
       - adr/0002-toolchain-version-holds.md
