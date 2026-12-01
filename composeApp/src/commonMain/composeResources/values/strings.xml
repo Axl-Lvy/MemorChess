@@ -370,4 +370,9 @@
   <string name="streak_milestone_back_on_it">Back on it!</string>
   <string name="streak_milestone_second_day">Two days in a row!</string>
   <string name="streak_milestone_days">%1$d-day streak!</string>
+
+  <!-- App updates -->
+  <string name="update_up_to_date">MemorChess is up to date.</string>
+  <string name="update_check_failed">Could not check for updates.</string>
+  <string name="update_download_failed">The update download failed.</string>
 </resources>

@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,11 @@ import proj.memorchess.axl.core.sync.SyncApiClient
 import proj.memorchess.axl.core.sync.SyncApplier
 import proj.memorchess.axl.core.sync.SyncEngine
 import proj.memorchess.axl.core.sync.SyncJobStore
+import proj.memorchess.axl.core.update.AppUpdateController
+import proj.memorchess.axl.core.update.AppUpdatePlatform
+import proj.memorchess.axl.core.update.GithubReleaseClient
+import proj.memorchess.axl.core.update.UpdateChecker
+import proj.memorchess.axl.core.update.getPlatformSpecificAppUpdatePlatform
 import proj.memorchess.axl.ui.components.popup.ToastRenderer
 import proj.memorchess.axl.ui.components.popup.getPlatformSpecificToastRenderer
 
@@ -220,6 +226,20 @@ fun initKoinModules(): Array<Module> {
     single { RepertoireMoveExporter(get(), get()) }
   }
 
+  val updateModule = module {
+    single<AppUpdatePlatform> { getPlatformSpecificAppUpdatePlatform(get()) }
+    single { GithubReleaseClient(get()) }
+    single { UpdateChecker(get<AppUpdatePlatform>().installedVersion, get(), get(), Clock.System) }
+    single {
+      AppUpdateController(
+        get(),
+        get(),
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        get(),
+      )
+    }
+  }
+
   val otherModule = module { single<ToastRenderer> { getPlatformSpecificToastRenderer() } }
 
   return arrayOf(
@@ -231,6 +251,7 @@ fun initKoinModules(): Array<Module> {
     syncModule,
     explorerModule,
     repertoireModule,
+    updateModule,
     otherModule,
   )
 }
