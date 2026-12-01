@@ -7,7 +7,7 @@ import io.ktor.server.netty.Netty
 import javax.sql.DataSource
 import kotlin.time.Clock
 import proj.memorchess.axl.server.auth.jwksProvider
-import proj.memorchess.axl.server.db.applySchema
+import proj.memorchess.axl.server.db.migrateSchema
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.routes.staticFrontendModule
 import proj.memorchess.axl.server.sync.SyncStore
@@ -19,7 +19,7 @@ private const val POOL_SIZE = 10
 fun main() {
   val config = serverConfigFromEnv()
   val dataSource = config.pool()
-  applySchema(dataSource)
+  migrateSchema(dataSource)
 
   val repertoireStore = RepertoireStore(dataSource)
   val syncStore = SyncStore(dataSource)

@@ -2,23 +2,16 @@ package proj.memorchess.axl.server.db
 
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import java.sql.ResultSet
+import javax.sql.DataSource
 import kotlin.test.Test
+import org.flywaydb.core.Flyway
 
 internal class TestSchema {
 
   @Test
   fun everyTableExists() {
-    val tables = mutableListOf<String>()
-    PostgresTestDb.dataSource().connection.use { connection ->
-      connection
-        .prepareStatement(
-          "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
-        )
-        .use { statement ->
-          statement.executeQuery().use { rows -> while (rows.next()) tables += rows.getString(1) }
-        }
-    }
-    tables shouldContainAll
+    PostgresTestDb.dataSource().tables() shouldContainAll
       listOf(
         "position",
         "move_edge",
@@ -44,10 +37,40 @@ internal class TestSchema {
   }
 
   @Test
-  fun applyingTheSchemaTwiceIsIdempotent() {
-    // Startup applies it every boot, so it has to survive being run again.
-    applySchema(PostgresTestDb.dataSource())
-    applySchema(PostgresTestDb.dataSource())
+  fun migratingTwiceIsANoOp() {
+    migrateSchema(PostgresTestDb.dataSource())
+
+    migrateSchema(PostgresTestDb.dataSource())
+
+    PostgresTestDb.dataSource().history() shouldBe listOf("1" to "SQL")
+  }
+
+  @Test
+  fun aPreFlywayDatabaseIsBaselined() {
+    PostgresTestDb.emptyDatabase().use { legacy ->
+      legacy.execute(baselineScript())
+
+      migrateSchema(legacy)
+
+      legacy.history() shouldBe listOf("1" to "BASELINE")
+      legacy.tables() shouldContainAll listOf("position", "user_node", "sync_erase_cutoff")
+    }
+  }
+
+  @Test
+  fun aLaterMigrationRunsAfterTheBaseline() {
+    PostgresTestDb.emptyDatabase().use { legacy ->
+      legacy.execute(baselineScript())
+      migrateSchema(legacy)
+
+      Flyway.configure()
+        .dataSource(legacy)
+        .locations("classpath:db/migration", "classpath:db/test-migration")
+        .load()
+        .migrate()
+
+      legacy.history() shouldBe listOf("1" to "BASELINE", "2" to "SQL")
+    }
   }
 
   @Test
@@ -66,4 +89,31 @@ internal class TestSchema {
         }
     }
   }
+
+  private fun baselineScript(): String =
+    checkNotNull(javaClass.getResourceAsStream("/db/migration/V1__baseline.sql"))
+      .bufferedReader()
+      .use { it.readText() }
+
+  private fun DataSource.execute(sql: String) {
+    connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
+  }
+
+  private fun DataSource.tables(): List<String> =
+    query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'") {
+      getString(1)
+    }
+
+  /** Version and type of each applied migration, in the order Flyway applied them. */
+  private fun DataSource.history(): List<Pair<String, String>> =
+    query("SELECT version, type FROM flyway_schema_history ORDER BY installed_rank") {
+      getString(1) to getString(2)
+    }
+
+  private fun <T> DataSource.query(sql: String, row: ResultSet.() -> T): List<T> =
+    connection.use { connection ->
+      connection.prepareStatement(sql).use { statement ->
+        statement.executeQuery().use { rows -> buildList { while (rows.next()) add(rows.row()) } }
+      }
+    }
 }
