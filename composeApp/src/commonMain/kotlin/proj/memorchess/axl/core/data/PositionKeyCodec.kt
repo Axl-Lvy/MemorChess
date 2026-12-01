@@ -19,6 +19,7 @@ object PositionKeyCodec {
   }
 
   /** Decodes bytes produced by [encode] back into the original key. */
+  @OptIn(UncheckedPositionKey::class)
   fun decode(bytes: ByteArray): PositionKey =
     PositionKey(
       if (isEscaped(bytes)) bytes.decodeToString(OCCUPANCY_BYTES, bytes.size) else unpack(bytes),

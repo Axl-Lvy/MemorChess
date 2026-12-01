@@ -72,6 +72,14 @@ class TestRepertoireMovesValidator {
   }
 
   @Test
+  fun `rejects a full fen from key`() {
+    val moves = listOf(RepertoireMove("$start - 0 1", "e4", line("e4").single().to, isGood = true))
+
+    validate(moves) shouldBe
+      MoveListValidation.Rejected("'$start - 0 1' is not a canonical position key")
+  }
+
+  @Test
   fun `rejects an illegal move`() {
     val e4 = line("e4").single()
 

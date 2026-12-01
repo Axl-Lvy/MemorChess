@@ -6,6 +6,7 @@ import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -28,7 +29,7 @@ internal class TestSyncStoreQuota {
 
   private fun node(key: String, seq: Long = 1) =
     NodeSyncRow(
-      positionKey = key,
+      positionKey = PositionKey(key),
       dueDate = serverNow,
       lastReview = null,
       firstReview = null,
@@ -46,8 +47,8 @@ internal class TestSyncStoreQuota {
 
   private fun edge(origin: String, destination: String, seq: Long = 1) =
     EdgeSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -69,8 +70,8 @@ internal class TestSyncStoreQuota {
 
   private fun tag(origin: String, destination: String, repertoireId: String, seq: Long = 1) =
     EdgeRepertoireTagSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       repertoireId = repertoireId,
       move = "e4",
       isDeleted = false,
@@ -255,7 +256,7 @@ internal class TestSyncStoreQuota {
         emptyList(),
         listOf(firstEdge, secondEdge),
         emptyList(),
-        tags = listOf(tag(firstEdge.origin, firstEdge.destination, "italian-game")),
+        tags = listOf(tag(firstEdge.origin.value, firstEdge.destination.value, "italian-game")),
         device = DEVICE,
       ),
       serverNow,
@@ -269,7 +270,7 @@ internal class TestSyncStoreQuota {
           emptyList(),
           emptyList(),
           emptyList(),
-          tags = listOf(tag(secondEdge.origin, secondEdge.destination, "italian-game")),
+          tags = listOf(tag(secondEdge.origin.value, secondEdge.destination.value, "italian-game")),
           device = DEVICE,
         ),
         serverNow,

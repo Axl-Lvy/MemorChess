@@ -9,6 +9,7 @@ import io.github.alluhemanth.chess.core.piece.PieceColor
 import io.github.alluhemanth.chess.core.piece.PieceType
 import io.github.alluhemanth.chess.core.utils.SanUtils
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 
 /**
  * Wrapper around [ChessGame] that plays moves by SAN or board coordinates. Returned SAN strings
@@ -160,9 +161,8 @@ class GameEngine private constructor(private val game: ChessGame) {
    * Builds the [PositionKey] for the current board. Move counters are left out, and en passant is
    * kept only when it can be captured.
    */
-  fun toPositionKey(): PositionKey {
-    return PositionKey(toCroppedFenString())
-  }
+  @OptIn(UncheckedPositionKey::class)
+  fun toPositionKey(): PositionKey = PositionKey(toCroppedFenString())
 
   /** Cropped FEN used by [toPositionKey]. */
   private fun toCroppedFenString(): String {

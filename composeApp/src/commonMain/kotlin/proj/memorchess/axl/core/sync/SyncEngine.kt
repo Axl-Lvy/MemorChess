@@ -462,12 +462,21 @@ private suspend fun localMove(
     ?.values
     ?.firstOrNull { it.destination == destination }
 
-/** Applies every row of one pulled [page] through [applier]. */
+/**
+ * Applies every row of one pulled [page] through [applier], skipping a row with a non-canonical key
+ * so it cannot create a second copy of a position.
+ */
 private suspend fun applyPulledPage(page: SyncPullResponse, applier: SyncApplier) {
-  for (node in page.nodes) applier.applyNode(node)
-  for (edge in page.edges) applier.applyMove(edge)
+  for (node in page.nodes.withCanonicalKeys()) applier.applyNode(node)
+  for (edge in page.edges.withCanonicalKeys()) applier.applyMove(edge)
   for (repertoire in page.repertoires) applier.applyRepertoire(repertoire)
-  for (tag in page.tags) applier.applyTag(tag)
+  for (tag in page.tags.withCanonicalKeys()) applier.applyTag(tag)
+}
+
+private fun <T : SyncRow> List<T>.withCanonicalKeys(): List<T> = filter { row ->
+  val key = row.nonCanonicalKey()
+  if (key != null) LOGGER.w { "Skipped a pulled row with the non-canonical key '${key.value}'" }
+  key == null
 }
 
 /** `null` on success; a [CycleOutcome] to stop the whole cycle on failure. */

@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -87,7 +88,7 @@ internal class TestSyncStoreErase {
     deviceSeq: Long = 1,
   ) =
     NodeSyncRow(
-      positionKey = key,
+      positionKey = PositionKey(key),
       dueDate = now,
       lastReview = null,
       firstReview = null,
@@ -111,8 +112,8 @@ internal class TestSyncStoreErase {
     deviceSeq: Long = 1,
   ) =
     EdgeSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -150,8 +151,8 @@ internal class TestSyncStoreErase {
     deviceSeq: Long = 1,
   ) =
     EdgeRepertoireTagSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       repertoireId = "italian-game",
       move = "e4",
       isDeleted = false,
@@ -220,7 +221,7 @@ internal class TestSyncStoreErase {
   /** Every erasable row [device] is served next, the seed node's tombstone left out. */
   private suspend fun freshRowsFor(user: UserId, device: DeviceId): List<SyncRow> =
     catchUp(user, device).erasable.filterNot {
-      it is NodeSyncRow && it.positionKey.endsWith("-seed")
+      it is NodeSyncRow && it.positionKey.value.endsWith("-seed")
     }
 
   /** Asserts the pusher of [pushed] resolves every served row in favour of the server's. */
@@ -490,8 +491,8 @@ internal class TestSyncStoreErase {
     store.erase(user, ERASER, DeviceSeq(42L), now)
 
     val byKey = catchUp(user, OTHER).nodes.associateBy { it.positionKey }
-    byKey.getValue(future).updatedAt shouldBe now + 5.seconds + 1.milliseconds
-    byKey.getValue(past).updatedAt shouldBe now
+    byKey.getValue(PositionKey(future)).updatedAt shouldBe now + 5.seconds + 1.milliseconds
+    byKey.getValue(PositionKey(past)).updatedAt shouldBe now
   }
 
   @Test

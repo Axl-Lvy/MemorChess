@@ -20,10 +20,12 @@ import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.RejectionCode
@@ -174,6 +176,93 @@ class TestSyncRoutes {
     response.rejected.single().code shouldBe RejectionCode.CLOCK_TOO_FAR_AHEAD
     response.rejected.single().id shouldBe "theme"
   }
+
+  @Test
+  fun `refuses a node whose key is not canonical and stores the rest`() =
+    withServer { client, token ->
+      val fullFen = "$START - 0 1"
+
+      val response =
+        client.push(
+          token,
+          SyncPushRequest(
+            listOf(node(START), node(fullFen), node("fen-1")),
+            emptyList(),
+            emptyList(),
+            device = DeviceId(DEVICE),
+          ),
+        )
+
+      response.rejected.map { Triple(it.kind, it.id, it.code) } shouldBe
+        listOf(
+          Triple("node", fullFen, RejectionCode.INVALID_POSITION_KEY),
+          Triple("node", "fen-1", RejectionCode.INVALID_POSITION_KEY),
+        )
+      val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+      page.nodes.map { it.positionKey } shouldBe listOf(PositionKey.START_POSITION)
+    }
+
+  @Test
+  fun `refuses an edge and a tag with a non canonical endpoint`() = withServer { client, token ->
+    val edge = edge(START, "fen-1")
+    val tag = tag("fen-1", AFTER_E4)
+
+    val response =
+      client.push(
+        token,
+        SyncPushRequest(
+          listOf(node(START), node(AFTER_E4)),
+          listOf(edge),
+          emptyList(),
+          tags = listOf(tag),
+          device = DeviceId(DEVICE),
+        ),
+      )
+
+    response.rejected.map { Triple(it.kind, it.id, it.code) } shouldBe
+      listOf(
+        Triple("edge", "$START|fen-1", RejectionCode.INVALID_POSITION_KEY),
+        Triple("tag", "fen-1|$AFTER_E4|rep", RejectionCode.INVALID_POSITION_KEY),
+      )
+    val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+    page.edges shouldHaveSize 0
+    page.tags shouldHaveSize 0
+  }
+
+  private suspend fun HttpClient.push(token: String, request: SyncPushRequest): SyncPushResponse =
+    SYNC_JSON.decodeFromString(
+      post("/v1/sync") {
+          header(HttpHeaders.Authorization, "Bearer $token")
+          contentType(ContentType.Application.Json)
+          setBody(SYNC_JSON.encodeToString(request))
+        }
+        .bodyAsText(),
+    )
+
+  private fun edge(origin: String, destination: String) =
+    EdgeSyncRow(
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
+      move = "e4",
+      isGood = true,
+      isDeleted = false,
+      updatedAt = serverNow,
+      originDevice = DeviceId(DEVICE),
+      deviceSeq = DeviceSeq(1),
+    )
+
+  private fun tag(origin: String, destination: String) =
+    EdgeRepertoireTagSyncRow(
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
+      repertoireId = "rep",
+      move = "e4",
+      isGood = true,
+      isDeleted = false,
+      updatedAt = serverNow,
+      originDevice = DeviceId(DEVICE),
+      deviceSeq = DeviceSeq(1),
+    )
 
   @Test
   fun `starts from the beginning when since is absent`() = withServer { client, token ->
@@ -332,8 +421,8 @@ class TestSyncRoutes {
     val edges =
       (1..half).map {
         EdgeSyncRow(
-          origin = "origin-$it",
-          destination = "destination-$it",
+          origin = PositionKey("origin-$it"),
+          destination = PositionKey("destination-$it"),
           move = "e4",
           isGood = true,
           isDeleted = false,
@@ -411,7 +500,7 @@ class TestSyncRoutes {
                 nodes =
                   listOf(
                     NodeSyncRow(
-                      positionKey = "fen-1",
+                      positionKey = PositionKey.START_POSITION,
                       dueDate = serverNow,
                       lastReview = null,
                       firstReview = null,
@@ -441,7 +530,7 @@ class TestSyncRoutes {
 
   private fun node(positionKey: String) =
     NodeSyncRow(
-      positionKey = positionKey,
+      positionKey = PositionKey(positionKey),
       dueDate = serverNow,
       lastReview = null,
       firstReview = null,
@@ -516,7 +605,7 @@ class TestSyncRoutes {
         setBody(
           SYNC_JSON.encodeToString(
             SyncPushRequest(
-              listOf(node("fen-1")),
+              listOf(node(START)),
               emptyList(),
               emptyList(),
               device = DeviceId(DEVICE),
@@ -533,7 +622,7 @@ class TestSyncRoutes {
       (erased.revision > Revision.ZERO) shouldBe true
       val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
       page.nodes shouldHaveSize 1
-      page.nodes.single().positionKey shouldBe "fen-1"
+      page.nodes.single().positionKey shouldBe PositionKey.START_POSITION
       page.nodes.single().isDeleted shouldBe true
     }
 
@@ -560,5 +649,7 @@ class TestSyncRoutes {
   private companion object {
     const val DEVICE = "55555555-5555-4555-8555-555555555555"
     const val NIL_UUID = "00000000-0000-0000-0000-000000000000"
+    const val START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"
+    const val AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq"
   }
 }

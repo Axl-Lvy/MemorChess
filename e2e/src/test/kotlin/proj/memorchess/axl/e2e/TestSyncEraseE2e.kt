@@ -15,7 +15,9 @@ import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -83,7 +85,7 @@ class TestSyncEraseE2e {
     error("pull did not terminate")
   }
 
-  private fun node(key: String, updatedAt: Instant, device: DeviceId) =
+  private fun node(key: PositionKey, updatedAt: Instant, device: DeviceId) =
     NodeSyncRow(
       positionKey = key,
       dueDate = updatedAt,
@@ -101,7 +103,12 @@ class TestSyncEraseE2e {
       deviceSeq = DeviceSeq(1),
     )
 
-  private fun edge(origin: String, destination: String, updatedAt: Instant, device: DeviceId) =
+  private fun edge(
+    origin: PositionKey,
+    destination: PositionKey,
+    updatedAt: Instant,
+    device: DeviceId,
+  ) =
     EdgeSyncRow(
       origin = origin,
       destination = destination,
@@ -125,8 +132,8 @@ class TestSyncEraseE2e {
     )
 
   private fun tag(
-    origin: String,
-    destination: String,
+    origin: PositionKey,
+    destination: PositionKey,
     repertoireId: String,
     updatedAt: Instant,
     device: DeviceId,
@@ -141,8 +148,6 @@ class TestSyncEraseE2e {
       originDevice = device,
       deviceSeq = DeviceSeq(1),
     )
-
-  private fun fen(suffix: String) = "e2e-${UUID.randomUUID()}-$suffix"
 
   private suspend fun erase(token: AccessToken, device: DeviceId): Instant =
     client
@@ -160,8 +165,8 @@ class TestSyncEraseE2e {
       register(token, deviceA)
       register(token, deviceB)
       val now = Clock.System.now()
-      val from = fen("from")
-      val to = fen("to")
+      val from = PositionKey.START_POSITION
+      val to = GameEngine.afterMove(from, "e4").toPositionKey()
       val repertoireId = "e2e-${UUID.randomUUID()}"
       client
         .push(
@@ -199,7 +204,7 @@ class TestSyncEraseE2e {
       val erasedAt = erase(token, deviceA)
       val staleAt = Clock.System.now() - 1.minutes
       (staleAt < erasedAt) shouldBe true
-      val imported = node(fen("imported"), staleAt, deviceB)
+      val imported = node(PositionKey.START_POSITION, staleAt, deviceB)
       client
         .push(
           token,

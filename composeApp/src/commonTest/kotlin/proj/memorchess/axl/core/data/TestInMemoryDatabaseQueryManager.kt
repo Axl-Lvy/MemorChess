@@ -587,7 +587,7 @@ class TestInMemoryDatabaseQueryManager {
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
   private suspend fun DatabaseQueryManager.pageAllKeys(limit: Int): List<PositionKey> {
     val visited = mutableListOf<PositionKey>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     while (true) {
       val page = getNodesPage(cursor, limit)
       visited += page.nodes.map { it.positionKey }
@@ -622,7 +622,7 @@ class TestInMemoryDatabaseQueryManager {
     // empty and terminates with a null cursor.
     assertEquals(2, first.nodes.size)
     assertEquals(
-      database.getPosition(first.nodes.last().positionKey)!!.positionKey.value,
+      database.getPosition(first.nodes.last().positionKey)!!.positionKey,
       first.nextCursor,
     )
     val second = database.getNodesPage(cursor = first.nextCursor, limit = 2)
@@ -685,7 +685,7 @@ class TestInMemoryDatabaseQueryManager {
   /** Drains the whole store one page of [limit] at a time, returning the visited nodes in order. */
   private suspend fun DatabaseQueryManager.pageAll(limit: Int): List<DataNode> {
     val visited = mutableListOf<DataNode>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     while (true) {
       val page = getNodesPage(cursor, limit)
       visited += page.nodes

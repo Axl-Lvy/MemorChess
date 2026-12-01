@@ -17,11 +17,15 @@ import io.ktor.server.routing.put
 import kotlin.time.Instant
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
+import proj.memorchess.axl.core.sync.RejectedRow
+import proj.memorchess.axl.core.sync.RejectionCode
 import proj.memorchess.axl.core.sync.SyncDeviceRegisterRequest
 import proj.memorchess.axl.core.sync.SyncDeviceStatusResponse
 import proj.memorchess.axl.core.sync.SyncEraseRequest
 import proj.memorchess.axl.core.sync.SyncEraseResponse
 import proj.memorchess.axl.core.sync.SyncPushRequest
+import proj.memorchess.axl.core.sync.SyncRow
+import proj.memorchess.axl.core.sync.nonCanonicalKey
 import proj.memorchess.axl.server.RATE_LIMIT_SYNC_READ
 import proj.memorchess.axl.server.RATE_LIMIT_SYNC_WRITE
 import proj.memorchess.axl.server.TooLargeException
@@ -30,6 +34,8 @@ import proj.memorchess.axl.server.auth.callerId
 import proj.memorchess.axl.server.sync.RegisterOutcome
 import proj.memorchess.axl.server.sync.ResyncRequiredException
 import proj.memorchess.axl.server.sync.SyncStore
+import proj.memorchess.axl.server.sync.edgeId
+import proj.memorchess.axl.server.sync.tagId
 
 /** Largest page the server serves. A larger `limit` is clamped to this rather than refused. */
 internal const val MAX_PULL_LIMIT: Int = 500
@@ -83,7 +89,9 @@ internal fun Route.syncRoutes(store: SyncStore, clock: () -> Instant) {
           )
         }
         val device = requireDevice(request.device.value, "device")
-        call.respond(store.push(call.callerId, device, request, clock()))
+        val (accepted, refused) = request.screenPositionKeys()
+        val response = store.push(call.callerId, device, accepted, clock())
+        call.respond(response.copy(rejected = refused + response.rejected))
       }
 
       put("/v1/me/devices/{deviceId}") {
@@ -145,6 +153,32 @@ private fun requireDevice(raw: String, field: String): DeviceId =
     ?: throw BadRequestException(
       "$field must be a canonical UUID other than the nil one, was '$raw'",
     )
+
+/**
+ * This request without the rows that carry a non-canonical position key, and a refusal for each of
+ * them. Storing such a key would give a position a second identity on every device.
+ */
+private fun SyncPushRequest.screenPositionKeys(): Pair<SyncPushRequest, List<RejectedRow>> {
+  val refused = mutableListOf<RejectedRow>()
+  fun <T : SyncRow> List<T>.canonical(kind: String, id: (T) -> String): List<T> = filter { row ->
+    val key = row.nonCanonicalKey() ?: return@filter true
+    refused +=
+      RejectedRow(
+        kind = kind,
+        id = id(row),
+        code = RejectionCode.INVALID_POSITION_KEY,
+        reason = "'${key.value}' is not a canonical position key",
+      )
+    false
+  }
+  val accepted =
+    copy(
+      nodes = nodes.canonical("node") { it.positionKey.value },
+      edges = edges.canonical("edge") { it.edgeId() },
+      tags = tags.canonical("tag") { it.tagId() },
+    )
+  return accepted to refused
+}
 
 /** The calling device, required because the server serves pages from its position. */
 private fun RoutingContext.device(): DeviceId =

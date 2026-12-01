@@ -24,7 +24,7 @@ class TestSyncApplierHolders {
 
   private fun node(key: String, deleted: Boolean = false, seq: Long = 1L) =
     NodeSyncRow(
-      positionKey = key,
+      positionKey = PositionKey(key),
       dueDate = now,
       lastReview = null,
       firstReview = null,
@@ -47,8 +47,8 @@ class TestSyncApplierHolders {
     seq: Long = 1L,
   ) =
     EdgeRepertoireTagSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       repertoireId = repertoireId,
       move = "Ng3",
       isGood = isGood,
@@ -60,8 +60,8 @@ class TestSyncApplierHolders {
 
   private fun edge(isGood: Boolean, deleted: Boolean = false, seq: Long = 1L) =
     EdgeSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       move = "Ng3",
       isGood = isGood,
       isDeleted = deleted,
@@ -262,7 +262,7 @@ class TestSyncApplierHolders {
     val (database, applier) = withBothNodes()
     val third = "third w K"
     applier.applyNode(node(third))
-    applier.applyMove(edge(isGood = true).copy(destination = third, move = "Nf3"))
+    applier.applyMove(edge(isGood = true).copy(destination = PositionKey(third), move = "Nf3"))
     applier.applyTag(tag("a", isGood = true))
 
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
@@ -278,9 +278,11 @@ class TestSyncApplierHolders {
     val start = PositionKey.START_POSITION.value
     applier.applyNode(node(start))
     applier.applyNode(node(destination))
-    applier.applyTag(tag("a", isGood = true).copy(origin = start))
+    applier.applyTag(tag("a", isGood = true).copy(origin = PositionKey(start)))
 
-    applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L).copy(origin = start))
+    applier.applyTag(
+      tag("a", isGood = true, deleted = true, seq = 2L).copy(origin = PositionKey(start)),
+    )
 
     database.getPosition(PositionKey.START_POSITION) shouldNotBe null
   }

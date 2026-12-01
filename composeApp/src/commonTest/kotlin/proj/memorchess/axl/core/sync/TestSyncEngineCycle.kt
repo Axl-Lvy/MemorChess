@@ -1,6 +1,8 @@
 package proj.memorchess.axl.core.sync
 
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.maps.shouldBeEmpty
+import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.ktor.client.HttpClient
@@ -15,6 +17,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -251,7 +254,7 @@ class TestSyncEngineCycle {
 
     outcome shouldBe CycleOutcome.QuotaExceeded
     pullCalls shouldBe 2
-    database.getPosition(PositionKey("a")).shouldNotBeNull()
+    database.getPosition(PositionKey(PULLED_KEY)).shouldNotBeNull()
     database.getOutbox().shouldNotBeEmpty()
   }
 
@@ -307,7 +310,7 @@ class TestSyncEngineCycle {
     val database = InMemoryDatabaseQueryManager()
     var pullCalls = 0
     val firstPageBody =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
     val engine = MockEngine { request ->
       when (request.method.value) {
         "PUT" -> respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
@@ -331,8 +334,98 @@ class TestSyncEngineCycle {
 
     outcome shouldBe CycleOutcome.Success
     pullCalls shouldBe 2 // the second page came back empty, which confirmed the first
-    database.getPosition(PositionKey("a")).shouldNotBeNull()
+    database.getPosition(PositionKey(PULLED_KEY)).shouldNotBeNull()
   }
+
+  @Test
+  fun aPulledRowWithANonCanonicalKeyIsSkippedAndThePageStillApplies() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val start = PositionKey.START_POSITION
+    val fullFen = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
+    val garbage = PositionKey("k1")
+    val page =
+      SyncPullResponse(
+        serverTime = PULL_TIME,
+        nextCursor = null,
+        pageToken = "tok-page-1",
+        nodes = listOf(pulledNode(start), pulledNode(fullFen), pulledNode(garbage)),
+        edges = listOf(pulledEdge(start, garbage)),
+        settings = emptyList(),
+        tags = listOf(pulledTag(start, fullFen)),
+      )
+    var pullCalls = 0
+    val engine = MockEngine { request ->
+      when (request.method.value) {
+        "PUT" -> respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
+        "GET" -> {
+          pullCalls++
+          jsonResponse(if (pullCalls == 1) SYNC_JSON.encodeToString(page) else emptyPullBody)
+        }
+        else -> jsonResponse(emptyPushBody)
+      }
+    }
+
+    val outcome =
+      runSyncCycle(
+        FakeAuthProvider(TokenResult.Ok(AccessToken("tok"))),
+        database,
+        syncApplier(database),
+        SyncApiClient(jsonClient(engine), baseUrl = "https://issuer.example/v1"),
+        DeviceIdentity.ephemeral(),
+        SyncJobStore(TestSettings()),
+      )
+
+    outcome shouldBe CycleOutcome.Success
+    pullCalls shouldBe 2
+    database.getPosition(start).shouldNotBeNull().previousAndNextMoves.nextMoves.shouldBeEmpty()
+    database.getPositionIncludingDeleted(fullFen).shouldBeNull()
+    database.getPositionIncludingDeleted(PositionKey.parseOrNull(fullFen.value)!!).shouldBeNull()
+    database.getPositionIncludingDeleted(garbage).shouldBeNull()
+    database.getTagIncludingDeleted(start, fullFen, "rep").shouldBeNull()
+  }
+
+  private fun pulledNode(key: PositionKey) =
+    NodeSyncRow(
+      positionKey = key,
+      dueDate = PULL_TIME,
+      lastReview = null,
+      firstReview = null,
+      stability = 0.0,
+      difficulty = 0.0,
+      reps = 0,
+      lapses = 0,
+      phase = "NEW",
+      step = 0,
+      isDeleted = false,
+      updatedAt = PULL_TIME,
+      originDevice = REMOTE_DEVICE,
+      deviceSeq = DeviceSeq(1),
+    )
+
+  private fun pulledEdge(origin: PositionKey, destination: PositionKey) =
+    EdgeSyncRow(
+      origin = origin,
+      destination = destination,
+      move = "e4",
+      isGood = true,
+      isDeleted = false,
+      updatedAt = PULL_TIME,
+      originDevice = REMOTE_DEVICE,
+      deviceSeq = DeviceSeq(2),
+    )
+
+  private fun pulledTag(origin: PositionKey, destination: PositionKey) =
+    EdgeRepertoireTagSyncRow(
+      origin = origin,
+      destination = destination,
+      repertoireId = "rep",
+      move = "e4",
+      isGood = true,
+      isDeleted = false,
+      updatedAt = PULL_TIME,
+      originDevice = REMOTE_DEVICE,
+      deviceSeq = DeviceSeq(3),
+    )
 
   @Test
   fun pushCycleIncludesADirtyRepertoireAndADirtyTagInTheRequest() = runTest {
@@ -405,7 +498,7 @@ class TestSyncEngineCycle {
 
     val sent = SYNC_JSON.decodeFromString<SyncPushRequest>(pushBody!!)
     sent.edges shouldBe emptyList()
-    sent.nodes.map { it.positionKey }.toSet() shouldBe setOf(origin.value, destination.value)
+    sent.nodes.map { it.positionKey }.toSet() shouldBe setOf(origin, destination)
     sent.tags.map { Triple(it.repertoireId, it.move, it.isGood) } shouldBe
       listOf(Triple("london", "d4", true))
   }
@@ -481,7 +574,7 @@ class TestSyncEngineCycle {
     val acks = mutableListOf<String?>()
     var pullCalls = 0
     val firstPageBody =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
     val engine = MockEngine { request ->
       when (request.method.value) {
         "PUT" -> respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
@@ -695,7 +788,11 @@ class TestSyncEngineCycle {
   }
 
   private companion object {
+    const val PULLED_KEY = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq"
+    val PULL_TIME: Instant = Instant.parse("2026-01-01T00:00:00Z")
+    val REMOTE_DEVICE = DeviceId("remote")
+
     const val REMOTE_NODE_PAGE_BODY =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
   }
 }

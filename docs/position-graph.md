@@ -17,16 +17,23 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 - After 1.e4 d5, no white pawn stands on c5 or e5. The key drops `d6`.
 - After 1.e4 Nf6 2.e5 d5, the white pawn on e5 can take en passant. The key keeps `d6`. The check does not test that the capture is legal, so a pinned pawn still keeps the square.
 
-Only `GameEngine.toPositionKey()` produces the cropped form. The `PositionKey` type enforces nothing: its constructor takes any string. For example, `PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")` is a second start node, separate from the real one. Code that reads FENs from outside must go through `GameEngine`.
+A key that is not in the cropped form is a second node for the same position. For example, `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` would be a second start node, separate from the real one. The type has two ways in:
 
-`PositionKey.validateAndCreateOrNull` checks only that `GameEngine` can load the string. It does not check that the string is cropped, so the example above passes. The boundaries check keys as follows:
+- `PositionKey.parseOrNull(fen)` loads the FEN in `GameEngine` and returns the cropped key, or `null` for an invalid FEN. `isCanonical()` tells whether a key is already in the cropped form. Both load the position, so they are not cheap.
+- The raw constructor accepts any string. It needs an opt-in to `@UncheckedPositionKey`, so a reviewer sees every place that skips the check. Test source sets opt in for the whole module, because tests use short fake keys such as `"k1"`.
+
+The boundaries check keys as follows:
 
 | Boundary | Check |
 |---|---|
-| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `to` must equal `GameEngine.toPositionKey()`, and each `from` must link back to the start. |
-| Client, repertoire install and deep links | Valid FEN only, through `validateAndCreateOrNull`. |
-| Sync, on the client and on the server | None. The server stores any string that a client pushes. |
-| Local database, outbox, `GraphSerializer` | None. These paths read keys that the app wrote. |
+| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must be canonical and link back to the start, and each `to` must equal `GameEngine.toPositionKey()`. |
+| Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Canonical. A key that is not canonical fails the whole install. |
+| Client, Explore deep link | Cropped. A full FEN opens its position. |
+| Sync push, on the server ([`SyncRoutes`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/routes/SyncRoutes.kt)) | Canonical. The route refuses the row with `invalid_position_key` and stores the rest of the batch. |
+| Sync pull, on the client ([`SyncEngine`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncEngine.kt)) | Canonical. The client logs and skips the row, then applies and acknowledges the rest of the page. |
+| Local database, outbox, `GraphSerializer`, server database | None. These paths read keys that the app wrote. Loading every stored key in `GameEngine` is too slow. |
+
+A sync boundary refuses a key that is not canonical instead of cropping it. A cropped key would no longer match the row that the sender holds, and two rows of one batch could crop to the same position.
 
 `PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store it in a packed binary form. See [Database schemas](database.md#how-a-position-is-stored-locally).
 

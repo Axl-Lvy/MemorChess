@@ -37,7 +37,7 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
     return delegate.getPosition(positionKey)
   }
 
-  override suspend fun getNodesPage(cursor: String?, limit: Int) =
+  override suspend fun getNodesPage(cursor: PositionKey?, limit: Int) =
     delegate.getNodesPage(cursor, limit)
 
   override suspend fun deletePosition(

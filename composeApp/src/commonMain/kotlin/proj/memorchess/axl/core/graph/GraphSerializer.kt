@@ -6,6 +6,7 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -55,7 +56,7 @@ object GraphSerializer {
    */
   suspend fun serializeStreaming(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
   ): String {
     require(pageSize > 0) { "pageSize must be strictly positive, was $pageSize" }
 
@@ -86,10 +87,10 @@ object GraphSerializer {
   /** Calls [block] on every page, in order. */
   private suspend inline fun forEachPage(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
     block: (NodesPage) -> Unit,
   ) {
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = pageProducer(cursor, pageSize)
       block(page)
@@ -160,6 +161,8 @@ object GraphSerializer {
     return ParsedGraph(nodeEntries.values.toList(), parseEdgeLines(edgeSection, nodeEntries))
   }
 
+  // The file is this app's own export, and loading every key in a GameEngine is too slow.
+  @OptIn(UncheckedPositionKey::class)
   private fun parseNodeLines(section: String): Map<Int, NodeEntry> {
     if (section.isEmpty()) return emptyMap()
     return buildMap {

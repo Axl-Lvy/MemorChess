@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -42,7 +43,7 @@ internal class TestSyncStoreDeleteUser {
         nodes =
           listOf(
             NodeSyncRow(
-              positionKey = origin,
+              positionKey = PositionKey(origin),
               dueDate = serverNow,
               lastReview = null,
               firstReview = null,
@@ -61,8 +62,8 @@ internal class TestSyncStoreDeleteUser {
         edges =
           listOf(
             EdgeSyncRow(
-              origin = origin,
-              destination = destination,
+              origin = PositionKey(origin),
+              destination = PositionKey(destination),
               move = "e4",
               isGood = true,
               isDeleted = false,
@@ -97,8 +98,8 @@ internal class TestSyncStoreDeleteUser {
         tags =
           listOf(
             EdgeRepertoireTagSyncRow(
-              origin = origin,
-              destination = destination,
+              origin = PositionKey(origin),
+              destination = PositionKey(destination),
               repertoireId = "italian-game",
               move = "e4",
               isDeleted = false,

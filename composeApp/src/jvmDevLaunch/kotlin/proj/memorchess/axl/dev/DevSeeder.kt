@@ -4,6 +4,7 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DailyActivityStore
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.graph.RepertoireTagStore
 import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.pgn.PgnImporter
@@ -43,7 +44,7 @@ internal class DevSeeder(
 
   private suspend fun allNodes(): List<DataNode> {
     val nodes = mutableListOf<DataNode>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = database.getNodesPage(cursor, NODES_PAGE_SIZE)
       nodes += page.nodes
