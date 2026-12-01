@@ -75,12 +75,18 @@ open class LinesExplorer(
         return
       }
       navigation.reset(previousEdge.from)
-      engine = GameEngine(navigation.current)
+      engine = engineAtCurrentPosition()
     } else {
-      engine = GameEngine(navigation.current)
+      engine = engineAtCurrentPosition()
     }
     state = treeStore.computeState(navigation.current, navigation.arrivedVia?.from)
     callCallBacks(false)
+  }
+
+  /** A fresh engine at the current position that remembers the move which reached it. */
+  protected fun engineAtCurrentPosition(): GameEngine {
+    val arrival = navigation.arrivedVia ?: return GameEngine(navigation.current)
+    return GameEngine.afterMove(arrival.from, arrival.move)
   }
 
   /** Walk one move forward through the forward history stack. */
@@ -107,7 +113,7 @@ open class LinesExplorer(
   }
 
   private suspend fun afterJump() {
-    engine = GameEngine(navigation.current)
+    engine = engineAtCurrentPosition()
     state = treeStore.computeState(navigation.current, navigation.arrivedVia?.from)
     callCallBacks(false)
   }
