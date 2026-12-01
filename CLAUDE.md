@@ -52,7 +52,7 @@ uvx --with-requirements docs/requirements.txt zensical serve                    
 
 - `check.yml` picks a tier from the changed paths. The cheap tier (only commonMain, jvmMain, or tests changed) skips the wasm tests, so a wasm-only break can reach master. That gap is accepted: do not propose closing it.
 - `TestStockfishEvaluator.evaluateProducesScoreAndBestMove` can time out on wasm CI while it downloads Stockfish (#445). If only that test fails and the later Stockfish tests pass, re-run the job instead of debugging the PR.
-- Before `gh run rerun`, check that the run's `headSha` is the branch head (`gh run list --branch <branch> --workflow "Check code"`). A rerun joins the `cancel-in-progress` group and cancels the run for the current head, and an auto-update bot merges master into open PR branches, so the head moves on its own.
+- Before `gh run rerun`, check that the run's `headSha` is the branch head (`gh run list --branch <branch> --workflow "Check code"`). A rerun joins the `cancel-in-progress` group and cancels the run for the current head, and an auto-update bot merges master into PR branches that have auto-merge enabled, so the head moves on its own.
 - The owner's PRs get their code-owner approval from `owner_auto_approve.yml` when the PR is opened, and approvals survive later pushes. If one is missing, close and reopen the PR. Anything opened as the owner is auto-approved, so agent-pipeline (`agent/*`) work never uses the owner's identity.
 
 ## Mockups
