@@ -25,11 +25,12 @@ import memorchess.composeapp.generated.resources.update_check_failed
 import memorchess.composeapp.generated.resources.update_download_failed
 import memorchess.composeapp.generated.resources.update_up_to_date
 import org.jetbrains.compose.resources.StringResource
+import proj.memorchess.axl.test_util.FakeAppUpdatePlatform
 import proj.memorchess.axl.test_util.TestSettings
 
 class TestAppUpdateController {
 
-  private val platform = FakePlatform()
+  private val platform = FakeAppUpdatePlatform()
   private val toasts = mutableListOf<StringResource>()
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   private var tag = "v0.1.5"
@@ -232,27 +233,5 @@ class TestAppUpdateController {
 
   private suspend fun awaitIdle() {
     scope.coroutineContext.job.children.forEach { it.join() }
-  }
-
-  private class FakePlatform : AppUpdatePlatform {
-    override var installedVersion: AppVersion? = AppVersion.parse("0.1.4")
-    var canInstall = true
-    var permissionSettingsOpened = 0
-    var downloads = 0
-    var lastUrl: DownloadUrl? = null
-    var onDownload: suspend ((Float) -> Unit) -> Unit = {}
-    val seenStates = mutableListOf<UpdateState>()
-
-    override fun canInstallPackages(): Boolean = canInstall
-
-    override fun openInstallPermissionSettings() {
-      permissionSettingsOpened++
-    }
-
-    override suspend fun downloadAndInstall(url: DownloadUrl, onProgress: (Float) -> Unit) {
-      downloads++
-      lastUrl = url
-      onDownload(onProgress)
-    }
   }
 }
