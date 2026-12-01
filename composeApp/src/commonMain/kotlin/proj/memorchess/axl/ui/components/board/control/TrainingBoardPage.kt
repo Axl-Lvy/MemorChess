@@ -63,7 +63,7 @@ import proj.memorchess.axl.ui.util.BasicReloader
 @Composable
 fun TrainingBoardPage(modifier: Modifier = Modifier, repertoireId: String? = null) {
   val trainingBoard = remember(repertoireId) { TrainingBoard(repertoireId) }
-  // Outside the loading phase, so the pill outlives the switch to the finished screen.
+  // The pill is drawn above both the board and the finished screen, so it outlives the last card.
   Box(modifier = modifier) {
     // The first card is chosen inside the loading phase, so no "nothing to train" flash shows
     // first.

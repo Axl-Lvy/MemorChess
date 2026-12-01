@@ -146,10 +146,13 @@ class TestTraining : TestWithKoin() {
   }
 
   @Test
-  fun `first review of the day shows the milestone pill`() = runTestFromSetup {
+  fun `the milestone pill outlives the switch to the finished screen`() = runTestFromSetup {
     playMove("e2", "e4")
-
     assertNodeWithTextExists(FIRST_DAY_TEXT)
+
+    assertNodeWithTextExists(BRAVO_TEXT)
+
+    assertNodeWithTagExists(MILESTONE_PILL_TAG)
   }
 
   @Test
