@@ -7,7 +7,6 @@ import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.toast_not_in_repertoire
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
-import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.NodeCache
 import proj.memorchess.axl.core.graph.Prefetcher
 import proj.memorchess.axl.core.graph.RepertoireMoveImporter
@@ -28,7 +27,7 @@ class RepertoireExplorer private constructor(treeStore: TreeStore, tagStore: Rep
     val edge = treeStore.node(origin)?.outgoing?.get(move)
     if (edge == null) {
       // A legal move outside the repertoire is undone and the board stays put.
-      engine = GameEngine(origin)
+      engine = engineAtCurrentPosition()
       toastRenderer.info(Res.string.toast_not_in_repertoire)
       callCallBacks(false)
       return

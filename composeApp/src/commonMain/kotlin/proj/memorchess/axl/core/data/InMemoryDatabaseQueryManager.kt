@@ -278,11 +278,22 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private fun DataNode.isInSession(): Boolean =
     cardState.phase == CardPhase.LEARNING || cardState.phase == CardPhase.RELEARNING
 
+  private fun DataNode.isLastReviewedSince(since: Instant?): Boolean =
+    since == null || cardState.lastReview?.let { it >= since } == true
+
+  private fun DataNode.isCarriedOverInSession(dayStart: Instant): Boolean =
+    hasGoodOutgoing && isInSession() && !isLastReviewedSince(dayStart)
+
   private fun DataNode.toTrainingEntry(): TrainingEntry = TrainingEntry(positionKey, cardState)
 
-  override suspend fun nextReadyLearningCard(now: Instant, repertoireId: String?): TrainingEntry? =
+  override suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String?,
+    lastReviewedSince: Instant?,
+  ): TrainingEntry? =
     live()
       .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate <= now }
+      .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
       ?.toTrainingEntry()
@@ -290,9 +301,11 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   override suspend fun nextPendingLearningCard(
     now: Instant,
     repertoireId: String?,
+    lastReviewedSince: Instant?,
   ): TrainingEntry? =
     live()
       .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate > now }
+      .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
       ?.toTrainingEntry()
@@ -352,6 +365,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
             it.cardState.dueDate < dayEndExclusive
         },
       inSession = live.count { it.hasGoodOutgoing && it.isInSession() },
+      carriedOverInSession = live.count { it.isCarriedOverInSession(dayStart) },
     )
   }
 
@@ -401,6 +415,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       ?.toTrainingEntry()
 
   override suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
   ): ScopedSchedulingCounts {
@@ -419,6 +434,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
             it.cardState.dueDate < dayEndExclusive
         },
       inSession = scopedLive.count { it.hasGoodOutgoing && it.isInSession() },
+      carriedOverInSession = scopedLive.count { it.isCarriedOverInSession(dayStart) },
     )
   }
 

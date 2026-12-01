@@ -24,8 +24,14 @@ val EVAL_BAR_ENABLED_SETTING = BooleanBasedConfigItem("evalBarEnabled", false)
 /** Whether the best-move arrow overlay is drawn on the board. */
 val BEST_MOVE_ARROW_ENABLED_SETTING = BooleanBasedConfigItem("bestMoveArrowEnabled", false)
 
-/** Whether motion is reduced: springs become flat tweens and the streak overlay is skipped. */
+/**
+ * Whether motion is reduced: springs become flat tweens and the streak milestone celebration is
+ * skipped.
+ */
 val REDUCE_MOTION_SETTING = BooleanBasedConfigItem("reduceMotionEnabled", false)
+
+/** Whether the Training page celebrates streak milestones. On by default. */
+val CELEBRATE_STREAK_MILESTONES_SETTING = BooleanBasedConfigItem("celebrateStreakMilestones", true)
 
 /**
  * Maximum search depth for the Stockfish engine.
@@ -66,6 +72,7 @@ val ALL_SETTINGS_ITEMS =
     APP_THEME_SETTING,
     CHESS_BOARD_COLOR_SETTING,
     REDUCE_MOTION_SETTING,
+    CELEBRATE_STREAK_MILESTONES_SETTING,
     ENGINE_MAX_DEPTH_SETTING,
     FUZZ_ENABLED_SETTING,
     SHORT_TERM_ENABLED_SETTING,

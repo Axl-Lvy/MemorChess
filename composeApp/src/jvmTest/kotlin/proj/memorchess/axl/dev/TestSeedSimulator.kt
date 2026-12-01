@@ -3,7 +3,6 @@ package proj.memorchess.axl.dev
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
@@ -80,7 +79,8 @@ class TestSeedSimulator {
     val last = activity.last()
     last.date shouldBe yesterday
     last.isActive shouldBe true
-    last.streakLength shouldBeGreaterThanOrEqual 14
+    // One day short of the 21 day milestone, so today's first correct answer celebrates.
+    last.streakLength shouldBe 20
     activity.zipWithNext().forEach { (previous, current) ->
       val consecutive = previous.date.plus(DatePeriod(days = 1)) == current.date
       current.streakLength shouldBe if (consecutive) previous.streakLength + 1 else 1

@@ -1,5 +1,8 @@
 package proj.memorchess.axl.core.streak
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.isoDayNumber
@@ -14,6 +17,13 @@ import proj.memorchess.axl.core.date.DateUtil
  * review. Streaks are local only and are not synced.
  */
 class StreakTracker(private val store: DailyActivityStore) {
+
+  private val milestoneEvents = MutableSharedFlow<StreakMilestone>(extraBufferCapacity = 1)
+
+  /** Milestones reached, each emitted on its day's first correct answer. Not replayed. */
+  val milestones: SharedFlow<StreakMilestone> = milestoneEvents.asSharedFlow()
+
+  private var pendingMilestone: Pair<LocalDate, StreakMilestone>? = null
 
   /** Number of positions reviewed for the first time on [day]. */
   suspend fun cardsCompletedToday(day: LocalDate = DateUtil.today()): Int =
@@ -30,10 +40,18 @@ class StreakTracker(private val store: DailyActivityStore) {
     return if (yesterday?.isActive == true) yesterday.streakLength else 0
   }
 
-  /** Records one reviewed position on [day], extending the streak on the day's first review. */
-  suspend fun recordReview(day: LocalDate = DateUtil.today()) {
+  /**
+   * Records one reviewed position on [day]. The day's first review extends the streak and holds the
+   * day's milestone, if any, until [recordCorrectAnswer]. [cardSeenBefore] marks a returning user.
+   */
+  suspend fun recordReview(day: LocalDate = DateUtil.today(), cardSeenBefore: Boolean = false) {
     val existing = store.getRecord(day)
-    val streakLength = existing?.streakLength ?: computeStreakLength(day)
+    val streakLength =
+      existing?.streakLength
+        ?: computeStreakLength(day).also { length ->
+          pendingMilestone =
+            StreakMilestone.forStreakLength(length, cardSeenBefore)?.let { day to it }
+        }
     store.putRecord(
       DailyActivityRecord(
         date = day,
@@ -42,6 +60,13 @@ class StreakTracker(private val store: DailyActivityStore) {
         streakLength = streakLength,
       ),
     )
+  }
+
+  /** Emits the milestone held for [day], once. A milestone held for another day is dropped. */
+  fun recordCorrectAnswer(day: LocalDate = DateUtil.today()) {
+    val (pendingDay, milestone) = pendingMilestone ?: return
+    pendingMilestone = null
+    if (pendingDay == day) milestoneEvents.tryEmit(milestone)
   }
 
   /** Whether each day of the Monday to Sunday week containing [day] is active, oldest first. */

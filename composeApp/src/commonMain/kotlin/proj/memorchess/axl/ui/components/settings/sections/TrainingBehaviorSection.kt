@@ -16,12 +16,14 @@ import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.settings_auto_advance_delay
 import memorchess.composeapp.generated.resources.settings_auto_advance_max
 import memorchess.composeapp.generated.resources.settings_auto_advance_min
+import memorchess.composeapp.generated.resources.settings_celebrate_streak_milestones
 import memorchess.composeapp.generated.resources.settings_fuzz
 import memorchess.composeapp.generated.resources.settings_max_new_moves_per_day
 import memorchess.composeapp.generated.resources.settings_max_total_moves_per_day
 import memorchess.composeapp.generated.resources.settings_relearn_failed
 import memorchess.composeapp.generated.resources.settings_unit_seconds
 import org.jetbrains.compose.resources.stringResource
+import proj.memorchess.axl.core.config.CELEBRATE_STREAK_MILESTONES_SETTING
 import proj.memorchess.axl.core.config.FUZZ_ENABLED_SETTING
 import proj.memorchess.axl.core.config.MAX_NEW_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MAX_TOTAL_MOVES_PER_DAY_SETTING
@@ -37,7 +39,8 @@ import proj.memorchess.axl.ui.components.controls.KineticToggleRow
  *
  * Exposes the auto-advance delay slider backed by [TRAINING_MOVE_DELAY_SETTING], the short-term
  * learning-steps toggle backed by [SHORT_TERM_ENABLED_SETTING], the scheduling fuzz toggle backed
- * by [FUZZ_ENABLED_SETTING], and the two daily training limits backed by
+ * by [FUZZ_ENABLED_SETTING], the streak milestone toggle backed by
+ * [CELEBRATE_STREAK_MILESTONES_SETTING], and the two daily training limits backed by
  * [MAX_NEW_MOVES_PER_DAY_SETTING] and [MAX_TOTAL_MOVES_PER_DAY_SETTING].
  *
  * There is deliberately no scheduling-algorithm picker: the algorithm is an implementation detail.
@@ -51,6 +54,8 @@ fun TrainingBehaviorSection(reloadKey: Any) {
       mutableStateOf(TRAINING_MOVE_DELAY_SETTING.getValue().inWholeMilliseconds.toFloat() / 1_000f)
     }
   var fuzzEnabled by remember(reloadKey) { mutableStateOf(FUZZ_ENABLED_SETTING.getValue()) }
+  var celebrateMilestones by
+    remember(reloadKey) { mutableStateOf(CELEBRATE_STREAK_MILESTONES_SETTING.getValue()) }
   var shortTermEnabled by
     remember(reloadKey) { mutableStateOf(SHORT_TERM_ENABLED_SETTING.getValue()) }
   var maxNewMovesPerDay by
@@ -98,6 +103,15 @@ fun TrainingBehaviorSection(reloadKey: Any) {
         FUZZ_ENABLED_SETTING.setValue(it)
       },
       testTag = FUZZ_ENABLED_SETTING.name,
+    )
+    KineticToggleRow(
+      label = stringResource(Res.string.settings_celebrate_streak_milestones),
+      checked = celebrateMilestones,
+      onCheckedChange = {
+        celebrateMilestones = it
+        CELEBRATE_STREAK_MILESTONES_SETTING.setValue(it)
+      },
+      testTag = CELEBRATE_STREAK_MILESTONES_SETTING.name,
     )
     KineticNumberField(
       value = maxNewMovesPerDay,

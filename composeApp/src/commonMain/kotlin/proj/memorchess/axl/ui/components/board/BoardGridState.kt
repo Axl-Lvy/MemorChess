@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import kotlin.time.Duration
 import proj.memorchess.axl.core.engine.BoardLocation
+import proj.memorchess.axl.core.engine.BoardMove
 import proj.memorchess.axl.core.engine.ChessPiece
 import proj.memorchess.axl.core.engine.PieceKind
 import proj.memorchess.axl.core.interactions.InteractionsManager
@@ -31,6 +32,18 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
   /** Returns the currently selected tile coordinates, or null if none is selected. */
   val selectedTile: Pair<Int, Int>?
     get() = interactionsManager.selectedTile
+
+  /** The move that led to the position on the board, or `null` when it is not known. */
+  val lastMove: BoardMove?
+    get() = interactionsManager.lastMove
+
+  /** Squares the selected piece can legally move to, empty when nothing is selected. */
+  val legalTargets: Set<BoardLocation>
+    get() = interactionsManager.legalTargets
+
+  /** The [legalTargets] that hold a piece to capture. */
+  val captureTargets: Set<BoardLocation>
+    get() = legalTargets.filterTo(mutableSetOf()) { tileToPiece[it] != null }
 
   init {
     for (row in 0..7) {

@@ -2,11 +2,13 @@ package proj.memorchess.axl.ui
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.inject
+import proj.memorchess.axl.core.config.CELEBRATE_STREAK_MILESTONES_SETTING
 import proj.memorchess.axl.core.config.MAX_NEW_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MAX_TOTAL_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
@@ -71,6 +73,19 @@ class TestSettings : TestWithKoin() {
 
     assertNodeWithTagExists(REDUCE_MOTION_SETTING.name).performClick()
     assertTrue { !REDUCE_MOTION_SETTING.getValue() }
+  }
+
+  @Test
+  fun celebrateStreakMilestonesToggle() = runTestFromSetup {
+    CELEBRATE_STREAK_MILESTONES_SETTING.getValue() shouldBe true
+    val tag = CELEBRATE_STREAK_MILESTONES_SETTING.name
+    onNodeWithTag(SETTINGS_SECTION_LIST_TAG).performScrollToNode(hasTestTag(tag))
+
+    assertNodeWithTagExists(tag).performClick()
+    CELEBRATE_STREAK_MILESTONES_SETTING.getValue() shouldBe false
+
+    assertNodeWithTagExists(tag).performClick()
+    CELEBRATE_STREAK_MILESTONES_SETTING.getValue() shouldBe true
   }
 
   @Test

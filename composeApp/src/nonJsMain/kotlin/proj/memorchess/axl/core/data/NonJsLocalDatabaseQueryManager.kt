@@ -105,14 +105,25 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
       ?.truncateToSeconds()
   }
 
-  override suspend fun nextReadyLearningCard(now: Instant, repertoireId: String?): TrainingEntry? =
-    database.getNodeEntityDao().nextReadyLearningCard(now, repertoireId)?.toTrainingEntry()
+  override suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String?,
+    lastReviewedSince: Instant?,
+  ): TrainingEntry? =
+    database
+      .getNodeEntityDao()
+      .nextReadyLearningCard(now, repertoireId, lastReviewedSince)
+      ?.toTrainingEntry()
 
   override suspend fun nextPendingLearningCard(
     now: Instant,
     repertoireId: String?,
+    lastReviewedSince: Instant?,
   ): TrainingEntry? =
-    database.getNodeEntityDao().nextPendingLearningCard(now, repertoireId)?.toTrainingEntry()
+    database
+      .getNodeEntityDao()
+      .nextPendingLearningCard(now, repertoireId, lastReviewedSince)
+      ?.toTrainingEntry()
 
   override suspend fun nextDueReviewCard(
     dayEndExclusive: Instant,
@@ -132,10 +143,11 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   ): SchedulingCounts = database.getNodeEntityDao().getSchedulingCounts(dayStart, dayEndExclusive)
 
   override suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
   ): ScopedSchedulingCounts =
-    database.getNodeEntityDao().getScopedCounts(dayEndExclusive, repertoireId)
+    database.getNodeEntityDao().getScopedCounts(dayStart, dayEndExclusive, repertoireId)
 
   override suspend fun findEligibleAmong(
     keys: List<PositionKey>,
