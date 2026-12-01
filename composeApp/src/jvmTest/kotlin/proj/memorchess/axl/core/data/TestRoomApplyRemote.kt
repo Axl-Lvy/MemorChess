@@ -12,7 +12,9 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.core.sync.SyncJobStore
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.test_util.TestSettings
 
 /** Room-backed coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]. */
 class TestRoomApplyRemote {
@@ -24,7 +26,10 @@ class TestRoomApplyRemote {
   private fun freshDatabase(): CustomDatabase {
     val dbFile =
       File(System.getProperty("java.io.tmpdir"), "room_apply_remote_${UUID.randomUUID()}.db")
-    return getRoomDatabase(Room.databaseBuilder<CustomDatabase>(name = dbFile.absolutePath))
+    return getRoomDatabase(
+      Room.databaseBuilder<CustomDatabase>(name = dbFile.absolutePath),
+      SyncJobStore(TestSettings()),
+    )
   }
 
   @AfterTest

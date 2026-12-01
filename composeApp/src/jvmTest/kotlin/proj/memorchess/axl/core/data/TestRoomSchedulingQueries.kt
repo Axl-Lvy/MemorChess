@@ -15,7 +15,9 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.core.sync.SyncJobStore
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.test_util.TestSettings
 
 /** Room-backed coverage of the bounded scheduling queries, matching the in-memory reference. */
 class TestRoomSchedulingQueries {
@@ -29,7 +31,10 @@ class TestRoomSchedulingQueries {
 
   private fun freshDatabase(): CustomDatabase {
     val dbFile = File(System.getProperty("java.io.tmpdir"), "room_sched_${UUID.randomUUID()}.db")
-    return getRoomDatabase(Room.databaseBuilder<CustomDatabase>(name = dbFile.absolutePath))
+    return getRoomDatabase(
+      Room.databaseBuilder<CustomDatabase>(name = dbFile.absolutePath),
+      SyncJobStore(TestSettings()),
+    )
   }
 
   @AfterTest

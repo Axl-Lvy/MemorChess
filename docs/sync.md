@@ -84,6 +84,7 @@ The server gives every stored row a `revision` from one global sequence. A pull 
 - The same row limit (500) applies to each table separately. The page stops at the lowest ceiling across the tables, so a table that is behind never gets skipped.
 - The client applies a page table by table: nodes, then edges, then repertoires, then tags.
 - The client stops when a page comes back empty. That last request is the one that acknowledges the previous page.
+- The position belongs to the device id, which lives in settings, not in the database. A Room database file that is created from scratch therefore starts empty while the server still holds the old position. [`getRoomDatabase`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/CustomDatabase.kt) opens the file when it builds the database, and Room's `onCreate` callback sets `resetPending` in `SyncJobStore`. The next register sends `afterReset=true`, the server resets the position to zero, and the same cycle pushes the outbox and pulls everything. Nothing local is wiped, so rows written before that cycle still go out. Opening an existing file does not set the flag.
 
 [`SyncStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/sync/SyncStore.kt) keeps, for each device in `sync_device`, the highest revision it was served and the highest it acknowledged.
 
