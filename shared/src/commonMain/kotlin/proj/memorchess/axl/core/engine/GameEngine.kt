@@ -24,6 +24,10 @@ class GameEngine private constructor(private val game: ChessGame) {
     positionKey: PositionKey,
   ) : this(ChessGame().also { it.loadFen(toFullFen(positionKey.value)) })
 
+  /** The move that led to the current position, or `null` when none was played on this engine. */
+  var lastMove: BoardMove? = null
+    private set
+
   /** The player whose turn it is to move. */
   val playerTurn: Player
     get() = if (game.getCurrentPlayer() == PieceColor.WHITE) Player.WHITE else Player.BLACK
@@ -38,10 +42,13 @@ class GameEngine private constructor(private val game: ChessGame) {
     val move = legalMove(san)
     val canonical =
       SanUtils.moveToSan(move, game.getBoard(), game.getGameState()).stripCheckMarkers()
-    if (!game.makeMove(move)) {
-      throw IllegalMoveException("Illegal SAN move: $san")
-    }
+    play(move) { IllegalMoveException("Illegal SAN move: $san") }
     return canonical
+  }
+
+  private inline fun play(move: Move, rejection: () -> IllegalMoveException) {
+    if (!game.makeMove(move)) throw rejection()
+    lastMove = BoardMove(from = move.from.toBoardLocation(), to = move.to.toBoardLocation())
   }
 
   private fun legalMove(san: String): Move {
@@ -78,10 +85,7 @@ class GameEngine private constructor(private val game: ChessGame) {
           "No legal move from ${BoardUtils.tileName(from)} to ${BoardUtils.tileName(to)}",
         )
     val san = SanUtils.moveToSan(move, game.getBoard(), game.getGameState()).stripCheckMarkers()
-    val success = game.makeMove(move)
-    if (!success) {
-      throw IllegalMoveException("Move rejected by engine")
-    }
+    play(move) { IllegalMoveException("Move rejected by engine") }
     return san
   }
 
@@ -105,10 +109,7 @@ class GameEngine private constructor(private val game: ChessGame) {
         it.from == fromSquare && it.to == toSquare && it.promotionPieceType == promType
       } ?: throw IllegalMoveException("No legal promotion move")
     val san = SanUtils.moveToSan(move, game.getBoard(), game.getGameState()).stripCheckMarkers()
-    val success = game.makeMove(move)
-    if (!success) {
-      throw IllegalMoveException("Promotion move rejected by engine")
-    }
+    play(move) { IllegalMoveException("Promotion move rejected by engine") }
     return san
   }
 
@@ -119,7 +120,20 @@ class GameEngine private constructor(private val game: ChessGame) {
    */
   fun originSquare(san: String): BoardLocation {
     val move = legalMove(san)
-    return BoardLocation(row = move.from.rank.value - 1, col = move.from.file.value - 'a')
+    return move.from.toBoardLocation()
+  }
+
+  /**
+   * Returns the squares the piece on [from] can legally move to. The set is empty when the square
+   * is empty or holds a piece of the player not to move. A castle targets the king's own
+   * destination, and the four promotions of one pawn move count as one square.
+   */
+  fun legalDestinations(from: BoardLocation): Set<BoardLocation> {
+    val fromSquare = toSquare(Pair(from.row, from.col))
+    return game
+      .getLegalMoves()
+      .filter { it.from == fromSquare }
+      .mapTo(mutableSetOf()) { it.to.toBoardLocation() }
   }
 
   /** Returns `true` if a move from [from] to [to] would be a pawn promotion. */
@@ -194,6 +208,17 @@ class GameEngine private constructor(private val game: ChessGame) {
   }
 
   companion object {
+    /**
+     * Creates the game reached by playing [san] from [from], with that move as its [lastMove].
+     *
+     * @throws IllegalMoveException if [san] is not a legal move from [from].
+     */
+    fun afterMove(from: PositionKey, san: String): GameEngine =
+      GameEngine(from).also { it.playSanMove(san) }
+
+    private fun Square.toBoardLocation() =
+      BoardLocation(row = rank.value - 1, col = file.value - 'a')
+
     private fun String.stripCheckMarkers(): String = trimEnd('+', '#')
 
     private fun toSquare(coords: Pair<Int, Int>): Square {

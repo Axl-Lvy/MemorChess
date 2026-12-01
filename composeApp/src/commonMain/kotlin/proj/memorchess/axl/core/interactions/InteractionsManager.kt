@@ -9,6 +9,8 @@ import memorchess.composeapp.generated.resources.toast_illegal_move
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.engine.BoardLocation
+import proj.memorchess.axl.core.engine.BoardMove
 import proj.memorchess.axl.core.engine.BoardUtils
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.engine.IllegalMoveException
@@ -22,6 +24,14 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
 
   /** Coordinates of the tile that was clicked first. */
   var selectedTile by mutableStateOf<Pair<Int, Int>?>(null)
+    private set
+
+  /** Squares the selected piece can legally move to, empty when nothing is selected. */
+  var legalTargets by mutableStateOf(emptySet<BoardLocation>())
+    private set
+
+  /** The move that led to the position on the board, or `null` when it is not known. */
+  var lastMove by mutableStateOf<BoardMove?>(null)
     private set
 
   private var isBlocked = false
@@ -38,7 +48,10 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
     callBacks.add(callBack)
   }
 
+  /** Publishes the engine's position to the callbacks. A selection never outlives its position. */
   internal fun callCallBacks(withAnimation: Boolean = true) {
+    lastMove = engine.lastMove
+    select(null)
     callBacks.forEach { it(withAnimation) }
   }
 
@@ -62,14 +75,21 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
         }
       } catch (e: IllegalMoveException) {
         if (getPlayerAt(coordinates) == getPlayerAt(immutableFirstTile)) {
-          selectedTile = coordinates
+          select(coordinates)
           return
         }
       }
-      selectedTile = null
+      select(null)
     } else if (getPlayerAt(coordinates) == engine.playerTurn) {
-      selectedTile = coordinates
+      select(coordinates)
     }
+  }
+
+  private fun select(coordinates: Pair<Int, Int>?) {
+    selectedTile = coordinates
+    legalTargets =
+      if (coordinates == null) emptySet()
+      else engine.legalDestinations(BoardLocation(coordinates.first, coordinates.second))
   }
 
   /** The player owning the piece on [coordinates], or `null` for an empty tile. */
@@ -109,7 +129,6 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
   fun reset(position: PositionKey? = null) {
     engine = if (position == null) GameEngine() else GameEngine(position)
     needPromotion.value = false
-    selectedTile = null
     callCallBacks(false)
   }
 
