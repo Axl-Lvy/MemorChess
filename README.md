@@ -58,6 +58,12 @@ boards, and real fun! ♟️✨
 
 ---
 
+## 📲 Install
+
+The Android app is published as a signed APK on the [latest GitHub release](https://github.com/Axl-Lvy/MemorChess/releases/latest). A new release is built every night when `master` changed. The [release docs](https://axl-lvy.github.io/MemorChess/docs/releases/) explain the version numbering. Once installed, the app checks for new releases at start and offers to download and install them ([details](https://axl-lvy.github.io/MemorChess/docs/in-app-updates/)).
+
+---
+
 ## 🏗️ Architecture
 
 MemorChess is a Kotlin Multiplatform client (Android, iOS, desktop, and web) backed by a small
