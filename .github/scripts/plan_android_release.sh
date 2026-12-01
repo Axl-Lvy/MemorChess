@@ -5,7 +5,7 @@ set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 
-prefix=$(grep '^memorchess.versionPrefix=' gradle.properties | cut -d= -f2)
+prefix=$(grep '^memorchess.versionPrefix=' gradle.properties | cut -d= -f2 || true)
 if [ -z "$prefix" ]; then
   echo "memorchess.versionPrefix is missing from gradle.properties" >&2
   exit 1
@@ -21,6 +21,10 @@ fi
 
 n=$(git tag -l "v${prefix}.*" | wc -l)
 name="${prefix}.${n}"
+if git rev-parse -q --verify "refs/tags/v${name}" >/dev/null; then
+  echo "Tag v${name} already exists: the count of v${prefix}.* tags no longer matches the next release number" >&2
+  exit 1
+fi
 {
   echo "skip=false"
   echo "name=${name}"

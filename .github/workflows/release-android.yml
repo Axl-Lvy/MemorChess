@@ -23,6 +23,7 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Plan the release
         id: plan
