@@ -8,6 +8,8 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 
 /** IndexedDB coverage of the learning card queries and counts, mirroring the Room tests. */
 class TestIndexedDbSchedulingQueries {
@@ -30,7 +32,9 @@ class TestIndexedDbSchedulingQueries {
     val key = PositionKey(keyName)
     val nextMoves =
       if (hasGoodOutgoing) {
-        listOf(DataMove(key, PositionKey("$keyName-child"), "e4", isGood = true))
+        listOf(
+          DataMove(key, PositionKey("$keyName-child"), "e4", isGood = true, holdStamp = null),
+        )
       } else {
         emptyList()
       }
@@ -50,6 +54,8 @@ class TestIndexedDbSchedulingQueries {
           step = 0,
         ),
       isDeleted = isDeleted,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
     )
   }
 
