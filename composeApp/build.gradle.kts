@@ -205,6 +205,8 @@ kotlin {
       implementation(libs.ktor.client.mock)
     }
 
+    jvmTest.dependencies { implementation(libs.androidx.room.testing) }
+
     sourceSets.all {
       languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
       languageSettings.optIn("kotlin.time.ExperimentalTime")
