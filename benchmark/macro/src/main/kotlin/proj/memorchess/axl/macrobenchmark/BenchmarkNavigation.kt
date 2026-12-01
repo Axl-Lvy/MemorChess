@@ -5,7 +5,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 
 /** Application id of the app under benchmark. */
-internal const val TARGET_PACKAGE = "proj.memorchess.axl"
+internal const val TARGET_PACKAGE = "proj.memorchess.axl.benchmark"
 
 private const val UI_TIMEOUT_MS = 10_000L
 

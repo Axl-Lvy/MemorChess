@@ -45,11 +45,19 @@ android {
     }
 
   buildTypes {
+    // Each build type has its own application id and OAuth redirect scheme, so the apps install
+    // side by side and a sign-in returns to the app that started it.
     getByName("release") {
       isMinifyEnabled = false
       signingConfig = releaseSigning
+      manifestPlaceholders["oauthScheme"] = "app.memorchess"
     }
-    getByName("debug") { enableAndroidTestCoverage = true }
+    getByName("debug") {
+      enableAndroidTestCoverage = true
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+      manifestPlaceholders["oauthScheme"] = "app.memorchess.debug"
+    }
     // Build measured by the :macrobenchmark module. Initialized from release so the numbers
     // are representative, signed with the debug config so it installs on any device, and kept
     // explicitly not debuggable because Macrobenchmark rejects debuggable targets.
@@ -58,6 +66,8 @@ android {
       signingConfig = signingConfigs.getByName("debug")
       matchingFallbacks += listOf("release")
       isDebuggable = false
+      applicationIdSuffix = ".benchmark"
+      manifestPlaceholders["oauthScheme"] = "app.memorchess.benchmark"
     }
   }
 

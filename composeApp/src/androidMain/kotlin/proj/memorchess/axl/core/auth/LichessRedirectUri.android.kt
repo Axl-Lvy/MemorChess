@@ -1,3 +1,6 @@
 package proj.memorchess.axl.core.auth
 
-actual val LICHESS_REDIRECT_URI: String = "app.memorchess://oauth"
+import proj.memorchess.axl.AndroidContextProvider
+
+actual val LICHESS_REDIRECT_URI: String
+  get() = redirectUriFor(AndroidContextProvider.context.packageName)
