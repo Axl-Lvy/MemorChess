@@ -1,0 +1,117 @@
+{
+  "schema": 2,
+  "commit": "5f38389e68fec65299a385964fc139b8a767225e",
+  "date": "2026-12-01T20:07:41Z",
+  "runner": "Linux",
+  "cpu": {
+    "micro": "AMD EPYC 9V74 80-Core Processor",
+    "macro": "AMD EPYC 9V45 96-Core Processor"
+  },
+  "metrics": {
+    "macro/BoardCompositionBenchmark.boardCompositionOnExploreEntry/%BoardGrid%Count_median": {
+      "value": 262.0,
+      "unit": "",
+      "direction": "lower"
+    },
+    "macro/BoardCompositionBenchmark.boardCompositionOnExploreEntry/%BoardGrid%SumMs_median": {
+      "value": 8.95716,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameCount_median": {
+      "value": 37.0,
+      "unit": "",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameDurationCpuMs_P50": {
+      "value": 73.80703700000001,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameDurationCpuMs_P90": {
+      "value": 98.1877179,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameDurationCpuMs_P99": {
+      "value": 118.0351150000001,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameOverrunMs_P50": {
+      "value": 83.141847,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameOverrunMs_P90": {
+      "value": 118.91873860000001,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "macro/ScreenNavigationBenchmark.screenTransitions/frameOverrunMs_P99": {
+      "value": 155.4503487300001,
+      "unit": "ms",
+      "direction": "lower"
+    },
+    "micro/FenBenchmark.cropPositionsToKeys": {
+      "value": 1492.342640494644,
+      "error": 208.99745547164474,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/FenBenchmark.parseCroppedFens": {
+      "value": 472.78157656235464,
+      "error": 39.9753524043684,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/Fsrs6SchedulingBenchmark.longTermSchedulingPass": {
+      "value": 6386.578229175146,
+      "error": 180.0821617259695,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/Fsrs6SchedulingBenchmark.shortTermSchedulingPass": {
+      "value": 22664.945932706265,
+      "error": 1948.402064962888,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/GameEngineBenchmark.playSanLines": {
+      "value": 6.7716324887584225,
+      "error": 0.3300270713574099,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/GameEngineBenchmark.positionKeyAfterEveryMove": {
+      "value": 6.552996711885818,
+      "error": 0.36720883616035616,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/OpeningTreeBenchmark.buildTreeFromEdges": {
+      "value": 1900.5314891981914,
+      "error": 110.98909436334398,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/OpeningTreeBenchmark.lookupEveryPosition": {
+      "value": 17118.225293984066,
+      "error": 628.8539507584903,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/PositionKeyCodecBenchmark.decodeAll": {
+      "value": 12021.863350698253,
+      "error": 58.82677888246111,
+      "unit": "ops/s",
+      "direction": "higher"
+    },
+    "micro/PositionKeyCodecBenchmark.encodeAll": {
+      "value": 4537.735504688224,
+      "error": 150.95328682192846,
+      "unit": "ops/s",
+      "direction": "higher"
+    }
+  }
+}
