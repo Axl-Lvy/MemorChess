@@ -135,4 +135,182 @@ class TestGameEngine {
 
     engine.toPositionKey() shouldBe before
   }
+
+  @Test
+  fun lastMoveIsNullOnAFreshEngine() {
+    GameEngine().lastMove shouldBe null
+    GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -")).lastMove shouldBe null
+  }
+
+  @Test
+  fun lastMoveAfterASanMoveIsItsOriginAndDestination() {
+    val engine = GameEngine()
+
+    engine.playSanMove("e4")
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(1, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun lastMoveAfterACoordinateMoveIsItsOriginAndDestination() {
+    val engine = GameEngine()
+
+    engine.playCoordinateMove(Pair(0, 6), Pair(2, 5))
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(0, 6), BoardLocation(2, 5))
+  }
+
+  @Test
+  fun lastMoveAfterAPromotionIsThePawnSquareAndTheLastRankSquare() {
+    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+
+    engine.playCoordinateMoveWithPromotion(Pair(6, 4), Pair(7, 4), PieceKind.QUEEN)
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(6, 4), BoardLocation(7, 4))
+  }
+
+  @Test
+  fun lastMoveAfterACastleIsTheKingMove() {
+    val engine = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq"))
+
+    engine.playSanMove("O-O")
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(0, 4), BoardLocation(0, 6))
+  }
+
+  @Test
+  fun lastMoveAfterEnPassantEndsOnTheSkippedSquare() {
+    val engine = GameEngine(PositionKey("4k3/8/8/3pP3/8/8/8/4K3 w - d6"))
+
+    engine.playSanMove("exd6")
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(4, 4), BoardLocation(5, 3))
+  }
+
+  @Test
+  fun lastMoveFollowsTheLatestMove() {
+    val engine = GameEngine()
+
+    engine.playSanMove("e4")
+    engine.playSanMove("e5")
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(6, 4), BoardLocation(4, 4))
+  }
+
+  @Test
+  fun lastMoveSurvivesARejectedMove() {
+    val engine = GameEngine()
+    engine.playSanMove("e4")
+
+    shouldThrow<IllegalMoveException> { engine.playSanMove("e4") }
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(1, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun afterMoveBuildsTheDestinationPositionWithTheMoveAsLastMove() {
+    val start = GameEngine().toPositionKey()
+
+    val engine = GameEngine.afterMove(start, "Nf3")
+
+    engine.lastMove shouldBe BoardMove(BoardLocation(0, 6), BoardLocation(2, 5))
+    engine.pieceAt(2, 5)?.kind shouldBe PieceKind.KNIGHT
+  }
+
+  @Test
+  fun afterMoveWithAnIllegalMoveThrows() {
+    shouldThrow<IllegalMoveException> { GameEngine.afterMove(GameEngine().toPositionKey(), "e5") }
+  }
+
+  @Test
+  fun legalDestinationsOfAPawnAreItsPushes() {
+    GameEngine().legalDestinations(BoardLocation(1, 4)) shouldBe
+      setOf(BoardLocation(2, 4), BoardLocation(3, 4))
+  }
+
+  @Test
+  fun legalDestinationsOfAKnightAreItsJumps() {
+    GameEngine().legalDestinations(BoardLocation(0, 1)) shouldBe
+      setOf(BoardLocation(2, 0), BoardLocation(2, 2))
+  }
+
+  @Test
+  fun legalDestinationsOfABlockedPieceAreEmpty() {
+    GameEngine().legalDestinations(BoardLocation(0, 0)) shouldBe emptySet()
+  }
+
+  @Test
+  fun legalDestinationsOfAnEmptySquareAreEmpty() {
+    GameEngine().legalDestinations(BoardLocation(4, 4)) shouldBe emptySet()
+  }
+
+  @Test
+  fun legalDestinationsOfAPieceOfThePlayerNotToMoveAreEmpty() {
+    GameEngine().legalDestinations(BoardLocation(6, 4)) shouldBe emptySet()
+  }
+
+  @Test
+  fun legalDestinationsIncludeACapture() {
+    val engine = GameEngine(PositionKey("4k3/8/8/3p4/4P3/8/8/4K3 w -"))
+
+    engine.legalDestinations(BoardLocation(3, 4)) shouldBe
+      setOf(BoardLocation(4, 4), BoardLocation(4, 3))
+  }
+
+  @Test
+  fun legalDestinationsIncludeTheEnPassantSquare() {
+    val engine = GameEngine(PositionKey("4k3/8/8/3pP3/8/8/8/4K3 w - d6"))
+
+    engine.legalDestinations(BoardLocation(4, 4)) shouldBe
+      setOf(BoardLocation(5, 4), BoardLocation(5, 3))
+  }
+
+  @Test
+  fun legalDestinationsOfAKingIncludeTheCastlingSquares() {
+    val engine = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq"))
+
+    engine.legalDestinations(BoardLocation(0, 4)) shouldBe
+      setOf(
+        BoardLocation(0, 3),
+        BoardLocation(0, 5),
+        BoardLocation(1, 3),
+        BoardLocation(1, 4),
+        BoardLocation(1, 5),
+        BoardLocation(0, 2),
+        BoardLocation(0, 6),
+      )
+  }
+
+  @Test
+  fun legalDestinationsOfAPromotingPawnCountEachSquareOnce() {
+    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+
+    engine.legalDestinations(BoardLocation(6, 4)) shouldBe setOf(BoardLocation(7, 4))
+  }
+
+  @Test
+  fun legalDestinationsOfAPinnedPieceStayOnThePinLine() {
+    val engine = GameEngine(PositionKey("4r1k1/8/8/8/8/8/4R3/4K3 w -"))
+
+    engine.legalDestinations(BoardLocation(1, 4)) shouldBe
+      setOf(
+        BoardLocation(2, 4),
+        BoardLocation(3, 4),
+        BoardLocation(4, 4),
+        BoardLocation(5, 4),
+        BoardLocation(6, 4),
+        BoardLocation(7, 4),
+      )
+  }
+
+  @Test
+  fun legalDestinationsDoNotPlayTheMove() {
+    val engine = GameEngine()
+    val before = engine.toPositionKey()
+
+    engine.legalDestinations(BoardLocation(1, 4))
+
+    engine.toPositionKey() shouldBe before
+    engine.lastMove shouldBe null
+  }
 }

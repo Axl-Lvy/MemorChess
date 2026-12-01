@@ -728,11 +728,11 @@ class TestTrainingScheduler {
       step = 0,
     )
 
-  private fun learningCard(due: Instant): CardState =
+  private fun learningCard(due: Instant, lastReview: Instant = due): CardState =
     CardState(
       dueDate = due,
-      lastReview = due,
-      firstReview = due,
+      lastReview = lastReview,
+      firstReview = lastReview,
       stability = 1.0,
       difficulty = 5.0,
       reps = 1,
@@ -841,5 +841,197 @@ class TestTrainingScheduler {
     RepertoireMoveImporter(store, tagStore).import(moves, repertoireId = "a")
 
     scheduler.pendingCount() shouldBe moves.map { it.from }.distinct().size
+  }
+
+  private val yesterday: Instant
+    get() = DateUtil.now() - 1.days
+
+  /** Chain of three cards, `startPos`, `posA` and `posB`, each with a good outgoing move. */
+  private suspend fun TreeStore.addThreeCardChain() {
+    addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    addMove(from = posB, move = "Nf3", to = posC, isGood = true, fromDepth = 2)
+  }
+
+  @Test
+  fun carriedOverReadyLearningCardIsNotServedWhenTheTotalCapIsZero() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 0)
+    store.addThreeCardChain()
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+
+    assertNull(scheduler.nextDue())
+    scheduler.pendingCount() shouldBe 0
+  }
+
+  @Test
+  fun carriedOverReadyLearningCardIsNotServedWhenTheTotalCapIsExactlyReached() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+
+    assertNull(scheduler.nextDue())
+    scheduler.pendingCount() shouldBe 0
+  }
+
+  @Test
+  fun carriedOverReadyLearningCardIsServedWhenTheTotalCapHasOneSlotLeft() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 2)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+
+    scheduler.nextDue()?.positionKey shouldBe posA
+    scheduler.pendingCount() shouldBe 1
+  }
+
+  @Test
+  fun carriedOverPendingLearningCardIsNotServedWhenTheTotalCapIsReached() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() + 10.minutes, lastReview = yesterday))
+
+    assertNull(scheduler.nextDue())
+    scheduler.pendingCount() shouldBe 0
+  }
+
+  @Test
+  fun carriedOverPendingLearningCardIsServedWhenTheTotalCapHasRoom() = runTest {
+    val (store, scheduler) = newScheduler(maxNew = 0, maxTotal = 2)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() + 10.minutes, lastReview = yesterday))
+
+    scheduler.nextDue()?.positionKey shouldBe posA
+    scheduler.pendingCount() shouldBe 1
+  }
+
+  @Test
+  fun aNewCardTakesTheLastCapSlotBeforeACarriedOverPendingLearningCard() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 2)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() + 10.minutes, lastReview = yesterday))
+
+    scheduler.nextDue()?.positionKey shouldBe startPos
+    scheduler.pendingCount() shouldBe 1
+  }
+
+  @Test
+  fun learningCardFailedTodayIsServedEvenWhenTheTotalCapIsReached() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes))
+
+    scheduler.nextDue()?.positionKey shouldBe posA
+    scheduler.pendingCount() shouldBe 1
+  }
+
+  @Test
+  fun pendingLearningCardFailedTodayIsServedEvenWhenTheTotalCapIsReached() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(
+      posA,
+      learningCard(DateUtil.now() + 10.minutes, lastReview = DateUtil.now()),
+    )
+
+    scheduler.nextDue()?.positionKey shouldBe posA
+    scheduler.pendingCount() shouldBe 1
+  }
+
+  @Test
+  fun carriedOverLearningCardsConsumeTheCapBeforeDueReviews() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+    store.updateCardState(posB, reviewCard(DateUtil.now() - 1.days))
+
+    scheduler.nextDue()?.positionKey shouldBe posA
+    scheduler.pendingCount() shouldBe 1
+    scheduler.dueCount() shouldBe 0
+  }
+
+  @Test
+  fun dueCountKeepsTheRoomLeftAfterCarriedOverLearningCards() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 2)
+    store.addThreeCardChain()
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+    store.updateCardState(posB, reviewCard(DateUtil.now() - 1.days))
+    store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
+
+    scheduler.pendingCount() shouldBe 2
+    scheduler.dueCount() shouldBe 1
+  }
+
+  @Test
+  fun aDayServesAtMostTheTotalCapOfDifferentCarriedOverLearningPositions() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 2)
+    store.addThreeCardChain()
+    for (position in listOf(startPos, posA, posB)) {
+      store.updateCardState(
+        position,
+        learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday),
+      )
+    }
+    val served = mutableSetOf<PositionKey>()
+
+    repeat(10) {
+      val entry = scheduler.nextDue() ?: return@repeat
+      served += entry.positionKey
+      scheduler.grade(entry.positionKey, ReviewGrade.AGAIN)
+    }
+
+    served.size shouldBe 2
+    scheduler.pendingCount() shouldBe 2
+  }
+
+  @Test
+  fun carriedOverLearningCardsAreCappedWhenScopedToARepertoire() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    val tagStore = testRepertoireTagStore(database)
+    fun schedulerWithTotalCap(cap: Int) =
+      TrainingScheduler(
+        database,
+        store,
+        tagStore,
+        Fsrs6SchedulingAlgorithm(),
+        TimeZone.currentSystemDefault(),
+        { Int.MAX_VALUE },
+        { cap },
+      )
+    store.addMove(startPos, "e4", posA, isGood = true, fromDepth = 0)
+    store.addMove(posA, "e5", posB, isGood = true, fromDepth = 1)
+    tagStore.tag(posA, posB, "italian-game")
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+    val capped = schedulerWithTotalCap(0)
+    val open = schedulerWithTotalCap(1)
+
+    capped.pendingCount(repertoireId = "italian-game") shouldBe 0
+    open.pendingCount(repertoireId = "italian-game") shouldBe 1
+    capped.dueCount(repertoireId = "italian-game") shouldBe 0
+    assertNull(capped.nextDue(repertoireId = "italian-game"))
+    open.nextDue(repertoireId = "italian-game")?.positionKey shouldBe posA
+  }
+
+  @Test
+  fun nextAfterServesACarriedOverLearningChildWhileTheTotalCapHasRoom() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+
+    scheduler.nextAfter(startPos)?.positionKey shouldBe posA
+  }
+
+  @Test
+  fun nextAfterDoesNotServeACarriedOverLearningChildWhenTheTotalCapIsReached() = runTest {
+    val (store, scheduler) = newScheduler(maxTotal = 1)
+    store.addThreeCardChain()
+    store.updateCardState(posB, reviewedTodayCard())
+    store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
+
+    assertNull(scheduler.nextAfter(startPos))
   }
 }

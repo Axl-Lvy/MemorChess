@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.interactions
 
 import org.koin.core.component.inject
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardUtils
 import proj.memorchess.axl.core.engine.GameEngine
@@ -31,6 +32,9 @@ class SingleMoveTrainer(
   // Set once the card is graded AGAIN, so later attempts do not grade it again.
   private var failed = false
   private var answered = false
+
+  // The move that led into the card's position, or null when the card has no known predecessor.
+  private var arrival: Edge? = null
 
   override suspend fun afterPlayMove(move: String) {
     answered = true
@@ -96,11 +100,14 @@ class SingleMoveTrainer(
 
   /** Puts the position back on the board for another attempt, keeping the card failed. */
   fun retry() {
-    engine = GameEngine(node.positionKey)
+    engine = engineAtCard()
     answered = false
     unblock()
     callCallBacks()
   }
+
+  private fun engineAtCard(): GameEngine =
+    arrival?.let { GameEngine.afterMove(it.from, it.move) } ?: GameEngine(node.positionKey)
 
   private suspend fun expectedEdge(): Edge? =
     node.outgoing.values.firstOrNull { it.isGood == true && isInScope(it) }
@@ -108,11 +115,17 @@ class SingleMoveTrainer(
   private suspend fun isInScope(edge: Edge) =
     repertoireScope == null || repertoireScope in tagStore.tagsFor(edge.from, edge.to)
 
-  /** Switches to drilling [newNode], unless it is the position already shown. */
-  fun updateNode(newNode: Node) {
+  /**
+   * Switches to drilling [newNode], unless it is the position already shown. When [arrivedFrom] is
+   * the position the player just left, the move from it into [newNode] shows as the last move.
+   */
+  fun updateNode(newNode: Node, arrivedFrom: PositionKey? = null) {
     if (newNode.positionKey != node.positionKey || newNode.positionKey != engine.toPositionKey()) {
       node = newNode
-      engine = GameEngine(node.positionKey)
+      arrival = arrivedFrom?.let { from ->
+        newNode.incoming.values.firstOrNull { !it.isDeleted && it.from == from }
+      }
+      engine = engineAtCard()
       failed = false
       answered = false
       unblock()

@@ -6,6 +6,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.date.DateUtil
@@ -380,12 +381,13 @@ class TestInMemoryDatabaseQueryManager {
     assertEquals(3, counts.dueReviews)
     assertEquals(1, counts.dueNew)
     assertEquals(1, counts.inSession)
+    assertEquals(1, counts.carriedOverInSession)
   }
 
   @Test
   fun getSchedulingCounts_emptyStoreIsAllZero() = runTest {
     val counts = InMemoryDatabaseQueryManager().getSchedulingCounts(dayStart, dayEnd)
-    assertEquals(SchedulingCounts(0, 0, 0, 0, 0), counts)
+    assertEquals(SchedulingCounts(0, 0, 0, 0, 0, 0), counts)
   }
 
   @Test
@@ -1173,8 +1175,125 @@ class TestInMemoryDatabaseQueryManager {
     )
     database.replaceTrainableRepertoires(taggedPosition, setOf("italian-game"), null)
 
-    val counts = database.getScopedCounts(dayEnd, "italian-game")
+    val counts = database.getScopedCounts(dayStart, dayEnd, "italian-game")
 
-    assertEquals(ScopedSchedulingCounts(dueReviews = 0, dueNew = 1, inSession = 0), counts)
+    assertEquals(
+      ScopedSchedulingCounts(dueReviews = 0, dueNew = 1, inSession = 0, carriedOverInSession = 0),
+      counts,
+    )
+  }
+
+  private val today = Instant.fromEpochSeconds(5_000)
+  private val todayEnd = Instant.fromEpochSeconds(15_000)
+
+  private fun learningCardsAroundToday(): Array<DataNode> =
+    arrayOf(
+      schedNode(
+        "before",
+        CardPhase.LEARNING,
+        dueDate = Instant.fromEpochSeconds(100),
+        lastReview = Instant.fromEpochSeconds(4_999),
+      ),
+      schedNode(
+        "atStart",
+        CardPhase.RELEARNING,
+        dueDate = Instant.fromEpochSeconds(200),
+        lastReview = today,
+      ),
+      schedNode("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(50)),
+    )
+
+  @Test
+  fun nextReadyLearningCard_withoutLastReviewedSinceReturnsEveryCard() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    database.insertNodes(*learningCardsAroundToday())
+
+    assertEquals(PositionKey("never"), database.nextReadyLearningCard(now)?.positionKey)
+  }
+
+  @Test
+  fun nextReadyLearningCard_lastReviewedSinceKeepsOnlyCardsReviewedAtOrAfterIt() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    database.insertNodes(*learningCardsAroundToday())
+
+    assertEquals(
+      PositionKey("atStart"),
+      database.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey,
+    )
+    assertNull(database.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds))
+  }
+
+  @Test
+  fun nextPendingLearningCard_lastReviewedSinceKeepsOnlyCardsReviewedAtOrAfterIt() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    database.insertNodes(
+      schedNode(
+        "before",
+        CardPhase.LEARNING,
+        dueDate = Instant.fromEpochSeconds(2_000),
+        lastReview = Instant.fromEpochSeconds(4_999),
+      ),
+      schedNode(
+        "atStart",
+        CardPhase.RELEARNING,
+        dueDate = Instant.fromEpochSeconds(3_000),
+        lastReview = today,
+      ),
+      schedNode("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(1_500)),
+    )
+
+    assertEquals(PositionKey("never"), database.nextPendingLearningCard(now)?.positionKey)
+    assertEquals(
+      PositionKey("atStart"),
+      database.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey,
+    )
+    assertNull(database.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds))
+  }
+
+  @Test
+  fun getSchedulingCounts_carriedOverInSessionCountsOnlyLearningCardsReviewedBeforeTheDay() =
+    runTest {
+      val database = InMemoryDatabaseQueryManager()
+      database.insertNodes(
+        *learningCardsAroundToday(),
+        schedNode(
+          "review",
+          CardPhase.REVIEW,
+          dueDate = Instant.fromEpochSeconds(100),
+          lastReview = Instant.fromEpochSeconds(1),
+        ),
+        schedNode(
+          "untrainable",
+          CardPhase.LEARNING,
+          dueDate = Instant.fromEpochSeconds(100),
+          hasGoodOutgoing = false,
+          lastReview = Instant.fromEpochSeconds(1),
+        ),
+        schedNode(
+          "deleted",
+          CardPhase.LEARNING,
+          dueDate = Instant.fromEpochSeconds(100),
+          lastReview = Instant.fromEpochSeconds(1),
+          isDeleted = true,
+        ),
+      )
+
+      val counts = database.getSchedulingCounts(today, todayEnd)
+
+      assertEquals(3, counts.inSession)
+      assertEquals(2, counts.carriedOverInSession)
+    }
+
+  @Test
+  fun getScopedCounts_carriedOverInSessionIsLimitedToTheRepertoire() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    database.insertNodes(*learningCardsAroundToday())
+    database.replaceTrainableRepertoires(PositionKey("before"), setOf("italian-game"), null)
+    database.replaceTrainableRepertoires(PositionKey("atStart"), setOf("italian-game"), null)
+
+    assertEquals(
+      ScopedSchedulingCounts(dueReviews = 0, dueNew = 0, inSession = 2, carriedOverInSession = 1),
+      database.getScopedCounts(today, todayEnd, "italian-game"),
+    )
   }
 }

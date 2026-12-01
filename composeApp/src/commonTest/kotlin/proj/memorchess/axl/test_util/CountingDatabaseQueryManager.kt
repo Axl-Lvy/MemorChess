@@ -61,13 +61,17 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun getLastUpdate(): Instant? = delegate.getLastUpdate()
 
-  override suspend fun nextReadyLearningCard(now: Instant, repertoireId: String?): TrainingEntry? =
-    delegate.nextReadyLearningCard(now, repertoireId)
+  override suspend fun nextReadyLearningCard(
+    now: Instant,
+    repertoireId: String?,
+    lastReviewedSince: Instant?,
+  ): TrainingEntry? = delegate.nextReadyLearningCard(now, repertoireId, lastReviewedSince)
 
   override suspend fun nextPendingLearningCard(
     now: Instant,
     repertoireId: String?,
-  ): TrainingEntry? = delegate.nextPendingLearningCard(now, repertoireId)
+    lastReviewedSince: Instant?,
+  ): TrainingEntry? = delegate.nextPendingLearningCard(now, repertoireId, lastReviewedSince)
 
   override suspend fun nextDueReviewCard(
     dayEndExclusive: Instant,
@@ -85,9 +89,10 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
   ): SchedulingCounts = delegate.getSchedulingCounts(dayStart, dayEndExclusive)
 
   override suspend fun getScopedCounts(
+    dayStart: Instant,
     dayEndExclusive: Instant,
     repertoireId: String,
-  ): ScopedSchedulingCounts = delegate.getScopedCounts(dayEndExclusive, repertoireId)
+  ): ScopedSchedulingCounts = delegate.getScopedCounts(dayStart, dayEndExclusive, repertoireId)
 
   override suspend fun findEligibleAmong(
     keys: List<PositionKey>,

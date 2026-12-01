@@ -3,12 +3,19 @@ name: Auto Update Pull Requests
 on:
   push:
     branches: [ master ]
+  pull_request:
+    types: [ auto_merge_enabled ]
 
 permissions:
   contents: read
 
 jobs:
   auto-update:
+    # Agent branches run agent-written workflow code, and fork PRs get no secrets.
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'agent/'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -24,5 +31,5 @@ jobs:
         uses: docker://chinthakagodawita/autoupdate-action:v1
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR_FILTER: "all"
+          PR_FILTER: "auto_merge"
           EXCLUDED_LABELS: "renovate,agent-pr"

@@ -252,7 +252,7 @@ private class TrainingBoard(private val repertoireId: String? = null) : KoinComp
     }
     // Update the trainer's node only when the entry changes: updating on every recomposition
     // re-triggers its reset path, which rolled back the user's move.
-    LaunchedEffect(nodeToLearn) { trainer.updateNode(nodeToLearn) }
+    LaunchedEffect(nodeToLearn) { trainer.updateNode(nodeToLearn, previousPlayedEdge?.to) }
     // A wrong move stays on screen for moveDelay, then the same position comes back for a retry.
     LaunchedEffect(state) {
       if (state == TrainingBoardState.SHOW_WRONG_MOVE) {

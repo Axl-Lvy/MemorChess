@@ -245,6 +245,7 @@ private fun DrawScope.drawTilesAndOverlays(
       size = Size(tileSize, tileSize),
     )
   }
+  drawLastMove(state, colors)
   for (index in 0..63) {
     val location = state.getBoardLocationAt(index)
     val topLeft = Offset(index % 8 * tileSize, index / 8 * tileSize)
@@ -295,6 +296,7 @@ private fun DrawScope.drawTilesAndOverlays(
       )
     }
   }
+  drawLegalMoveHints(state, colors)
 }
 
 /**
