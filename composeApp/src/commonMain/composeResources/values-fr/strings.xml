@@ -54,6 +54,7 @@
   <string name="settings_auto_advance_delay">Délai d'avance automatique</string>
   <string name="settings_relearn_failed">Réapprendre les cartes échouées dans la session</string>
   <string name="settings_fuzz">Disperser les intervalles de révision (fuzz)</string>
+  <string name="settings_celebrate_streak_milestones">Célébrer les paliers de série</string>
   <string name="settings_max_new_moves_per_day">Nouveaux coups par jour</string>
   <string name="settings_max_total_moves_per_day">Coups totaux par jour</string>
   <string name="settings_unit_seconds">s</string>
@@ -365,4 +366,8 @@
   <string name="toast_deleted">Supprimé</string>
   <string name="toast_not_in_repertoire">Ce coup ne fait pas partie de ce répertoire.</string>
   <string name="toast_illegal_move">Coup illégal.</string>
+  <string name="streak_milestone_first_day">Jour 1. C'est parti !</string>
+  <string name="streak_milestone_back_on_it">De retour !</string>
+  <string name="streak_milestone_second_day">Deux jours d'affilée !</string>
+  <string name="streak_milestone_days">Série de %1$d jours !</string>
 </resources>

@@ -48,6 +48,7 @@ import proj.memorchess.axl.ui.components.loading.LoadingWidget
 import proj.memorchess.axl.ui.components.popup.ConfirmationDialog
 import proj.memorchess.axl.ui.components.training.BoardContainer
 import proj.memorchess.axl.ui.components.training.KineticProgressRail
+import proj.memorchess.axl.ui.components.training.StreakMilestoneCelebration
 import proj.memorchess.axl.ui.components.training.TrainingCounterRow
 import proj.memorchess.axl.ui.components.training.TrainingCtrlBar
 import proj.memorchess.axl.ui.layout.training.LandscapeTrainingLayout
@@ -62,8 +63,15 @@ import proj.memorchess.axl.ui.util.BasicReloader
 @Composable
 fun TrainingBoardPage(modifier: Modifier = Modifier, repertoireId: String? = null) {
   val trainingBoard = remember(repertoireId) { TrainingBoard(repertoireId) }
-  // The first card is chosen inside the loading phase, so no "nothing to train" flash shows first.
-  LoadingWidget({ trainingBoard.choseNextNode() }) { trainingBoard.Draw(modifier = modifier) }
+  // The pill is drawn above both the board and the finished screen, so it outlives the last card.
+  Box(modifier = modifier) {
+    // The first card is chosen inside the loading phase, so no "nothing to train" flash shows
+    // first.
+    LoadingWidget({ trainingBoard.choseNextNode() }) {
+      trainingBoard.Draw(modifier = Modifier.fillMaxSize())
+    }
+    StreakMilestoneCelebration(Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+  }
 }
 
 /** State holder for the training session UI. */

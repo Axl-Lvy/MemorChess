@@ -27,11 +27,13 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.scheduling.Fsrs6SchedulingAlgorithm
 import proj.memorchess.axl.core.scheduling.ReviewGrade
+import proj.memorchess.axl.core.streak.StreakMilestone
 import proj.memorchess.axl.core.streak.StreakTracker
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.InMemoryDailyActivityStore
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestDatabases
+import proj.memorchess.axl.test_util.collectMilestones
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.test_util.wideRepertoireMoves
@@ -123,6 +125,66 @@ class TestTrainingScheduler {
     scheduler.grade(posA, ReviewGrade.GOOD)
 
     scheduler.cardsCompletedToday() shouldBe 2
+  }
+
+  @Test
+  fun `a good first grade of the day emits the first day`() = runTest {
+    val (store, scheduler, streakTracker) = newSchedulerWithStreak()
+    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    val received = collectMilestones(streakTracker)
+
+    scheduler.grade(startPos, ReviewGrade.GOOD)
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a failed first grade of the day emits nothing`() = runTest {
+    val (store, scheduler, streakTracker) = newSchedulerWithStreak()
+    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    val received = collectMilestones(streakTracker)
+
+    scheduler.grade(startPos, ReviewGrade.AGAIN)
+
+    received shouldBe emptyList()
+  }
+
+  @Test
+  fun `a correct retry after a failed first grade emits the milestone`() = runTest {
+    val (store, scheduler, streakTracker) = newSchedulerWithStreak()
+    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    val received = collectMilestones(streakTracker)
+
+    scheduler.grade(startPos, ReviewGrade.AGAIN)
+    scheduler.recordCorrectAnswer()
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a good grade on the next card after a failed first grade emits the milestone`() = runTest {
+    val (store, scheduler, streakTracker) = newSchedulerWithStreak()
+    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    val received = collectMilestones(streakTracker)
+
+    scheduler.grade(startPos, ReviewGrade.AGAIN)
+    scheduler.grade(posA, ReviewGrade.GOOD)
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a good grade on a card reviewed on an earlier day emits back on it`() = runTest {
+    val (store, scheduler, streakTracker) = newSchedulerWithStreak()
+    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    val now = DateUtil.now()
+    store.updateCardState(posA, reviewCard(now).copy(lastReview = now - 3.days))
+    val received = collectMilestones(streakTracker)
+
+    scheduler.grade(posA, ReviewGrade.GOOD)
+
+    received shouldBe listOf(StreakMilestone.BackOnIt)
   }
 
   @Test

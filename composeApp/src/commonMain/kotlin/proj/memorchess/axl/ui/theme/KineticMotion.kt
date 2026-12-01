@@ -113,7 +113,7 @@ object KineticMotion {
     else spring(dampingRatio = dampingRatio, stiffness = stiffness)
 
   /**
-   * Whether the streak-milestone overlay shows. Under reduce motion it is skipped entirely, not
+   * Whether the streak milestone celebration shows. Under reduce motion it is skipped entirely, not
    * shown flat.
    */
   fun shouldShowStreakMilestone(): Boolean = !reduceMotionEnabled()
@@ -146,7 +146,9 @@ object KineticMotion {
     fun <T> correctAnswer(): FiniteAnimationSpec<T> =
       reducibleSpring(dampingRatio = CORRECT_ANSWER_DAMPING, stiffness = CORRECT_ANSWER_STIFFNESS)
 
-    /** Streak-milestone overlay entrance: the deepest, slowest bounce, for the rarest payoff. */
+    /**
+     * Streak milestone celebration entrance: the deepest, slowest bounce, for the rarest payoff.
+     */
     fun <T> streakMilestone(): FiniteAnimationSpec<T> =
       reducibleSpring(
         dampingRatio = STREAK_MILESTONE_DAMPING,

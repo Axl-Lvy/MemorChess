@@ -62,6 +62,8 @@ class SingleMoveTrainer(
         node.positionKey,
         if (isCorrect) ReviewGrade.GOOD else ReviewGrade.AGAIN,
       )
+    } else if (isCorrect) {
+      trainingScheduler.recordCorrectAnswer()
     }
     callCallBacks()
   }

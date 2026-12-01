@@ -8,10 +8,145 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import proj.memorchess.axl.test_util.InMemoryDailyActivityStore
+import proj.memorchess.axl.test_util.collectMilestones
 
 class TestStreakTracker {
 
   private val day1 = LocalDate(2026, 9, 1)
+
+  /** Records one review on each of the [count] consecutive days from [day1], answered correctly. */
+  private suspend fun StreakTracker.answerConsecutiveDays(count: Int) {
+    for (offset in 0 until count) {
+      val day = day1.plus(offset, DateTimeUnit.DAY)
+      recordReview(day)
+      recordCorrectAnswer(day)
+    }
+  }
+
+  @Test
+  fun `a review alone emits nothing`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1)
+
+    received shouldBe emptyList()
+  }
+
+  @Test
+  fun `a correct answer after the first review emits the first day`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1)
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a seen card emits back on it`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1, cardSeenBefore = true)
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe listOf(StreakMilestone.BackOnIt)
+  }
+
+  @Test
+  fun `a second correct answer the same day emits nothing more`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1)
+    tracker.recordCorrectAnswer(day1)
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a second review the same day does not replace the milestone`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1)
+    tracker.recordReview(day1, cardSeenBefore = true)
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe listOf(StreakMilestone.FirstDay)
+  }
+
+  @Test
+  fun `a correct answer with no review emits nothing`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe emptyList()
+  }
+
+  @Test
+  fun `a milestone pending from yesterday is dropped`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.recordReview(day1)
+    tracker.recordCorrectAnswer(day1.plus(1, DateTimeUnit.DAY))
+    tracker.recordCorrectAnswer(day1)
+
+    received shouldBe emptyList()
+  }
+
+  @Test
+  fun `second consecutive day emits the second day`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    val received = collectMilestones(tracker)
+
+    tracker.answerConsecutiveDays(2)
+
+    received shouldBe listOf(StreakMilestone.FirstDay, StreakMilestone.SecondDay)
+  }
+
+  @Test
+  fun `fourth consecutive day emits nothing`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    tracker.answerConsecutiveDays(3)
+    val received = collectMilestones(tracker)
+    val day4 = day1.plus(3, DateTimeUnit.DAY)
+
+    tracker.recordReview(day4)
+    tracker.recordCorrectAnswer(day4)
+
+    received shouldBe emptyList()
+  }
+
+  @Test
+  fun `fifth consecutive day emits a five day streak`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    tracker.answerConsecutiveDays(4)
+    val received = collectMilestones(tracker)
+    val day5 = day1.plus(4, DateTimeUnit.DAY)
+
+    tracker.recordReview(day5)
+    tracker.recordCorrectAnswer(day5)
+
+    received shouldBe listOf(StreakMilestone.Streak(5))
+  }
+
+  @Test
+  fun `a milestone emitted with no collector is not replayed`() = runTest {
+    val tracker = StreakTracker(InMemoryDailyActivityStore())
+    tracker.recordReview(day1)
+    tracker.recordCorrectAnswer(day1)
+
+    val received = collectMilestones(tracker)
+
+    received shouldBe emptyList()
+  }
 
   @Test
   fun cardsCompletedTodayIsZeroWithNoReview() = runTest {
