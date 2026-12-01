@@ -93,6 +93,36 @@ class TestUpdateChecker {
   }
 
   @Test
+  fun aNewerReleaseSurvivesARestartWithinTheThrottle() = runTest {
+    github.tag = "v0.1.5"
+    checker().check(force = false)
+    clock.advance(1.hours)
+
+    val result = checker().check(force = false)
+
+    result.shouldBeInstanceOf<UpdateCheck.Available>()
+    result.release.version shouldBe version("0.1.5")
+    result.release.apkUrl shouldBe DownloadUrl("https://example.org/memorchess-0.1.5.apk")
+    result.release.apkSizeBytes shouldBe 2048
+    result.release.notes shouldBe "Notes"
+    result.showDialog shouldBe true
+    github.requests shouldBe 1
+  }
+
+  @Test
+  fun aDismissedReleaseSurvivesARestartWithoutDialog() = runTest {
+    github.tag = "v0.1.5"
+    val first = checker()
+    first.check(force = false)
+    first.dismiss(version("0.1.5"))
+
+    val result = checker().check(force = false)
+
+    result.shouldBeInstanceOf<UpdateCheck.Available>()
+    result.showDialog shouldBe false
+  }
+
+  @Test
   fun forceIgnoresTheThrottle() = runTest {
     val checker = checker()
     checker.check(force = false)

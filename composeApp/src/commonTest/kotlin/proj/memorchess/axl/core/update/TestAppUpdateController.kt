@@ -114,8 +114,19 @@ class TestAppUpdateController {
       UpdateState.Downloading((controller.state.value as UpdateState.Available).release, 0.5f)
     val state = controller.state.value
     state.shouldBeInstanceOf<UpdateState.Available>()
-    state.showDialog shouldBe false
-    platform.lastUrl shouldBe DownloadUrl("https://example.org/memorchess-0.1.5.apk")
+    state.showDialog shouldBe true
+    platform.lastRelease?.apkUrl shouldBe DownloadUrl("https://example.org/memorchess-0.1.5.apk")
+  }
+
+  @Test
+  fun aDownloadAfterLaterKeepsTheDialogHidden() = runTest {
+    val controller = available()
+    controller.later()
+
+    controller.download()
+    awaitIdle()
+
+    (controller.state.value as UpdateState.Available).showDialog shouldBe false
   }
 
   @Test
@@ -158,7 +169,7 @@ class TestAppUpdateController {
     awaitIdle()
 
     platform.downloads shouldBe 2
-    (controller.state.value as UpdateState.Available).showDialog shouldBe false
+    (controller.state.value as UpdateState.Available).showDialog shouldBe true
   }
 
   @Test

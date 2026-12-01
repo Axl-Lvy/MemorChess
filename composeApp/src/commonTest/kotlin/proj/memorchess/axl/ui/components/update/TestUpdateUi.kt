@@ -115,7 +115,8 @@ class TestUpdateUi {
     waitUntilSuspending { (controller.state.value as? UpdateState.Downloading)?.progress == 0.5f }
     onAllNodesWithTag("updateProgress").assertCountEquals(2)
     finish.complete(Unit)
-    waitUntilNodeDoesNotExist(hasTestTag("updateDialog"))
+    assertNodeWithTagExists("updateDownloadButton")
+    assertNodeWithTagDoesNotExists("updateProgress")
   }
 
   @Test

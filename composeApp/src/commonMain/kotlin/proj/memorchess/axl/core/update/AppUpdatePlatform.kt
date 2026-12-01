@@ -14,11 +14,11 @@ interface AppUpdatePlatform {
   fun openInstallPermissionSettings()
 
   /**
-   * Downloads the APK at [url], reporting progress from 0 to 1, then opens the installer.
+   * Downloads the APK of [release], reporting progress from 0 to 1, then opens the installer.
    *
    * @throws Exception when the download fails.
    */
-  suspend fun downloadAndInstall(url: DownloadUrl, onProgress: (Float) -> Unit)
+  suspend fun downloadAndInstall(release: AvailableRelease, onProgress: (Float) -> Unit)
 }
 
 /** A platform that never updates itself. */
@@ -29,7 +29,10 @@ object NoAppUpdatePlatform : AppUpdatePlatform {
 
   override fun openInstallPermissionSettings() {}
 
-  override suspend fun downloadAndInstall(url: DownloadUrl, onProgress: (Float) -> Unit) {}
+  override suspend fun downloadAndInstall(
+    release: AvailableRelease,
+    onProgress: (Float) -> Unit,
+  ) {}
 }
 
 /** Retrieves the platform specific [AppUpdatePlatform]. */

@@ -2,7 +2,7 @@ package proj.memorchess.axl.test_util
 
 import proj.memorchess.axl.core.update.AppUpdatePlatform
 import proj.memorchess.axl.core.update.AppVersion
-import proj.memorchess.axl.core.update.DownloadUrl
+import proj.memorchess.axl.core.update.AvailableRelease
 import proj.memorchess.axl.core.update.UpdateState
 
 /** An [AppUpdatePlatform] that records its calls and runs [onDownload] as the download. */
@@ -11,7 +11,7 @@ class FakeAppUpdatePlatform : AppUpdatePlatform {
   var canInstall = true
   var permissionSettingsOpened = 0
   var downloads = 0
-  var lastUrl: DownloadUrl? = null
+  var lastRelease: AvailableRelease? = null
   var onDownload: suspend ((Float) -> Unit) -> Unit = {}
   val seenStates = mutableListOf<UpdateState>()
 
@@ -21,9 +21,12 @@ class FakeAppUpdatePlatform : AppUpdatePlatform {
     permissionSettingsOpened++
   }
 
-  override suspend fun downloadAndInstall(url: DownloadUrl, onProgress: (Float) -> Unit) {
+  override suspend fun downloadAndInstall(
+    release: AvailableRelease,
+    onProgress: (Float) -> Unit,
+  ) {
     downloads++
-    lastUrl = url
+    lastRelease = release
     onDownload(onProgress)
   }
 }

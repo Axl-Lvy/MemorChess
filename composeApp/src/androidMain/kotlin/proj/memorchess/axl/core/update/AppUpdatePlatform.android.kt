@@ -1,26 +1,24 @@
 package proj.memorchess.axl.core.update
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.contentLength
-import io.ktor.http.isSuccess
-import io.ktor.utils.io.readAvailable
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import proj.memorchess.axl.AndroidContextProvider
 
 private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
-private const val BUFFER_SIZE = 64 * 1024
+
+private val LOGGER = Logger.withTag("AndroidAppUpdatePlatform")
 
 actual fun getPlatformSpecificAppUpdatePlatform(httpClient: HttpClient): AppUpdatePlatform =
   AndroidAppUpdatePlatform(httpClient)
@@ -52,44 +50,56 @@ private class AndroidAppUpdatePlatform(httpClient: HttpClient) : AppUpdatePlatfo
   override fun canInstallPackages(): Boolean = context.packageManager.canRequestPackageInstalls()
 
   override fun openInstallPermissionSettings() {
-    val intent =
+    val forThisApp =
       Intent(
-          Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-          Uri.parse("package:${context.packageName}"),
-        )
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${context.packageName}"),
+      )
+    // Some devices only handle the setting without a package, or not at all.
+    val opened =
+      startActivity(forThisApp) || startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+    if (!opened) LOGGER.w { "No activity handles the install unknown apps setting" }
   }
 
-  override suspend fun downloadAndInstall(url: DownloadUrl, onProgress: (Float) -> Unit) {
-    val file = File(context.cacheDir, "updates/update.apk")
-    withContext(Dispatchers.IO) { download(url, file, onProgress) }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
+  override suspend fun downloadAndInstall(release: AvailableRelease, onProgress: (Float) -> Unit) {
+    val directory = File(context.cacheDir, "updates")
+    val apk = File(directory, "memorchess-${release.version}.apk")
+    if (apk.length() != release.apkSizeBytes || release.apkSizeBytes <= 0) {
+      withContext(Dispatchers.IO) { download(release.apkUrl, directory, apk, onProgress) }
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
     val intent =
       Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, APK_MIME_TYPE)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    check(startActivity(intent)) { "No activity can install the update" }
   }
 
-  private suspend fun download(url: DownloadUrl, file: File, onProgress: (Float) -> Unit) {
-    file.parentFile?.mkdirs()
-    downloadClient.prepareGet(url.value).execute { response ->
-      check(response.status.isSuccess()) { "Update download returned ${response.status}" }
-      val total = response.contentLength() ?: 0L
-      val channel = response.bodyAsChannel()
-      val buffer = ByteArray(BUFFER_SIZE)
-      var received = 0L
-      file.outputStream().use { output ->
-        while (true) {
-          val read = channel.readAvailable(buffer, 0, buffer.size)
-          if (read == -1) break
-          output.write(buffer, 0, read)
-          received += read
-          if (total > 0) onProgress((received.toFloat() / total).coerceAtMost(1f))
-        }
-      }
-      check(total <= 0 || received == total) { "Update download ended at $received of $total" }
+  private suspend fun download(
+    url: DownloadUrl,
+    directory: File,
+    apk: File,
+    onProgress: (Float) -> Unit,
+  ) {
+    directory.deleteRecursively()
+    directory.mkdirs()
+    val partial = File(directory, "${apk.name}.part")
+    partial.outputStream().use { output ->
+      downloadClient.downloadApk(
+        url,
+        { buffer, count -> output.write(buffer, 0, count) },
+        onProgress,
+      )
     }
+    check(partial.renameTo(apk)) { "Could not move the update to ${apk.name}" }
   }
+
+  private fun startActivity(intent: Intent): Boolean =
+    try {
+      context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    } catch (e: ActivityNotFoundException) {
+      LOGGER.w(e) { "No activity for ${intent.action}" }
+      false
+    }
 }

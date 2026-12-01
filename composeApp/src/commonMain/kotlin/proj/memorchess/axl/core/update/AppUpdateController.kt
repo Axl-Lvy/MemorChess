@@ -62,8 +62,8 @@ class AppUpdateController(
   }
 
   /**
-   * Downloads the available release and opens the installer. Without the install permission, opens
-   * its system setting instead.
+   * Downloads the available release and opens the installer, then offers the release as before.
+   * Without the install permission, opens its system setting instead.
    */
   fun download() {
     val current = mutableState.value as? UpdateState.Available ?: return
@@ -75,10 +75,11 @@ class AppUpdateController(
     mutableState.value = UpdateState.Downloading(release, 0f)
     scope.launch {
       try {
-        platform.downloadAndInstall(release.apkUrl) { progress ->
+        platform.downloadAndInstall(release) { progress ->
           mutableState.value = UpdateState.Downloading(release, progress)
         }
-        mutableState.value = UpdateState.Available(release, showDialog = false)
+        // The installer may not open (the app was in the background), so offer it again.
+        mutableState.value = current
       } catch (e: CancellationException) {
         mutableState.value = current
         throw e

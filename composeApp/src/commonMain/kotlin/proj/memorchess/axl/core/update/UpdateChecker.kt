@@ -8,6 +8,10 @@ import proj.memorchess.axl.core.config.putInstant
 
 private const val LAST_CHECK_KEY = "update.lastCheck"
 private const val DISMISSED_VERSION_KEY = "update.dismissedVersion"
+private const val RELEASE_VERSION_KEY = "update.release.version"
+private const val RELEASE_NOTES_KEY = "update.release.notes"
+private const val RELEASE_URL_KEY = "update.release.url"
+private const val RELEASE_SIZE_KEY = "update.release.size"
 private val CHECK_INTERVAL = 6.hours
 
 /** The outcome of one update check. */
@@ -15,7 +19,10 @@ sealed interface UpdateCheck {
   /** This build never updates itself (debug, development, or not Android). */
   data object Unsupported : UpdateCheck
 
-  /** An unforced check ran too soon after the last successful one; nothing was requested. */
+  /**
+   * An unforced check ran too soon after the last successful one and that check found nothing
+   * newer; nothing was requested.
+   */
   data object Throttled : UpdateCheck
 
   /** GitHub could not be read. */
@@ -36,17 +43,27 @@ class UpdateChecker(
   private val clock: Clock,
 ) {
 
-  /** Checks GitHub for a newer release, at most once per 6 hours unless [force] is set. */
+  /**
+   * Checks GitHub for a newer release, at most once per 6 hours unless [force] is set. In between,
+   * answers from the release the last check stored.
+   */
   suspend fun check(force: Boolean): UpdateCheck {
     val installed = installed ?: return UpdateCheck.Unsupported
     val now = clock.now()
     val lastCheck = settings.getInstantOrNull(LAST_CHECK_KEY)
-    if (!force && lastCheck != null && now - lastCheck < CHECK_INTERVAL) {
-      return UpdateCheck.Throttled
+    val throttled = !force && lastCheck != null && now - lastCheck < CHECK_INTERVAL
+    val release =
+      if (throttled) {
+        loadRelease() ?: return UpdateCheck.Throttled
+      } else {
+        val fetched = client.latest() ?: return UpdateCheck.Failed
+        settings.putInstant(LAST_CHECK_KEY, now)
+        storeRelease(fetched)
+        fetched
+      }
+    if (release.version <= installed) {
+      return if (throttled) UpdateCheck.Throttled else UpdateCheck.UpToDate
     }
-    val release = client.latest() ?: return UpdateCheck.Failed
-    settings.putInstant(LAST_CHECK_KEY, now)
-    if (release.version <= installed) return UpdateCheck.UpToDate
     val dismissed = settings.getStringOrNull(DISMISSED_VERSION_KEY)?.let(AppVersion::parse)
     return UpdateCheck.Available(release, showDialog = release.version != dismissed)
   }
@@ -54,5 +71,24 @@ class UpdateChecker(
   /** Stops offering [version] in a dialog; a newer release is offered again. */
   fun dismiss(version: AppVersion) {
     settings.putString(DISMISSED_VERSION_KEY, version.toString())
+  }
+
+  private fun storeRelease(release: AvailableRelease) {
+    settings.putString(RELEASE_VERSION_KEY, release.version.toString())
+    settings.putString(RELEASE_NOTES_KEY, release.notes)
+    settings.putString(RELEASE_URL_KEY, release.apkUrl.value)
+    settings.putLong(RELEASE_SIZE_KEY, release.apkSizeBytes)
+  }
+
+  private fun loadRelease(): AvailableRelease? {
+    val version =
+      settings.getStringOrNull(RELEASE_VERSION_KEY)?.let(AppVersion::parse) ?: return null
+    val url = settings.getStringOrNull(RELEASE_URL_KEY) ?: return null
+    return AvailableRelease(
+      version = version,
+      notes = settings.getString(RELEASE_NOTES_KEY, ""),
+      apkUrl = DownloadUrl(url),
+      apkSizeBytes = settings.getLong(RELEASE_SIZE_KEY, 0),
+    )
   }
 }
