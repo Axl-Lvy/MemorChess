@@ -6,7 +6,6 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -161,8 +160,6 @@ object GraphSerializer {
     return ParsedGraph(nodeEntries.values.toList(), parseEdgeLines(edgeSection, nodeEntries))
   }
 
-  // The file is this app's own export, and loading every key in a GameEngine is too slow.
-  @OptIn(UncheckedPositionKey::class)
   private fun parseNodeLines(section: String): Map<Int, NodeEntry> {
     if (section.isEmpty()) return emptyMap()
     return buildMap {
@@ -185,7 +182,7 @@ object GraphSerializer {
         put(
           index,
           NodeEntry(
-            positionKey = PositionKey(parts[1]),
+            positionKey = canonicalKey(parts[1]),
             depth = parts[2].toInt(),
             cardState = cardState,
             updatedAt = Instant.parse(parts[11]),
@@ -194,6 +191,12 @@ object GraphSerializer {
       }
     }
   }
+
+  /** The key [raw] names, which must already be in its cropped form. */
+  private fun canonicalKey(raw: String): PositionKey =
+    requireNotNull(PositionKey.parseOrNull(raw)?.takeIf { it.value == raw }) {
+      "'$raw' is not a canonical position key"
+    }
 
   private fun parseEdgeLines(section: String, nodeEntries: Map<Int, NodeEntry>): List<ParsedEdge> {
     if (section.isEmpty()) return emptyList()

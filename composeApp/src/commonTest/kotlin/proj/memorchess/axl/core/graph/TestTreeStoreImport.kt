@@ -11,6 +11,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceIdentity
@@ -24,7 +25,7 @@ import proj.memorchess.axl.test_util.testTreeStore
 class TestTreeStoreImport {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
+  private val posA = GameEngine.afterMove(start, "e4").toPositionKey()
   private val posB = PositionKey("posB b K")
 
   /** The device that wrote the file, which an import must not keep. */

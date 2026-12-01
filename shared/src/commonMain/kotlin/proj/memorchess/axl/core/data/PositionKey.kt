@@ -28,7 +28,7 @@ value class PositionKey @UncheckedPositionKey constructor(val value: String) {
     fun parseOrNull(fen: String): PositionKey? =
       try {
         @OptIn(UncheckedPositionKey::class) GameEngine(PositionKey(fen)).toPositionKey()
-      } catch (e: RuntimeException) {
+      } catch (e: Exception) {
         null
       }
   }

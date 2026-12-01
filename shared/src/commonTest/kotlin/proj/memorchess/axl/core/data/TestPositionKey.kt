@@ -39,6 +39,26 @@ class TestPositionKey {
   }
 
   @Test
+  fun malformedFensAreRejectedWithoutThrowing() {
+    val malformed =
+      listOf(
+        "rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
+        "rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq z9",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w XYZ",
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
+        "8/8/8/8/8/8/8/8 w -",
+        "rnbqkbnr/ppppXppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
+        "/////// w -",
+      )
+
+    for (fen in malformed) {
+      PositionKey.parseOrNull(fen).shouldBeNull()
+    }
+  }
+
+  @Test
   fun emptyStringIsRejected() {
     PositionKey.parseOrNull("").shouldBeNull()
   }
