@@ -69,6 +69,7 @@ jobs:
               - '**/*.toml'
               - '**/*.xml'
               - '**/*.properties'
+              - 'composeApp/schemas/**'
               - 'gradle/wrapper/**'
               - '.github/workflows/check.yml'
               - 'Dockerfile'
