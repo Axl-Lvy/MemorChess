@@ -216,6 +216,9 @@ jobs:
           LICHESS_API_TOKEN: ${{ !startsWith(github.head_ref, 'agent/') && secrets.LICHESS_API_TOKEN || '' }}
         run: ./gradlew koverXmlReportJvm :server:koverXmlReport :e2e:test
 
+      - name: Check the Room schema is committed
+        run: git diff --exit-code --stat -- composeApp/schemas && test -z "$(git status --porcelain -- composeApp/schemas)"
+
       # On the cheap tier the JVM Kover XML is the only coverage source,
       # so run sonar in-line and skip the separate sonar-analysis job to
       # save one runner allocation and one recompile.
