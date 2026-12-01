@@ -1,0 +1,720 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "01c5d11dbfffa0b036a3659e2f668914",
+    "entities": [
+      {
+        "tableName": "NodeEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`positionKey` BLOB NOT NULL, `dueDate` INTEGER NOT NULL, `lastReview` INTEGER, `firstReview` INTEGER, `stability` REAL NOT NULL, `difficulty` REAL NOT NULL, `reps` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, `phase` TEXT NOT NULL, `step` INTEGER NOT NULL, `depth` INTEGER NOT NULL, `hasGoodOutgoing` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`positionKey`))",
+        "fields": [
+          {
+            "fieldPath": "positionKey",
+            "columnName": "positionKey",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueDate",
+            "columnName": "dueDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastReview",
+            "columnName": "lastReview",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "firstReview",
+            "columnName": "firstReview",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "stability",
+            "columnName": "stability",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "difficulty",
+            "columnName": "difficulty",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reps",
+            "columnName": "reps",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lapses",
+            "columnName": "lapses",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phase",
+            "columnName": "phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "step",
+            "columnName": "step",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "depth",
+            "columnName": "depth",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hasGoodOutgoing",
+            "columnName": "hasGoodOutgoing",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isDeleted",
+            "columnName": "isDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originDevice",
+            "columnName": "originDevice",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "positionKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_NodeEntity_isDeleted",
+            "unique": false,
+            "columnNames": [
+              "isDeleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
+          },
+          {
+            "name": "index_NodeEntity_updatedAt",
+            "unique": false,
+            "columnNames": [
+              "updatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
+          },
+          {
+            "name": "index_NodeEntity_firstReview",
+            "unique": false,
+            "columnNames": [
+              "firstReview"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_firstReview` ON `${TABLE_NAME}` (`firstReview`)"
+          },
+          {
+            "name": "index_NodeEntity_lastReview",
+            "unique": false,
+            "columnNames": [
+              "lastReview"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_lastReview` ON `${TABLE_NAME}` (`lastReview`)"
+          },
+          {
+            "name": "index_NodeEntity_hasGoodOutgoing_phase_dueDate_depth_createdAt",
+            "unique": false,
+            "columnNames": [
+              "hasGoodOutgoing",
+              "phase",
+              "dueDate",
+              "depth",
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_hasGoodOutgoing_phase_dueDate_depth_createdAt` ON `${TABLE_NAME}` (`hasGoodOutgoing`, `phase`, `dueDate`, `depth`, `createdAt`)"
+          },
+          {
+            "name": "index_NodeEntity_hasGoodOutgoing_phase_dueDate",
+            "unique": false,
+            "columnNames": [
+              "hasGoodOutgoing",
+              "phase",
+              "dueDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeEntity_hasGoodOutgoing_phase_dueDate` ON `${TABLE_NAME}` (`hasGoodOutgoing`, `phase`, `dueDate`)"
+          }
+        ]
+      },
+      {
+        "tableName": "MoveEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER NOT NULL, `ownIsGood` INTEGER, `isDeleted` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
+        "fields": [
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "move",
+            "columnName": "move",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isGood",
+            "columnName": "isGood",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ownIsGood",
+            "columnName": "ownIsGood",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isDeleted",
+            "columnName": "isDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originDevice",
+            "columnName": "originDevice",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "origin",
+            "destination"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_MoveEntity_isGood",
+            "unique": false,
+            "columnNames": [
+              "isGood"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_isGood` ON `${TABLE_NAME}` (`isGood`)"
+          },
+          {
+            "name": "index_MoveEntity_destination",
+            "unique": false,
+            "columnNames": [
+              "destination"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_destination` ON `${TABLE_NAME}` (`destination`)"
+          },
+          {
+            "name": "index_MoveEntity_isDeleted",
+            "unique": false,
+            "columnNames": [
+              "isDeleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
+          },
+          {
+            "name": "index_MoveEntity_updatedAt",
+            "unique": false,
+            "columnNames": [
+              "updatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "ExplorerCacheEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `json` TEXT NOT NULL, `fetchedAt` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "json",
+            "columnName": "json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAt",
+            "columnName": "fetchedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "PendingNodeEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`positionKey` BLOB NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`positionKey`))",
+        "fields": [
+          {
+            "fieldPath": "positionKey",
+            "columnName": "positionKey",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "positionKey"
+          ]
+        }
+      },
+      {
+        "tableName": "PendingMoveEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
+        "fields": [
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "origin",
+            "destination"
+          ]
+        }
+      },
+      {
+        "tableName": "PendingRepertoireEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`repertoireId` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`repertoireId`))",
+        "fields": [
+          {
+            "fieldPath": "repertoireId",
+            "columnName": "repertoireId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "repertoireId"
+          ]
+        }
+      },
+      {
+        "tableName": "PendingTagEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `repertoireId` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`, `repertoireId`))",
+        "fields": [
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repertoireId",
+            "columnName": "repertoireId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "origin",
+            "destination",
+            "repertoireId"
+          ]
+        }
+      },
+      {
+        "tableName": "PendingSettingEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`settingKey` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`settingKey`))",
+        "fields": [
+          {
+            "fieldPath": "settingKey",
+            "columnName": "settingKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "settingKey"
+          ]
+        }
+      },
+      {
+        "tableName": "DailyActivityEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `cardsReviewed` INTEGER NOT NULL, `isActive` INTEGER NOT NULL, `streakLength` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+        "fields": [
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cardsReviewed",
+            "columnName": "cardsReviewed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isActive",
+            "columnName": "isActive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "streakLength",
+            "columnName": "streakLength",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date"
+          ]
+        }
+      },
+      {
+        "tableName": "RepertoireEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`repertoireId` TEXT NOT NULL, `name` TEXT NOT NULL, `color` TEXT, `installedVersion` INTEGER, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`repertoireId`))",
+        "fields": [
+          {
+            "fieldPath": "repertoireId",
+            "columnName": "repertoireId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "color",
+            "columnName": "color",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "installedVersion",
+            "columnName": "installedVersion",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isDeleted",
+            "columnName": "isDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originDevice",
+            "columnName": "originDevice",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "repertoireId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_RepertoireEntity_isDeleted",
+            "unique": false,
+            "columnNames": [
+              "isDeleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_RepertoireEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
+          },
+          {
+            "name": "index_RepertoireEntity_updatedAt",
+            "unique": false,
+            "columnNames": [
+              "updatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_RepertoireEntity_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "EdgeRepertoireTagEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `repertoireId` TEXT NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER, `isDeleted` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`, `repertoireId`))",
+        "fields": [
+          {
+            "fieldPath": "origin",
+            "columnName": "origin",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "destination",
+            "columnName": "destination",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repertoireId",
+            "columnName": "repertoireId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "move",
+            "columnName": "move",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isGood",
+            "columnName": "isGood",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isDeleted",
+            "columnName": "isDeleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originDevice",
+            "columnName": "originDevice",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceSeq",
+            "columnName": "deviceSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "origin",
+            "destination",
+            "repertoireId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_EdgeRepertoireTagEntity_destination",
+            "unique": false,
+            "columnNames": [
+              "destination"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_EdgeRepertoireTagEntity_destination` ON `${TABLE_NAME}` (`destination`)"
+          },
+          {
+            "name": "index_EdgeRepertoireTagEntity_isDeleted",
+            "unique": false,
+            "columnNames": [
+              "isDeleted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_EdgeRepertoireTagEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
+          },
+          {
+            "name": "index_EdgeRepertoireTagEntity_updatedAt",
+            "unique": false,
+            "columnNames": [
+              "updatedAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_EdgeRepertoireTagEntity_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "NodeRepertoireTrainableEntity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`positionKey` BLOB NOT NULL, `repertoireId` TEXT NOT NULL, `lastReview` INTEGER, PRIMARY KEY(`positionKey`, `repertoireId`))",
+        "fields": [
+          {
+            "fieldPath": "positionKey",
+            "columnName": "positionKey",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repertoireId",
+            "columnName": "repertoireId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastReview",
+            "columnName": "lastReview",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "positionKey",
+            "repertoireId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_NodeRepertoireTrainableEntity_repertoireId_lastReview",
+            "unique": false,
+            "columnNames": [
+              "repertoireId",
+              "lastReview"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NodeRepertoireTrainableEntity_repertoireId_lastReview` ON `${TABLE_NAME}` (`repertoireId`, `lastReview`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '01c5d11dbfffa0b036a3659e2f668914')"
+    ]
+  }
+}

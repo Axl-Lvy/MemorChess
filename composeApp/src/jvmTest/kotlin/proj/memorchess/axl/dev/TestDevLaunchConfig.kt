@@ -31,7 +31,7 @@ class TestDevLaunchConfig {
 
   @Test
   fun normalLaunchKeepsTmpDatabase() {
-    resolveDatabaseFile(null, File("/t")) shouldBe File("/t/my_room.db")
+    resolveDatabaseFile(null, File("/t")) shouldBe File("/t/memorchess.db")
   }
 
   @Test

@@ -27,8 +27,9 @@ import proj.memorchess.axl.core.data.explorer.ExplorerCacheEntity
       EdgeRepertoireTagEntity::class,
       NodeRepertoireTrainableEntity::class,
     ],
-  version = 17,
-  exportSchema = false,
+  version = DATABASE_VERSION,
+  exportSchema = true,
+  autoMigrations = [],
 )
 @TypeConverters(DateConverters::class)
 @ConstructedBy(DatabaseConstructor::class)
@@ -53,7 +54,7 @@ internal expect fun databaseBuilder(): RoomDatabase.Builder<CustomDatabase>
 
 internal fun getRoomDatabase(builder: RoomDatabase.Builder<CustomDatabase>): CustomDatabase {
   return builder
-    .fallbackToDestructiveMigration(dropAllTables = true)
+    .addMigrations(*ALL_MIGRATIONS.toTypedArray())
     .setDriver(BundledSQLiteDriver())
     .setQueryCoroutineContext(Dispatchers.IO)
     .build()

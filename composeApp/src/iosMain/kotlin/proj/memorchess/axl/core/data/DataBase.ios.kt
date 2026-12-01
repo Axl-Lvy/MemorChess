@@ -8,7 +8,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
 actual fun databaseBuilder(): RoomDatabase.Builder<CustomDatabase> {
-  val dbFilePath = documentDirectory() + "/my_room.db"
+  val dbFilePath = documentDirectory() + "/$DATABASE_FILE_NAME"
   return Room.databaseBuilder<CustomDatabase>(name = dbFilePath)
 }
 
