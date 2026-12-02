@@ -10,6 +10,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -18,13 +19,17 @@ import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.testStamp
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestGraphSerializer {
 
-  private val startPos = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-  private val posAfterE4 = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq")
-  private val posAfterD4 = PositionKey("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq")
-  private val posAfterE4E5 = PositionKey("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq")
+  private val startPos = START
+  private val posAfterE4 = AFTER_E4
+  private val posAfterD4 = AFTER_D4
+  private val posAfterE4E5 = AFTER_E4_E5
 
   private val instant1 = Instant.parse("2026-01-01T00:00:00Z")
   private val instant2 = Instant.parse("2026-01-02T10:30:00Z")
@@ -583,6 +588,7 @@ class TestGraphSerializer {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun nodeWithAFullFenKeyThrows() {
     val fullFen = PositionKey("${startPos.value} - 0 1")
     val input = "${validNodeLine(1, fullFen)}\n\n"
@@ -592,6 +598,7 @@ class TestGraphSerializer {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun nodeWithAnInvalidKeyThrows() {
     val input = "${validNodeLine(1, PositionKey("k1"))}\n\n"
 
@@ -691,7 +698,7 @@ class TestGraphSerializer {
     val serialized = GraphSerializer.serialize(nodes)
 
     val keysInFile =
-      serialized.substringBefore("\n\n").lines().map { PositionKey(it.split("\t")[1]) }
+      serialized.substringBefore("\n\n").lines().map { PositionKey.parseOrNull(it.split("\t")[1])!! }
     keysInFile shouldBe byEncoding
   }
 

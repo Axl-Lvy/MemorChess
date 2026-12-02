@@ -13,6 +13,10 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 /**
  * Unit tests for [Prefetcher]'s fan out policy. An [UnconfinedTestDispatcher] scope makes each warm
@@ -23,8 +27,6 @@ import proj.memorchess.axl.test_util.TEST_DEVICE
 class TestPrefetcher {
 
   private val now = Instant.parse("2026-01-01T00:00:00Z")
-
-  private fun key(name: String) = PositionKey("$name w K")
 
   private fun edge(from: PositionKey, san: String, to: PositionKey) =
     Edge(
@@ -59,9 +61,9 @@ class TestPrefetcher {
         },
         scope,
       )
-    val self = key("self")
-    val child = key("child")
-    val parent = key("parent")
+    val self = START
+    val child = AFTER_E4
+    val parent = AFTER_D4
     val node =
       Node(
         positionKey = self,
@@ -88,7 +90,7 @@ class TestPrefetcher {
         },
         scope,
       )
-    val self = key("self")
+    val self = START
     val node = Node(positionKey = self, outgoing = mapOf("e4" to edge(self, "e4", self)), depth = 0)
 
     Prefetcher(cache, scope).warmNeighbors(node)
@@ -99,9 +101,9 @@ class TestPrefetcher {
   @Test
   fun prefetchNeverRecurses() = runTest {
     val requested = mutableListOf<PositionKey>()
-    val self = key("self")
-    val child = key("child")
-    val grandchild = key("grandchild")
+    val self = START
+    val child = AFTER_E4
+    val grandchild = AFTER_E4_E5
     val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
     val cache =
       NodeCache(

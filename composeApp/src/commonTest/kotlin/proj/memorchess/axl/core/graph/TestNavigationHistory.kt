@@ -8,13 +8,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestNavigationHistory {
 
   private val instant = Instant.parse("2026-01-01T00:00:00Z")
-  private val startPos = PositionKey("start w K")
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
+  private val startPos = START
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
   private val moveToA =
     Edge(
       from = startPos,
@@ -76,7 +81,7 @@ class TestNavigationHistory {
     nav.push(moveToA, posA)
     nav.back()
     // Push a different move — should clear forward stack
-    val posC = PositionKey("posC b K")
+    val posC = AFTER_E4_E5_NF3
     val moveToC =
       Edge(
         from = startPos,
@@ -97,7 +102,7 @@ class TestNavigationHistory {
     nav.push(moveToA, posA)
     nav.push(moveToB, posB)
     nav.back()
-    val newStart = PositionKey("newStart w K")
+    val newStart = AFTER_D4_D5
     nav.reset(newStart)
     assertEquals(newStart, nav.current)
     assertNull(nav.back())

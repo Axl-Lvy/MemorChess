@@ -43,7 +43,7 @@ class TestRepertoireMoveImporter {
 
   private suspend fun isGoodOf(move: RepertoireMove): Boolean? =
     database
-      .getPosition(PositionKey(move.from))
+      .getPosition(PositionKey.parseOrNull(move.from)!!)
       ?.previousAndNextMoves
       ?.nextMoves
       ?.get(move.move)
@@ -51,7 +51,7 @@ class TestRepertoireMoveImporter {
 
   private suspend fun isLive(move: RepertoireMove): Boolean =
     database
-      .getPositionIncludingDeleted(PositionKey(move.from))
+      .getPositionIncludingDeleted(PositionKey.parseOrNull(move.from)!!)
       ?.previousAndNextMoves
       ?.nextMoves
       ?.get(move.move)
@@ -92,7 +92,7 @@ class TestRepertoireMoveImporter {
   @Test
   fun importKeepsAnOwnMarking() = runTest {
     val e4 = line("e4").single()
-    store.addMove(PositionKey(e4.from), e4.move, PositionKey(e4.to), isGood = false, fromDepth = 0)
+    store.addMove(PositionKey.parseOrNull(e4.from)!!, e4.move, PositionKey.parseOrNull(e4.to)!!, isGood = false, fromDepth = 0)
 
     val summary = importer.import(listOf(e4), repertoireId = "a")
 
@@ -108,7 +108,7 @@ class TestRepertoireMoveImporter {
 
     assertNull(
       database
-        .getPosition(PositionKey(e4.from))!!
+        .getPosition(PositionKey.parseOrNull(e4.from)!!)!!
         .previousAndNextMoves
         .nextMoves
         .getValue("e4")
@@ -126,7 +126,7 @@ class TestRepertoireMoveImporter {
     moves.forEach {
       assertEquals(
         true,
-        "italian" in tagStore.tagsFor(PositionKey(it.from), PositionKey(it.to)),
+        "italian" in tagStore.tagsFor(PositionKey.parseOrNull(it.from)!!, PositionKey.parseOrNull(it.to)!!),
       )
     }
   }
@@ -250,7 +250,7 @@ class TestRepertoireMoveImporter {
 
     val depths = moves.depthsFromStart()
     depths.size shouldBeGreaterThan OpeningTree.MAX_CACHE_NODES
-    depths.mapValues { (key, _) -> database.getPosition(PositionKey(key))?.depth } shouldBe depths
+    depths.mapValues { (key, _) -> database.getPosition(PositionKey.parseOrNull(key)!!)?.depth } shouldBe depths
   }
 
   @Test
@@ -259,7 +259,7 @@ class TestRepertoireMoveImporter {
     val reviewed = CardStateFactory.new().copy(phase = CardPhase.REVIEW, reps = 3)
     database.insertNodes(
       DataNode(
-        PositionKey(e4.to),
+        PositionKey.parseOrNull(e4.to)!!,
         PreviousAndNextMoves(),
         reviewed,
         depth = 1,
@@ -271,6 +271,6 @@ class TestRepertoireMoveImporter {
 
     coldImporter.import(listOf(e4), repertoireId = "a")
 
-    database.getPosition(PositionKey(e4.to))?.cardState shouldBe reviewed
+    database.getPosition(PositionKey.parseOrNull(e4.to)!!)?.cardState shouldBe reviewed
   }
 }

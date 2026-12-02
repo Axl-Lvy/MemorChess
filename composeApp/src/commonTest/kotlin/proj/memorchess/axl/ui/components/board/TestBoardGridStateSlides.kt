@@ -296,8 +296,8 @@ class TestBoardGridStateSlides : TestWithKoin() {
   }
 
   private companion object {
-    val PROMOTION_POSITION = PositionKey("k7/7P/8/8/8/8/8/K7 w -")
-    val PROMOTION_CAPTURE_POSITION = PositionKey("k5r1/7P/8/8/8/8/8/K7 w -")
-    val CASTLING_POSITION = PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq")
+    val PROMOTION_POSITION = PositionKey.parseOrNull("k7/7P/8/8/8/8/8/K7 w -")!!
+    val PROMOTION_CAPTURE_POSITION = PositionKey.parseOrNull("k5r1/7P/8/8/8/8/8/K7 w -")!!
+    val CASTLING_POSITION = PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R w KQkq")!!
   }
 }

@@ -31,6 +31,7 @@ import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
 import proj.memorchess.axl.ui.pages.Explore
 import proj.memorchess.axl.ui.util.hasClickLabel
+import proj.memorchess.axl.testpositions.TestPositions.distinct
 
 @OptIn(ExperimentalTestApi::class)
 class TestExplorePruneSheet : TestWithKoin() {
@@ -50,9 +51,10 @@ class TestExplorePruneSheet : TestWithKoin() {
     }
   }
 
+  private val chainKeys = distinct(DESCENDANT_COUNT_CAP)
+
   /** Key of the `index`th node in a chain rooted at [PositionKey.START_POSITION]. */
-  private fun chainKey(index: Int): PositionKey =
-    if (index == 0) PositionKey.START_POSITION else PositionKey("prune chain $index")
+  private fun chainKey(index: Int): PositionKey = chainKeys[index]
 
   private fun chainMove(from: Int, to: Int): DataMove =
     DataMove(chainKey(from), chainKey(to), "m$from-$to", isGood = true, holdStamp = null)

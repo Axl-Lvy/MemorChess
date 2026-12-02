@@ -16,15 +16,19 @@ import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 
 /** Uninstalling, reinstalling and updating an installed repertoire through [TreeStore]. */
 class TestTreeStoreUninstall {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB b K")
-  private val posC = PositionKey("posC w K")
-  private val posD = PositionKey("posD b K")
+  private val posA = AFTER_E4
+  private val posB = AFTER_D4
+  private val posC = AFTER_E4_E5
+  private val posD = AFTER_C4
 
   private val e4 = TaggedEdge(start, posB, "e4")
   private val d4 = TaggedEdge(start, posA, "d4")
