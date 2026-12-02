@@ -21,7 +21,7 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 
 [`PackedPosition`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PackedPosition.kt) defines the layout. `toBytes()` writes an 8-byte occupancy bitboard, big-endian, then one 4-bit code per occupied square from a1 to h8. Codes 0 to 11 are the pieces `PpNnBbRrQqKk`. Code 12 is a pawn that can be taken en passant, 13 and 14 are a white and a black rook that keeps its castling right, and 15 is the black king when black is to move. The start position takes 24 bytes. `PositionKey.ORDER` sorts keys in the unsigned order of these bytes.
 
-Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
+Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, no pawn stands on rank 1 or 8, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it. `GameEngine` can load every key. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
 
 - `PositionKey.parseOrNull(fen)` accepts a full or a cropped FEN and returns its key, or `null` for an invalid FEN. It drops the move counters, a castling right whose rook is not on its corner, and an en passant square that no pawn can capture on.
 - `PositionKey.fromBytesOrNull(bytes)` returns the key of bytes that `toBytes()` wrote, or `null` for bytes that break an invariant.
@@ -30,15 +30,13 @@ The boundaries check keys as follows:
 
 | Boundary | Check |
 |---|---|
-| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must be canonical and link back to the start, and each `to` must equal `GameEngine.toPositionKey()`. |
-| Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Canonical. A key that is not canonical fails the whole install. |
+| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must link back to the start, each move must be legal from `from`, and each `to` must equal `GameEngine.toPositionKey()`. A key that does not decode fails the request with `400 Bad Request`. |
+| Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Valid key. The move list decodes into `PositionKey`s, so a key that does not decode fails the whole download. A move that does not connect to the start fails the whole install. |
 | Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Valid key. A file without the version line, or a key that `fromBase64OrNull` refuses, fails the import with the invalid-file dialog. |
 | Client, Explore deep link | Valid key. The `position` argument holds `toBase64()`. A value that `fromBase64OrNull` refuses opens Explore at the start. |
-| Sync push and pull (`PositionKeySerializer`) | Canonical. Decoding text that is not the cropped FEN of its key throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
+| Sync push and pull (`PositionKeySerializer`) | Valid key. Decoding base64url text that `fromBase64OrNull` refuses throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
 | Local databases | Valid bytes. A mapper that reads bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
-| Server database | Valid FEN. A row whose text `parseOrNull` refuses throws `IllegalStateException`. |
-
-"Canonical" means that the text is exactly the `toFen()` of its key. A sync boundary refuses a key that is not canonical instead of cropping it. A cropped key would no longer match the row that the sender holds, and two rows of one batch could crop to the same position.
+| Server database | Valid bytes. A row whose bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
 
 ### Export files
 
