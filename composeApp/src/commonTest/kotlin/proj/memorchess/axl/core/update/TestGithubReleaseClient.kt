@@ -10,6 +10,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.test.Test
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 
@@ -62,6 +66,30 @@ class TestGithubReleaseClient {
       """{"tag_name":"v0.1.4","body":null,"assets":[{"name":"a.apk","browser_download_url":"https://example.org/a.apk","size":1}]}"""
 
     client(json).latest()?.notes shouldBe ""
+  }
+
+  @Test
+  fun latestRethrowsCancellation() = runTest {
+    val started = CompletableDeferred<Unit>()
+    val client =
+      GithubReleaseClient(
+        HttpClient(
+          MockEngine { _ ->
+            started.complete(Unit)
+            awaitCancellation()
+          },
+        ),
+      )
+    var returned = false
+
+    val call = launch {
+      client.latest()
+      returned = true
+    }
+    started.await()
+    call.cancelAndJoin()
+
+    returned shouldBe false
   }
 
   private fun client(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
