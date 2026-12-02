@@ -118,7 +118,7 @@ class TestTestPositions {
   }
 
   private fun PositionKey.pawnsOnStartingRank(pawn: Char, fenRow: Int): Int =
-    value.substringBefore(' ').split('/')[fenRow].count { it == pawn }
+    toFen().substringBefore(' ').split('/')[fenRow].count { it == pawn }
 
   @Test
   fun unusedNeverRepeats() {
