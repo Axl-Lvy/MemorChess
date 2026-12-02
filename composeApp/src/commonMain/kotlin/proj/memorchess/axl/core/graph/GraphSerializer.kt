@@ -11,10 +11,11 @@ import proj.memorchess.axl.core.scheduling.CardState
 
 /**
  * Serializes an opening graph to a deterministic, tab separated text format and back. The format is
- * a node section and an edge section separated by a blank line.
+ * a version line, then a node section and an edge section separated by a blank line.
  */
 object GraphSerializer {
 
+  private const val VERSION_LINE = "memorchess-graph 2"
   private const val TAB = "\t"
   private const val SECTION_SEPARATOR = "\n\n"
   private const val GOOD = "+"
@@ -39,7 +40,11 @@ object GraphSerializer {
     }
     val edgeLines = sortEdges(edges).map { it.toLine() }
 
-    return nodeLines.joinToString("\n") + SECTION_SEPARATOR + edgeLines.joinToString("\n")
+    return VERSION_LINE +
+      "\n" +
+      nodeLines.joinToString("\n") +
+      SECTION_SEPARATOR +
+      edgeLines.joinToString("\n")
   }
 
   /**
@@ -79,7 +84,7 @@ object GraphSerializer {
     }
     val edgeLines = sortEdges(edges).joinToString("\n") { it.toLine() }
 
-    return nodeLines.toString() + SECTION_SEPARATOR + edgeLines
+    return "$VERSION_LINE\n$nodeLines$SECTION_SEPARATOR$edgeLines"
   }
 
   /** Calls [block] on every page, in order. */
@@ -101,7 +106,7 @@ object GraphSerializer {
     val card = node.cardState
     return listOf(
         index,
-        node.positionKey.toFen(),
+        node.positionKey.toBase64(),
         node.depth,
         card.dueDate,
         card.lastReview?.toString() ?: NULL_TOKEN,
@@ -149,7 +154,10 @@ object GraphSerializer {
    * @throws IllegalArgumentException on malformed input.
    */
   fun parse(text: String): ParsedGraph {
-    val sections = text.split(SECTION_SEPARATOR)
+    require(text.substringBefore("\n") == VERSION_LINE) {
+      "Expected the first line to be '$VERSION_LINE'"
+    }
+    val sections = text.substringAfter("\n").split(SECTION_SEPARATOR)
     require(sections.size == 2) { "Expected two sections separated by a blank line" }
 
     val nodeSection = sections[0].trim()
@@ -181,7 +189,7 @@ object GraphSerializer {
         put(
           index,
           NodeEntry(
-            positionKey = canonicalKey(parts[1]),
+            positionKey = keyOf(parts[1]),
             depth = parts[2].toInt(),
             cardState = cardState,
             updatedAt = Instant.parse(parts[11]),
@@ -191,11 +199,9 @@ object GraphSerializer {
     }
   }
 
-  /** The key [raw] names, which must already be in its cropped form. */
-  private fun canonicalKey(raw: String): PositionKey =
-    requireNotNull(PositionKey.parseOrNull(raw)?.takeIf { it.toFen() == raw }) {
-      "'$raw' is not a canonical position key"
-    }
+  /** The key [raw] holds, as [PositionKey.toBase64] writes it. */
+  private fun keyOf(raw: String): PositionKey =
+    requireNotNull(PositionKey.fromBase64OrNull(raw)) { "'$raw' is not a valid position key" }
 
   private fun parseEdgeLines(section: String, nodeEntries: Map<Int, NodeEntry>): List<ParsedEdge> {
     if (section.isEmpty()) return emptyList()

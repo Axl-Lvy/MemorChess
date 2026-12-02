@@ -32,13 +32,15 @@ The boundaries check keys as follows:
 |---|---|
 | Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must link back to the start, each move must be legal from `from`, and each `to` must equal `GameEngine.toPositionKey()`. A key that does not decode fails the request with `400 Bad Request`. |
 | Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Valid key. The move list decodes into `PositionKey`s, so a key that does not decode fails the whole download. A move that does not connect to the start fails the whole install. |
-| Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Canonical. A key that is not canonical fails the import with the invalid-file dialog. |
-| Client, Explore deep link | Cropped. A full FEN opens its position. |
+| Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Valid key. A file without the version line, or a key that `fromBase64OrNull` refuses, fails the import with the invalid-file dialog. |
+| Client, Explore deep link | Valid key. The `position` argument holds `toBase64()`. A value that `fromBase64OrNull` refuses opens Explore at the start. |
 | Sync push and pull (`PositionKeySerializer`) | Valid key. Decoding base64url text that `fromBase64OrNull` refuses throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
 | Local databases | Valid bytes. A mapper that reads bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
 | Server database | Valid bytes. A row whose bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
 
-For the file import, "canonical" means that the text is exactly the `toFen()` of its key. The import refuses a key that is not canonical instead of cropping it, so a file cannot hold two lines for one position.
+### Export files
+
+`GraphSerializer` writes the export file. Its first line is `memorchess-graph 2`. A tab-separated node section follows, then a blank line, then a tab-separated edge section. The second field of a node line is the key as `toBase64()`. The import refuses a file with any other first line, so a file from an older build fails with the invalid-file dialog instead of a wrong graph.
 
 `PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store `toBytes()`. See [Database schemas](database.md#how-a-position-is-stored-locally).
 
