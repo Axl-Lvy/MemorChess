@@ -17,6 +17,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
+import kotlin.reflect.typeOf
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.ui.components.navigation.NavigationBarItemContent
 import proj.memorchess.axl.ui.components.navigation.wipeReveal
@@ -163,14 +164,11 @@ fun Router(
     composable<Route.SettingsRoute> {
       RevealBox(tabToTabTransition, revealFromRight) { Settings() }
     }
-    composable<Route.ExploreRoute> {
+    composable<Route.ExploreRoute>(typeMap = EXPLORE_TYPE_MAP) {
       val route = it.toRoute<Route.ExploreRoute>()
-      RevealBox(tabToTabTransition, revealFromRight) {
-        Explore(
-          route.position?.let { p -> PositionKey.fromBase64OrNull(p) },
-          route.repertoireId,
-        )
-      }
+      RevealBox(tabToTabTransition, revealFromRight) { Explore(route.position, route.repertoireId) }
     }
   }
 }
+
+private val EXPLORE_TYPE_MAP = mapOf(typeOf<PositionKey?>() to PositionKeyNavType)
