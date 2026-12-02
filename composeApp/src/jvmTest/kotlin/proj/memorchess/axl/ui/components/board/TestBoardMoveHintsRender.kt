@@ -112,7 +112,11 @@ internal class TestBoardMoveHintsRender : TestWithKoin() {
 
   @Test
   fun aSelectedPieceRingsADestinationHoldingAPiece() = runComposeUiTest {
-    val board = render(position = PositionKey.parseOrNull("4k3/8/8/3p4/4P3/8/8/4K3 w -")!!, clicks = listOf("e4"))
+    val board =
+      render(
+        position = PositionKey.parseOrNull("4k3/8/8/3p4/4P3/8/8/4K3 w -")!!,
+        clicks = listOf("e4"),
+      )
 
     // d5 and b5 are both light; only d5 is a capture, ringed near the top edge of its tile.
     board.at("d5", 0.5f, 0.1f) shouldNotBe board.at("b5", 0.5f, 0.1f)

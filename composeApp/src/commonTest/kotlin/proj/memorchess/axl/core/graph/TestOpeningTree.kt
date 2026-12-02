@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceId

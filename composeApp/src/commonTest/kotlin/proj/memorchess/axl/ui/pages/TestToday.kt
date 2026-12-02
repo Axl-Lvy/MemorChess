@@ -35,11 +35,11 @@ import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.ui.components.today.WeekStrip
 import proj.memorchess.axl.ui.pages.navigation.Route
 import proj.memorchess.axl.ui.setTestContent
 import proj.memorchess.axl.ui.waitUntilNodeExists
-import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 
 /** A [DailyActivityStore] whose reads never complete, keeping [Today] in its loading state. */
 private class NeverReturningDailyActivityStore : DailyActivityStore {

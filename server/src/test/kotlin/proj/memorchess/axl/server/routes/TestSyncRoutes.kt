@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -45,7 +46,6 @@ import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.sync.SyncStore
 import proj.memorchess.axl.server.syncModule
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
 

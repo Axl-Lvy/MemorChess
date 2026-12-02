@@ -8,7 +8,6 @@ import io.kotest.matchers.shouldNotBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq

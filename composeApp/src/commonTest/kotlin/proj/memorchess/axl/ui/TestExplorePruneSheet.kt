@@ -29,9 +29,9 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
+import proj.memorchess.axl.testpositions.TestPositions.distinct
 import proj.memorchess.axl.ui.pages.Explore
 import proj.memorchess.axl.ui.util.hasClickLabel
-import proj.memorchess.axl.testpositions.TestPositions.distinct
 
 @OptIn(ExperimentalTestApi::class)
 class TestExplorePruneSheet : TestWithKoin() {

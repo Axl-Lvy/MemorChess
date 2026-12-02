@@ -217,7 +217,9 @@ class TestSyncApplier {
   fun aShorterPulledLineLowersTheDepthOfAPositionAndItsDescendants() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach { applier.applyNode(row(it)) }
+    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
+      applier.applyNode(row(it))
+    }
     applier.applyMove(edge(start, AFTER_E4, "e4"))
     applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
     applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
@@ -255,7 +257,9 @@ class TestSyncApplier {
   fun aPulledTombstoneOfTheShortLineRaisesThePositionAndItsDescendants() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach { applier.applyNode(row(it)) }
+    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
+      applier.applyNode(row(it))
+    }
     applier.applyMove(edge(start, AFTER_E4, "e4"))
     applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
     applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))

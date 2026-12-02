@@ -8,18 +8,17 @@ import kotlin.test.assertNull
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.ChessPiece
 import proj.memorchess.axl.core.engine.PieceKind
 import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.testpositions.TestPositions
 import proj.memorchess.axl.ui.assertPieceMoved
 import proj.memorchess.axl.ui.clickOnSave
 import proj.memorchess.axl.ui.pages.Explore
 import proj.memorchess.axl.ui.playMove
 import proj.memorchess.axl.ui.setTestContent
 import proj.memorchess.axl.ui.waitUntilSuspending
-import proj.memorchess.axl.testpositions.TestPositions
 
 @OptIn(ExperimentalTestApi::class)
 class TestSaveButton : TestWithKoin() {

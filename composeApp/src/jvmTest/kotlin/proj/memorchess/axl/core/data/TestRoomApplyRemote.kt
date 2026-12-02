@@ -105,8 +105,7 @@ class TestRoomApplyRemote {
     )
 
     manager.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
-    manager.getPosition(AFTER_E4_E5)!!.previousAndNextMoves.previousMoves.keys shouldBe
-      setOf("e4")
+    manager.getPosition(AFTER_E4_E5)!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
     manager.getOutbox() shouldBe emptyList()
   }
 
@@ -153,11 +152,7 @@ class TestRoomApplyRemote {
     db.deleteMove(AFTER_E4, "e4", DeviceId("d"), DeviceSeq(2L), now)
 
     val stored =
-      db
-        .getPositionIncludingDeleted(AFTER_E4)!!
-        .previousAndNextMoves
-        .nextMoves
-        .getValue("e4")
+      db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isDeleted shouldBe true
     stored.ownIsGood shouldBe null
   }

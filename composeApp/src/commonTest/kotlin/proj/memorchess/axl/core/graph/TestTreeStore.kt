@@ -338,7 +338,9 @@ class TestTreeStore {
       },
     )
 
-    depths.mapValues { (key, _) -> database.getPosition(PositionKey.parseOrNull(key)!!)?.depth } shouldBe depths
+    depths.mapValues { (key, _) ->
+      database.getPosition(PositionKey.parseOrNull(key)!!)?.depth
+    } shouldBe depths
   }
 
   @Test

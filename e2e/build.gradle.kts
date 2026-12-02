@@ -5,9 +5,7 @@ plugins {
   alias(libs.plugins.ktfmt)
 }
 
-kotlin {
-  compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
-}
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
 
 java {
   sourceCompatibility = JavaVersion.VERSION_21

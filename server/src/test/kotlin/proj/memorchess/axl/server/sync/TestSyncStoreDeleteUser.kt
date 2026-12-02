@@ -141,13 +141,17 @@ internal class TestSyncStoreDeleteUser {
     populate(user, origin, fresh())
 
     val idBefore =
-      PostgresTestDb.dataSource().connection.use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
+      PostgresTestDb.dataSource()
+        .connection
+        .use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
 
     store.deleteUser(user)
 
     // Another user may reference this position, and the shared tables are append only.
     val idAfter =
-      PostgresTestDb.dataSource().connection.use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
+      PostgresTestDb.dataSource()
+        .connection
+        .use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
     idAfter shouldBe idBefore
   }
 

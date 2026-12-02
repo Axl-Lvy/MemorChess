@@ -16,10 +16,10 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
-import proj.memorchess.axl.testpositions.TestPositions.unused
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 import proj.memorchess.axl.testpositions.TestPositions.START
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 /** Room-backed coverage of the bounded scheduling queries, matching the in-memory reference. */
 class TestRoomSchedulingQueries {
@@ -431,8 +431,7 @@ class TestRoomSchedulingQueries {
     insert("learning", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(9_999))
     insert("dueReview", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(100))
     insert("notDue", CardPhase.REVIEW, dueDate = dayEnd)
-    val candidates =
-      listOf(key("learning"), key("dueReview"), key("notDue"))
+    val candidates = listOf(key("learning"), key("dueReview"), key("notDue"))
     manager.findEligibleAmong(candidates, dayEnd)?.positionKey shouldBe key("learning")
     manager.findEligibleAmong(emptyList(), dayEnd) shouldBe null
     manager.findEligibleAmong(listOf(key("notDue")), dayEnd) shouldBe null

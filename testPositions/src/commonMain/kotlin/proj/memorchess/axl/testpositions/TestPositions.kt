@@ -31,7 +31,8 @@ object TestPositions {
   private val EN_PASSANT_LINE = listOf("e4", "Nf6", "e5", "d5")
   private val CASTLED_LINE = listOf("e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O")
   private val KING_MOVED_LINE = listOf("e4", "e5", "Ke2")
-  private val PROMOTED_LINE = listOf("a4", "b5", "axb5", "a6", "bxa6", "Bb7", "axb7", "Nc6", "bxa8=Q")
+  private val PROMOTED_LINE =
+    listOf("a4", "b5", "axb5", "a6", "bxa6", "Bb7", "axb7", "Nc6", "bxa8=Q")
 
   /** White can take en passant on d6. */
   val EN_PASSANT: PositionKey = after(*EN_PASSANT_LINE.toTypedArray())

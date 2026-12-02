@@ -114,8 +114,7 @@ class TestSyncApplierHolders {
     val outcome = applier.applyTag(tag("a", isGood = true))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.getTags(origin, destination).single().repertoireId shouldBe
-      "a"
+    database.getTags(origin, destination).single().repertoireId shouldBe "a"
     database.move() shouldBe null
   }
 

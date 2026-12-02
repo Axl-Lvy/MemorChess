@@ -85,8 +85,7 @@ class TestIndexedDbSchedulingQueries {
     val db = freshDatabase()
     db.insertReadyLearningCardsAroundToday()
 
-    db.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      key("atStart")
+    db.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe key("atStart")
     db.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 
@@ -100,8 +99,7 @@ class TestIndexedDbSchedulingQueries {
     )
 
     db.nextPendingLearningCard(now)?.positionKey shouldBe key("never")
-    db.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      key("atStart")
+    db.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe key("atStart")
     db.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 

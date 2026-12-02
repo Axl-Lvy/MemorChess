@@ -224,9 +224,7 @@ internal class TestSyncStoreErase {
 
   /** Every erasable row [device] is served next, the seed node's tombstone left out. */
   private suspend fun freshRowsFor(user: UserId, device: DeviceId): List<SyncRow> =
-    catchUp(user, device).erasable.filterNot {
-      it is NodeSyncRow && it.positionKey == seedKey
-    }
+    catchUp(user, device).erasable.filterNot { it is NodeSyncRow && it.positionKey == seedKey }
 
   /** Asserts the pusher of [pushed] resolves every served row in favour of the server's. */
   private fun Caught.pusherConvergesOn(pushed: SyncPushRequest) {

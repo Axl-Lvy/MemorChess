@@ -69,7 +69,12 @@ internal class TestSyncStoreQuota {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun tag(origin: PositionKey, destination: PositionKey, repertoireId: String, seq: Long = 1) =
+  private fun tag(
+    origin: PositionKey,
+    destination: PositionKey,
+    repertoireId: String,
+    seq: Long = 1,
+  ) =
     EdgeRepertoireTagSyncRow(
       origin = origin,
       destination = destination,

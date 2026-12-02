@@ -92,7 +92,13 @@ class TestRepertoireMoveImporter {
   @Test
   fun importKeepsAnOwnMarking() = runTest {
     val e4 = line("e4").single()
-    store.addMove(PositionKey.parseOrNull(e4.from)!!, e4.move, PositionKey.parseOrNull(e4.to)!!, isGood = false, fromDepth = 0)
+    store.addMove(
+      PositionKey.parseOrNull(e4.from)!!,
+      e4.move,
+      PositionKey.parseOrNull(e4.to)!!,
+      isGood = false,
+      fromDepth = 0,
+    )
 
     val summary = importer.import(listOf(e4), repertoireId = "a")
 
@@ -126,7 +132,8 @@ class TestRepertoireMoveImporter {
     moves.forEach {
       assertEquals(
         true,
-        "italian" in tagStore.tagsFor(PositionKey.parseOrNull(it.from)!!, PositionKey.parseOrNull(it.to)!!),
+        "italian" in
+          tagStore.tagsFor(PositionKey.parseOrNull(it.from)!!, PositionKey.parseOrNull(it.to)!!),
       )
     }
   }
@@ -250,7 +257,9 @@ class TestRepertoireMoveImporter {
 
     val depths = moves.depthsFromStart()
     depths.size shouldBeGreaterThan OpeningTree.MAX_CACHE_NODES
-    depths.mapValues { (key, _) -> database.getPosition(PositionKey.parseOrNull(key)!!)?.depth } shouldBe depths
+    depths.mapValues { (key, _) ->
+      database.getPosition(PositionKey.parseOrNull(key)!!)?.depth
+    } shouldBe depths
   }
 
   @Test

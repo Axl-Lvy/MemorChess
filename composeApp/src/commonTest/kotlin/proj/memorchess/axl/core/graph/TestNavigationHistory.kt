@@ -7,7 +7,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5

@@ -409,8 +409,7 @@ class TestInMemoryDatabaseQueryManager {
       // In set but not due and not in session: ineligible.
       schedNode("notDue", CardPhase.REVIEW, dueDate = dayEnd),
     )
-    val candidates =
-      listOf(key("learning"), key("dueReview"), key("notDue"))
+    val candidates = listOf(key("learning"), key("dueReview"), key("notDue"))
     val result = database.findEligibleAmong(candidates, dayEnd)
     assertEquals(key("learning"), result?.positionKey)
     // Empty candidate set yields null.

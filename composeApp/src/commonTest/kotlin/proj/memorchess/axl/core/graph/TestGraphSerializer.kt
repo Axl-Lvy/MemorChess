@@ -10,8 +10,8 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -698,7 +698,9 @@ class TestGraphSerializer {
     val serialized = GraphSerializer.serialize(nodes)
 
     val keysInFile =
-      serialized.substringBefore("\n\n").lines().map { PositionKey.parseOrNull(it.split("\t")[1])!! }
+      serialized.substringBefore("\n\n").lines().map {
+        PositionKey.parseOrNull(it.split("\t")[1])!!
+      }
     keysInFile shouldBe byEncoding
   }
 
