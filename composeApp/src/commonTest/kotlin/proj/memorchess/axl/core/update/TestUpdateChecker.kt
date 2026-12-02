@@ -168,6 +168,18 @@ class TestUpdateChecker {
     result.showDialog shouldBe true
   }
 
+  @Test
+  fun aThrottledCheckWithALostReleaseIsThrottled() = runTest {
+    github.tag = "v0.1.5"
+    checker().check(force = false)
+    settings.keys.filter { "release" in it }.forEach(settings::remove)
+    clock.advance(1.hours)
+
+    checker().check(force = false) shouldBe UpdateCheck.Throttled
+
+    github.requests shouldBe 1
+  }
+
   private val settings = TestSettings()
 
   private fun checker(installed: AppVersion? = version("0.1.4")) =
