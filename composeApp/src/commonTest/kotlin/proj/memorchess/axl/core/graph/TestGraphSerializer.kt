@@ -561,51 +561,92 @@ class TestGraphSerializer {
 
   @Test
   fun nodeLineWithWrongColumnCountThrows() {
-    val input = "1\tpos\t0\n\n"
+    val input = versioned("1\tpos\t0\n\n")
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun edgeLineWithWrongColumnCountThrows() {
-    val input = "${validNodeLine(1, startPos)}\n\n1\t2"
+    val input = versioned("${validNodeLine(1, startPos)}\n\n1\t2")
     shouldThrow<Exception> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun edgeReferencingUnknownNodeThrows() {
     val input =
-      "${validNodeLine(1, startPos)}\n\n" +
-        "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      versioned(
+        "${validNodeLine(1, startPos)}\n\n" +
+          "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun invalidIsGoodValueThrows() {
     val input =
-      "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
-        "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      versioned(
+        "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
+          "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
-  fun nodeWithAFullFenKeyThrows() {
-    val fullFen = "${startPos.toFen()} - 0 1"
-    val input = "${nodeLine(1, fullFen)}\n\n"
-
-    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
-      "'$fullFen' is not a canonical position key"
+  fun serializedFileStartsWithItsVersion() {
+    GraphSerializer.serialize(complexGraphNodes).lineSequence().first() shouldBe "memorchess-graph 2"
   }
 
   @Test
-  fun nodeWithAnInvalidKeyThrows() {
-    val input = "${nodeLine(1, "k1")}\n\n"
+  fun fileWithoutAVersionIsRefused() {
+    val oldFormatText = "${nodeLine(1, startPos.toFen())}\n\n"
 
-    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
-      "'k1' is not a canonical position key"
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(oldFormatText) }
   }
 
+  @Test
+  fun fileWithAnotherVersionIsRefused() {
+    val text = "memorchess-graph 3\n${validNodeLine(1, startPos)}\n\n"
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(text) }
+  }
+
+  @Test
+  fun nodeKeyIsBase64() {
+    val firstNodeLine = GraphSerializer.serialize(listOf(startNode())).lines()[1]
+
+    firstNodeLine.split("\t")[1] shouldBe START.toBase64()
+  }
+
+  @Test
+  fun corruptKeyIsRefused() {
+    val input = versioned("${nodeLine(1, "%%%")}\n\n")
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
+      "'%%%' is not a valid position key"
+  }
+
+  @Test
+  fun fenKeyIsRefused() {
+    val input = versioned("${nodeLine(1, startPos.toFen())}\n\n")
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
+  }
+
+  private fun startNode(): DataNode =
+    DataNode(
+      positionKey = startPos,
+      previousAndNextMoves = PreviousAndNextMoves(),
+      cardState = cardState(instant1),
+      depth = 0,
+      updatedAt = instant1,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
+
+  private fun versioned(body: String): String = "memorchess-graph 2\n$body"
+
   private fun validNodeLine(index: Int, positionKey: PositionKey): String =
-    nodeLine(index, positionKey.toFen())
+    nodeLine(index, positionKey.toBase64())
 
   private fun nodeLine(index: Int, keyText: String): String =
     "$index\t$keyText\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
@@ -697,8 +738,8 @@ class TestGraphSerializer {
     val serialized = GraphSerializer.serialize(nodes)
 
     val keysInFile =
-      serialized.substringBefore("\n\n").lines().map {
-        PositionKey.parseOrNull(it.split("\t")[1])!!
+      serialized.substringBefore("\n\n").lines().drop(1).map {
+        PositionKey.fromBase64OrNull(it.split("\t")[1])!!
       }
     keysInFile shouldBe byEncoding
   }
