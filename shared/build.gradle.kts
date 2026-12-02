@@ -43,6 +43,9 @@ kotlin {
     }
 
     sourceSets.all { languageSettings.optIn("kotlin.time.ExperimentalTime") }
+    sourceSets
+      .matching { it.name.endsWith("Test") }
+      .all { languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey") }
   }
 }
 

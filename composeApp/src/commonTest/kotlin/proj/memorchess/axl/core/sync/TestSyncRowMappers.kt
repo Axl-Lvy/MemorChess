@@ -64,7 +64,7 @@ class TestSyncRowMappers {
     roundTripped.deviceSeq shouldBe node.deviceSeq
     roundTripped.updatedAt shouldBe node.updatedAt
     roundTripped.cardState shouldBe node.cardState
-    row.positionKey shouldBe "start"
+    row.positionKey shouldBe PositionKey("start")
     row.phase shouldBe "REVIEW"
   }
 
@@ -89,7 +89,7 @@ class TestSyncRowMappers {
     roundTripped shouldBe move
     roundTripped.holdStamp shouldBe move.holdStamp
     roundTripped.updatedAt shouldBe move.updatedAt
-    row.origin shouldBe "a"
+    row.origin shouldBe PositionKey("a")
   }
 
   @Test
@@ -128,8 +128,8 @@ class TestSyncRowMappers {
   fun aPulledEdgeRowRebuildsTheHoldStamp() {
     val row =
       EdgeSyncRow(
-        "a",
-        "b",
+        PositionKey("a"),
+        PositionKey("b"),
         "e4",
         isGood = true,
         isDeleted = false,
@@ -178,8 +178,8 @@ class TestSyncRowMappers {
   fun aPulledManualHoldBecomesTheOwnMarking() {
     val row =
       EdgeSyncRow(
-        "a",
-        "b",
+        PositionKey("a"),
+        PositionKey("b"),
         "e4",
         isGood = false,
         isDeleted = false,
@@ -229,7 +229,7 @@ class TestSyncRowMappers {
   fun unrecognizedPhaseFallsBackToNew() {
     val row =
       NodeSyncRow(
-        positionKey = "x",
+        positionKey = PositionKey("x"),
         dueDate = now,
         lastReview = null,
         firstReview = null,

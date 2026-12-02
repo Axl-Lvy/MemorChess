@@ -54,15 +54,9 @@ internal object RepertoireMovesValidator {
 
   /** Describes why [move] is not legal, canonical and landing on its destination, or `null`. */
   private fun problemOf(move: RepertoireMove): String? {
-    val from =
-      PositionKey.validateAndCreateOrNull(move.from)
-        ?: return "'${move.from}' is not a valid position"
-    val engine =
-      try {
-        GameEngine(from)
-      } catch (e: RuntimeException) {
-        return "'${move.from}' is not a valid position"
-      }
+    val from = PositionKey.parseOrNull(move.from) ?: return "'${move.from}' is not a valid position"
+    if (from.value != move.from) return "'${move.from}' is not a canonical position key"
+    val engine = GameEngine(from)
     val canonical =
       try {
         engine.playSanMove(move.move)

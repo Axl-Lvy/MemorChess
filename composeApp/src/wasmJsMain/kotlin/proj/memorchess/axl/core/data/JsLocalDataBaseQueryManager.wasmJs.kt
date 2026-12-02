@@ -526,14 +526,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     database.writeTransaction(MOVES_STORE) { objectStore(MOVES_STORE).put(move.toJsMoveEntity()) }
   }
 
-  override suspend fun getNodesPage(cursor: String?, limit: Int): NodesPage {
+  override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     val database = db()
     return database.transaction(NODES_STORE, MOVES_STORE) {
       val nodesStore = objectStore(NODES_STORE)
       val movesStore = objectStore(MOVES_STORE)
       // Open lower bound: the page starts strictly after the cursor.
-      val range = cursor?.let { lowerBound(PositionKey(it).toJsKey(), open = true) }
+      val range = cursor?.let { lowerBound(it.toJsKey(), open = true) }
       val live = mutableListOf<JsNodeEntity>()
       nodesStore
         .openCursor(range, Cursor.Direction.Next)
@@ -556,7 +556,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           nextMoves = nextMoves.map { it.toDataMove() },
         )
       }
-      val nextCursor = if (nodes.size == limit) nodes.last().positionKey.value else null
+      val nextCursor = if (nodes.size == limit) nodes.last().positionKey else null
       NodesPage(nodes, nextCursor)
     }
   }

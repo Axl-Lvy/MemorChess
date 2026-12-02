@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -91,15 +93,12 @@ internal class SyncStore(
     request: SyncPushRequest,
     serverNow: Instant,
   ): SyncPushResponse {
-    val nodes = request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey) }
+    val nodes = request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey.value) }
     val edges = request.edges.screenClock(serverNow) { clockRefusal("edge", it.edgeId()) }
     val settings = request.settings.screenClock(serverNow) { clockRefusal("setting", it.key) }
     val repertoires =
       request.repertoires.screenClock(serverNow) { clockRefusal("repertoire", it.id) }
-    val tags =
-      request.tags.screenClock(serverNow) {
-        clockRefusal("tag", "${it.origin}|${it.destination}|${it.repertoireId}")
-      }
+    val tags = request.tags.screenClock(serverNow) { clockRefusal("tag", it.tagId()) }
 
     val revision = inTransaction { connection ->
       connection.applyBatch(
@@ -156,7 +155,7 @@ internal class SyncStore(
     checkQuota(userId, REPERTOIRE_QUOTA, repertoires, maxRepertoiresPerUser)
     checkQuota(userId, TAG_QUOTA, tags, maxTagsPerUser)
 
-    val positionIds = resolvePositionIds(nodes.map { it.positionKey })
+    val positionIds = resolvePositionIds(nodes.map { it.positionKey.value })
     // A tag carries its move, so its edge is interned like an edge row's.
     val allEdgeIds =
       resolveEdgeIds(edges.map { it.identity() } + tags.map { it.identity() }).mapKeys {
@@ -165,20 +164,20 @@ internal class SyncStore(
       }
 
     val revisions =
-      applyAll(userId, NODES, nodes.sortedBy { it.positionKey }) {
-        positionIds.getValue(it.positionKey)
+      applyAll(userId, NODES, nodes.sortedBy { it.positionKey.value }) {
+        positionIds.getValue(it.positionKey.value)
       } +
         applyAll(userId, EDGES, edges.sortedBy { it.edgeId() }) {
-          allEdgeIds.getValue(it.origin to it.destination)
+          allEdgeIds.getValue(it.origin.value to it.destination.value)
         } +
         applyAll(userId, SETTINGS, settings.sortedBy { it.key }) { it.key } +
         applyAll(userId, REPERTOIRES, repertoires.sortedBy { it.id }) { it.id } +
         applyAll(
           userId,
           TAGS,
-          tags.sortedBy { "${it.origin}|${it.destination}|${it.repertoireId}" },
+          tags.sortedBy { it.tagId() },
         ) {
-          allEdgeIds.getValue(it.origin to it.destination) to it.repertoireId
+          allEdgeIds.getValue(it.origin.value to it.destination.value) to it.repertoireId
         }
     return revisions.maxOrNull() ?: Revision.ZERO
   }
@@ -326,6 +325,7 @@ internal class SyncStore(
       }
   }
 
+  @OptIn(UncheckedPositionKey::class)
   private fun Connection.pullNodes(
     userId: UserId,
     since: Revision,
@@ -348,7 +348,7 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(15)) to
                   NodeSyncRow(
-                    positionKey = rows.getString(1),
+                    positionKey = PositionKey(rows.getString(1)),
                     dueDate = rows.getTimestamp(2).toInstant().toKotlinInstant(),
                     lastReview = rows.getTimestamp(3)?.toInstant()?.toKotlinInstant(),
                     firstReview = rows.getTimestamp(4)?.toInstant()?.toKotlinInstant(),
@@ -369,6 +369,7 @@ internal class SyncStore(
         }
       }
 
+  @OptIn(UncheckedPositionKey::class)
   private fun Connection.pullEdges(
     userId: UserId,
     since: Revision,
@@ -391,8 +392,8 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(9)) to
                   EdgeSyncRow(
-                    origin = rows.getString(1),
-                    destination = rows.getString(2),
+                    origin = PositionKey(rows.getString(1)),
+                    destination = PositionKey(rows.getString(2)),
                     move = rows.getString(3),
                     isGood = rows.getBoolean(4),
                     isDeleted = rows.getBoolean(5),
@@ -910,6 +911,7 @@ internal class SyncStore(
         }
       }
 
+  @OptIn(UncheckedPositionKey::class)
   private fun Connection.pullTags(
     userId: UserId,
     since: Revision,
@@ -933,8 +935,8 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(8)) to
                   EdgeRepertoireTagSyncRow(
-                    origin = rows.getString(1),
-                    destination = rows.getString(2),
+                    origin = PositionKey(rows.getString(1)),
+                    destination = PositionKey(rows.getString(2)),
                     repertoireId = rows.getString(3),
                     move = rows.getString(9),
                     isGood = rows.getObject(10) as Boolean?,
@@ -1334,7 +1336,7 @@ private val NODE_QUOTA =
   QuotaRule<NodeSyncRow, String>(
     noun = "node",
     table = NODES.table,
-    identity = { it.positionKey },
+    identity = { it.positionKey.value },
     countStored =
       countStoredAmong(
         "SELECT count(*) FROM user_node n JOIN position p ON p.id = n.position_id " +
@@ -1346,7 +1348,7 @@ private val EDGE_QUOTA =
   QuotaRule<EdgeSyncRow, Pair<String, String>>(
     noun = "edge",
     table = EDGES.table,
-    identity = { it.origin to it.destination },
+    identity = { it.origin.value to it.destination.value },
     countStored =
       countStoredAmongTuples(
         "SELECT count(*) FROM user_edge ue " +
@@ -1375,7 +1377,7 @@ private val TAG_QUOTA =
   QuotaRule<EdgeRepertoireTagSyncRow, Triple<String, String, String>>(
     noun = "tag",
     table = TAGS.table,
-    identity = { Triple(it.origin, it.destination, it.repertoireId) },
+    identity = { Triple(it.origin.value, it.destination.value, it.repertoireId) },
     countStored =
       countStoredAmongTuples(
         "SELECT count(*) FROM user_edge_repertoire_tag t " +
@@ -1515,12 +1517,17 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
     )
 
 /** Stable identifier for an edge in a rejection report, matching what the client can compute. */
-private fun EdgeSyncRow.edgeId(): String = "$origin|$destination"
+internal fun EdgeSyncRow.edgeId(): String = "${origin.value}|${destination.value}"
+
+/** Stable identifier for a tag in a rejection report. */
+internal fun EdgeRepertoireTagSyncRow.tagId(): String =
+  "${origin.value}|${destination.value}|$repertoireId"
 
 /** The shared identity this edge interns to. */
-private fun EdgeSyncRow.identity() = EdgeIdentity(origin, destination, move)
+private fun EdgeSyncRow.identity() = EdgeIdentity(origin.value, destination.value, move)
 
-private fun EdgeRepertoireTagSyncRow.identity() = EdgeIdentity(origin, destination, move)
+private fun EdgeRepertoireTagSyncRow.identity() =
+  EdgeIdentity(origin.value, destination.value, move)
 
 private fun clockRefusal(kind: String, id: String) =
   RejectedRow(

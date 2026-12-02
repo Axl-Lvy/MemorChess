@@ -71,7 +71,7 @@ abstract class PositionKeyStorageContract {
 
   private suspend fun DatabaseQueryManager.drainPages(limit: Int): List<DataNode> {
     val nodes = mutableListOf<DataNode>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = getNodesPage(cursor, limit)
       nodes += page.nodes

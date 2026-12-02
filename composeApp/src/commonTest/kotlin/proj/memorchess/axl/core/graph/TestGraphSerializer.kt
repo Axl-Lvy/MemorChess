@@ -582,9 +582,26 @@ class TestGraphSerializer {
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
+  @Test
+  fun nodeWithAFullFenKeyThrows() {
+    val fullFen = PositionKey("${startPos.value} - 0 1")
+    val input = "${validNodeLine(1, fullFen)}\n\n"
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
+      "'${fullFen.value}' is not a canonical position key"
+  }
+
+  @Test
+  fun nodeWithAnInvalidKeyThrows() {
+    val input = "${validNodeLine(1, PositionKey("k1"))}\n\n"
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
+      "'k1' is not a canonical position key"
+  }
+
   private fun validNodeLine(index: Int, positionKey: PositionKey): String =
     "$index\t${positionKey.value}\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
-      "2026-01-01T00:00:00Z"
+      "2026-01-01T00:00:00Z\tnull"
 
   @Test
   fun emptyStringThrows() {
@@ -594,7 +611,7 @@ class TestGraphSerializer {
   /** A [DatabaseQueryManager.getNodesPage] stand-in over in-memory nodes, with the same cursor. */
   private fun pagedProducer(
     nodes: List<DataNode>,
-  ): suspend (cursor: String?, limit: Int) -> NodesPage {
+  ): suspend (cursor: PositionKey?, limit: Int) -> NodesPage {
     val sorted =
       nodes
         .filter { !it.isDeleted }
@@ -602,12 +619,9 @@ class TestGraphSerializer {
     return { cursor, limit ->
       val page =
         sorted
-          .filter {
-            cursor == null ||
-              PositionKeyCodec.ORDER.compare(it.positionKey, PositionKey(cursor)) > 0
-          }
+          .filter { cursor == null || PositionKeyCodec.ORDER.compare(it.positionKey, cursor) > 0 }
           .take(limit)
-      val nextCursor = if (page.size == limit) page.last().positionKey.value else null
+      val nextCursor = if (page.size == limit) page.last().positionKey else null
       NodesPage(page, nextCursor)
     }
   }

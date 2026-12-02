@@ -4,6 +4,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.PositionKey
 
 internal class TestConflictResolver {
 
@@ -181,7 +182,7 @@ internal class TestConflictResolver {
   fun nodeRowsResolveWithTheSameFunction() {
     val base =
       NodeSyncRow(
-        positionKey = "k",
+        positionKey = PositionKey("k"),
         dueDate = t0,
         lastReview = null,
         firstReview = null,
@@ -204,8 +205,8 @@ internal class TestConflictResolver {
   fun edgeRowsResolveWithTheSameFunction() {
     val base =
       EdgeSyncRow(
-        origin = "a",
-        destination = "b",
+        origin = PositionKey("a"),
+        destination = PositionKey("b"),
         move = "e4",
         isGood = true,
         isDeleted = false,

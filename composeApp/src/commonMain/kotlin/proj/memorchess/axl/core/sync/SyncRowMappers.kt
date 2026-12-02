@@ -5,7 +5,6 @@ import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -14,7 +13,7 @@ import proj.memorchess.axl.core.scheduling.CardState
 /** The wire shape of a [DataNode]. Local-only fields such as `depth` never travel. */
 fun DataNode.toNodeSyncRow(): NodeSyncRow =
   NodeSyncRow(
-    positionKey = positionKey.value,
+    positionKey = positionKey,
     dueDate = cardState.dueDate,
     lastReview = cardState.lastReview,
     firstReview = cardState.firstReview,
@@ -41,7 +40,7 @@ fun NodeSyncRow.toDataNode(
   existingCreatedAt: Instant,
 ): DataNode =
   DataNode(
-    positionKey = PositionKey(positionKey),
+    positionKey = positionKey,
     previousAndNextMoves = existingMoves,
     cardState =
       CardState(
@@ -71,8 +70,8 @@ fun NodeSyncRow.toDataNode(
 fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
   val stamp = holdStamp ?: return null
   return EdgeSyncRow(
-    origin = origin.value,
-    destination = destination.value,
+    origin = origin,
+    destination = destination,
     move = move,
     isGood = ownIsGood ?: false,
     isDeleted = isDeleted || ownIsGood == null,
@@ -88,8 +87,8 @@ fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
  */
 fun EdgeSyncRow.toDataMove(): DataMove =
   DataMove(
-    origin = PositionKey(origin),
-    destination = PositionKey(destination),
+    origin = origin,
+    destination = destination,
     move = move,
     isGood = isGood,
     ownIsGood = if (isDeleted) null else isGood,
@@ -128,8 +127,8 @@ fun RepertoireSyncRow.toDataRepertoire(): DataRepertoire =
 /** The wire shape of a [DataEdgeRepertoireTag]. */
 fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow =
   EdgeRepertoireTagSyncRow(
-    origin = origin.value,
-    destination = destination.value,
+    origin = origin,
+    destination = destination,
     repertoireId = repertoireId,
     move = move,
     isGood = isGood,
@@ -142,8 +141,8 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
 /** Rebuilds a [DataEdgeRepertoireTag] from a pulled [EdgeRepertoireTagSyncRow]. */
 fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
   DataEdgeRepertoireTag(
-    origin = PositionKey(origin),
-    destination = PositionKey(destination),
+    origin = origin,
+    destination = destination,
     repertoireId = repertoireId,
     move = move,
     isGood = isGood,

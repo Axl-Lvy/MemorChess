@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -46,7 +47,7 @@ internal class TestSyncStorePushBatching {
       nodes =
         (1..count).map {
           NodeSyncRow(
-            positionKey = fen(prefix, it),
+            positionKey = PositionKey(fen(prefix, it)),
             dueDate = at,
             lastReview = null,
             firstReview = null,
@@ -65,8 +66,8 @@ internal class TestSyncStorePushBatching {
       edges =
         (1..count).map {
           EdgeSyncRow(
-            origin = fen(prefix, it),
-            destination = fen(prefix, it + count),
+            origin = PositionKey(fen(prefix, it)),
+            destination = PositionKey(fen(prefix, it + count)),
             move = "e4",
             isGood = true,
             isDeleted = false,
@@ -103,8 +104,8 @@ internal class TestSyncStorePushBatching {
         else
           (1..count).map {
             EdgeRepertoireTagSyncRow(
-              origin = fen(prefix, it),
-              destination = fen(prefix, it + count),
+              origin = PositionKey(fen(prefix, it)),
+              destination = PositionKey(fen(prefix, it + count)),
               repertoireId = "$prefix-rep-${it % REPERTOIRES + 1}",
               move = "e4",
               isDeleted = false,

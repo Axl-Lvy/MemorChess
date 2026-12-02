@@ -55,7 +55,7 @@ object GraphSerializer {
    */
   suspend fun serializeStreaming(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
   ): String {
     require(pageSize > 0) { "pageSize must be strictly positive, was $pageSize" }
 
@@ -86,10 +86,10 @@ object GraphSerializer {
   /** Calls [block] on every page, in order. */
   private suspend inline fun forEachPage(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
     block: (NodesPage) -> Unit,
   ) {
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = pageProducer(cursor, pageSize)
       block(page)
@@ -182,7 +182,7 @@ object GraphSerializer {
         put(
           index,
           NodeEntry(
-            positionKey = PositionKey(parts[1]),
+            positionKey = canonicalKey(parts[1]),
             depth = parts[2].toInt(),
             cardState = cardState,
             updatedAt = Instant.parse(parts[11]),
@@ -191,6 +191,12 @@ object GraphSerializer {
       }
     }
   }
+
+  /** The key [raw] names, which must already be in its cropped form. */
+  private fun canonicalKey(raw: String): PositionKey =
+    requireNotNull(PositionKey.parseOrNull(raw)?.takeIf { it.value == raw }) {
+      "'$raw' is not a canonical position key"
+    }
 
   private fun parseEdgeLines(section: String, nodeEntries: Map<Int, NodeEntry>): List<ParsedEdge> {
     if (section.isEmpty()) return emptyList()

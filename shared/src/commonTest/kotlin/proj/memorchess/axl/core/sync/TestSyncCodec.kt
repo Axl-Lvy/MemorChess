@@ -4,13 +4,14 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 
 internal class TestSyncCodec {
 
   private val node =
     NodeSyncRow(
-      positionKey = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
+      positionKey = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"),
       dueDate = Instant.parse("2026-09-03T10:15:30Z"),
       lastReview = Instant.fromEpochMilliseconds(0),
       firstReview = null,
@@ -28,8 +29,8 @@ internal class TestSyncCodec {
 
   private val edge =
     EdgeSyncRow(
-      origin = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
-      destination = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq",
+      origin = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"),
+      destination = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq"),
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -62,8 +63,8 @@ internal class TestSyncCodec {
 
   private val tag =
     EdgeRepertoireTagSyncRow(
-      origin = "startpos",
-      destination = "posA",
+      origin = PositionKey("startpos"),
+      destination = PositionKey("posA"),
       repertoireId = "italian-game",
       move = "Nf3",
       isGood = false,
@@ -96,6 +97,40 @@ internal class TestSyncCodec {
     val tombstone = edge.copy(isDeleted = true)
     val text = SYNC_JSON.encodeToString(tombstone)
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text) shouldBe tombstone
+  }
+
+  @Test
+  fun positionKeysEncodeAsBareStrings() {
+    SYNC_JSON.encodeToString(node) shouldContain
+      "\"positionKey\":\"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq\""
+  }
+
+  @Test
+  fun aCanonicalNodeHasNoNonCanonicalKey() {
+    node.nonCanonicalKey() shouldBe null
+  }
+
+  @Test
+  fun aNodeWithAFullFenReportsIt() {
+    val fullFen = PositionKey("${node.positionKey.value} - 0 1")
+
+    node.copy(positionKey = fullFen).nonCanonicalKey() shouldBe fullFen
+  }
+
+  @Test
+  fun anEdgeWithAnInvalidDestinationReportsIt() {
+    edge.copy(destination = PositionKey("posA")).nonCanonicalKey() shouldBe PositionKey("posA")
+  }
+
+  @Test
+  fun aTagWithAnInvalidOriginReportsIt() {
+    tag.nonCanonicalKey() shouldBe PositionKey("startpos")
+  }
+
+  @Test
+  fun rowsWithoutAPositionHaveNoNonCanonicalKey() {
+    setting.nonCanonicalKey() shouldBe null
+    repertoire.nonCanonicalKey() shouldBe null
   }
 
   @Test

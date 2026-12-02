@@ -251,7 +251,7 @@ class TestSyncEngineCycle {
 
     outcome shouldBe CycleOutcome.QuotaExceeded
     pullCalls shouldBe 2
-    database.getPosition(PositionKey("a")).shouldNotBeNull()
+    database.getPosition(PositionKey(PULLED_KEY)).shouldNotBeNull()
     database.getOutbox().shouldNotBeEmpty()
   }
 
@@ -307,7 +307,7 @@ class TestSyncEngineCycle {
     val database = InMemoryDatabaseQueryManager()
     var pullCalls = 0
     val firstPageBody =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
     val engine = MockEngine { request ->
       when (request.method.value) {
         "PUT" -> respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
@@ -331,7 +331,7 @@ class TestSyncEngineCycle {
 
     outcome shouldBe CycleOutcome.Success
     pullCalls shouldBe 2 // the second page came back empty, which confirmed the first
-    database.getPosition(PositionKey("a")).shouldNotBeNull()
+    database.getPosition(PositionKey(PULLED_KEY)).shouldNotBeNull()
   }
 
   @Test
@@ -405,7 +405,7 @@ class TestSyncEngineCycle {
 
     val sent = SYNC_JSON.decodeFromString<SyncPushRequest>(pushBody!!)
     sent.edges shouldBe emptyList()
-    sent.nodes.map { it.positionKey }.toSet() shouldBe setOf(origin.value, destination.value)
+    sent.nodes.map { it.positionKey }.toSet() shouldBe setOf(origin, destination)
     sent.tags.map { Triple(it.repertoireId, it.move, it.isGood) } shouldBe
       listOf(Triple("london", "d4", true))
   }
@@ -481,7 +481,7 @@ class TestSyncEngineCycle {
     val acks = mutableListOf<String?>()
     var pullCalls = 0
     val firstPageBody =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
     val engine = MockEngine { request ->
       when (request.method.value) {
         "PUT" -> respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
@@ -695,7 +695,9 @@ class TestSyncEngineCycle {
   }
 
   private companion object {
+    const val PULLED_KEY = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq"
+
     const val REMOTE_NODE_PAGE_BODY =
-      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"a","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
+      """{"serverTime":"2026-01-01T00:00:00Z","nextCursor":7,"pageToken":"tok-page-1","nodes":[{"positionKey":"$PULLED_KEY","dueDate":"2026-01-01T00:00:00Z","lastReview":null,"firstReview":null,"stability":0.0,"difficulty":0.0,"reps":0,"lapses":0,"phase":"NEW","step":0,"isDeleted":false,"updatedAt":"2026-01-01T00:00:00Z","originDevice":"remote","deviceSeq":1}],"edges":[],"settings":[]}"""
   }
 }

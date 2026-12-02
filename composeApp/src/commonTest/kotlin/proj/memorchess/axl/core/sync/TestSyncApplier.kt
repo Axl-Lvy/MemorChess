@@ -33,7 +33,7 @@ class TestSyncApplier {
     dueDate: Instant = now,
   ) =
     NodeSyncRow(
-      positionKey = key,
+      positionKey = PositionKey(key),
       dueDate = dueDate,
       lastReview = null,
       firstReview = null,
@@ -115,8 +115,8 @@ class TestSyncApplier {
     val outcome =
       applier.applyMove(
         EdgeSyncRow(
-          origin = "a",
-          destination = "b",
+          origin = PositionKey("a"),
+          destination = PositionKey("b"),
           move = "e4",
           isGood = true,
           isDeleted = false,
@@ -161,8 +161,8 @@ class TestSyncApplier {
     deviceSeq: Long = 1L,
   ) =
     EdgeSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       move = move,
       isGood = true,
       isDeleted = isDeleted,
@@ -230,8 +230,8 @@ class TestSyncApplier {
 
     applier.applyTag(
       EdgeRepertoireTagSyncRow(
-        origin = start,
-        destination = "a",
+        origin = PositionKey(start),
+        destination = PositionKey("a"),
         repertoireId = "r",
         move = "e4",
         isGood = true,

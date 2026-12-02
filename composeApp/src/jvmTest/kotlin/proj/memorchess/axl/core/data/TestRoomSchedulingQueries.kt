@@ -296,7 +296,7 @@ class TestRoomSchedulingQueries {
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
   private suspend fun pageAllKeys(limit: Int): List<PositionKey> {
     val visited = mutableListOf<PositionKey>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     while (true) {
       val page = manager.getNodesPage(cursor, limit)
       visited += page.nodes.map { it.positionKey }
@@ -325,7 +325,7 @@ class TestRoomSchedulingQueries {
     seedPageable(2)
     val first = manager.getNodesPage(cursor = null, limit = 2)
     first.nodes.size shouldBe 2
-    first.nextCursor shouldBe first.nodes.last().positionKey.value
+    first.nextCursor shouldBe first.nodes.last().positionKey
     val second = manager.getNodesPage(cursor = first.nextCursor, limit = 2)
     second.nodes.isEmpty() shouldBe true
     second.nextCursor shouldBe null
@@ -384,7 +384,7 @@ class TestRoomSchedulingQueries {
       ),
     )
     val byKey = buildList {
-      var cursor: String? = null
+      var cursor: PositionKey? = null
       while (true) {
         val page = manager.getNodesPage(cursor, limit = 1)
         addAll(page.nodes)

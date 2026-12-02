@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.PositionKey
 
 internal class TestDeviceSeq {
 
@@ -30,8 +31,8 @@ internal class TestDeviceSeq {
   fun aSyncRowCarriesItsSeqAsABareJsonNumber() {
     val row =
       EdgeSyncRow(
-        origin = "a",
-        destination = "b",
+        origin = PositionKey("a"),
+        destination = PositionKey("b"),
         move = "e4",
         isGood = true,
         isDeleted = false,

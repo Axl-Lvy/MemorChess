@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -73,7 +74,7 @@ internal class TestSyncStorePush {
     seq: Long = 1,
   ) =
     NodeSyncRow(
-      positionKey = key,
+      positionKey = PositionKey(key),
       dueDate = at,
       lastReview = null,
       firstReview = null,
@@ -98,8 +99,8 @@ internal class TestSyncStorePush {
     seq: Long = 1,
   ) =
     EdgeSyncRow(
-      origin = origin,
-      destination = destination,
+      origin = PositionKey(origin),
+      destination = PositionKey(destination),
       move = "e4",
       isGood = isGood,
       isDeleted = false,
@@ -117,7 +118,7 @@ internal class TestSyncStorePush {
     stored(user).settings.singleOrNull { it.key == key }
 
   private suspend fun storedNode(user: UserId, key: String) =
-    stored(user).nodes.singleOrNull { it.positionKey == key }
+    stored(user).nodes.singleOrNull { it.positionKey.value == key }
 
   private suspend fun storedEdge(user: UserId, edge: EdgeSyncRow) =
     stored(user).edges.singleOrNull {
@@ -493,8 +494,8 @@ internal class TestSyncStorePush {
     val theEdge = edge(origin, destination, isGood = true, at = serverNow)
     val tag =
       EdgeRepertoireTagSyncRow(
-        origin = origin,
-        destination = destination,
+        origin = PositionKey(origin),
+        destination = PositionKey(destination),
         repertoireId = "italian-game",
         move = "e4",
         isDeleted = false,
@@ -528,8 +529,8 @@ internal class TestSyncStorePush {
     val destination = fen("orphan-d")
     val tag =
       EdgeRepertoireTagSyncRow(
-        origin = origin,
-        destination = destination,
+        origin = PositionKey(origin),
+        destination = PositionKey(destination),
         repertoireId = "italian-game",
         move = "Nf3",
         isGood = true,
@@ -574,8 +575,8 @@ internal class TestSyncStorePush {
       )
     val tag =
       EdgeRepertoireTagSyncRow(
-        origin = fen("mark-o"),
-        destination = fen("mark-d"),
+        origin = PositionKey(fen("mark-o")),
+        destination = PositionKey(fen("mark-d")),
         repertoireId = "london",
         move = "d4",
         isGood = true,
@@ -597,8 +598,8 @@ internal class TestSyncStorePush {
     val user = newUser()
     val good =
       EdgeRepertoireTagSyncRow(
-        origin = fen("remark-o"),
-        destination = fen("remark-d"),
+        origin = PositionKey(fen("remark-o")),
+        destination = PositionKey(fen("remark-d")),
         repertoireId = "london",
         move = "d4",
         isGood = true,

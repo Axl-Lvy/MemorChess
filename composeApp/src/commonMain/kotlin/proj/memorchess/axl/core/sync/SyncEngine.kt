@@ -462,7 +462,10 @@ private suspend fun localMove(
     ?.values
     ?.firstOrNull { it.destination == destination }
 
-/** Applies every row of one pulled [page] through [applier]. */
+/**
+ * Applies every row of one pulled [page] through [applier]. Keys are trusted: the server refuses a
+ * non-canonical key on push.
+ */
 private suspend fun applyPulledPage(page: SyncPullResponse, applier: SyncApplier) {
   for (node in page.nodes) applier.applyNode(node)
   for (edge in page.edges) applier.applyMove(edge)

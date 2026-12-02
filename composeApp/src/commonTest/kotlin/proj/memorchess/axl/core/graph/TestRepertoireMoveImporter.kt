@@ -152,6 +152,18 @@ class TestRepertoireMoveImporter {
   }
 
   @Test
+  fun importRejectsAFullFenDestinationWithoutWriting() = runTest {
+    val e4 = line("e4").single()
+    val fullFen = e4.copy(to = "${e4.to} e3 0 1")
+
+    assertFailsWith<PgnImportException> {
+      importer.import(line("d4") + fullFen, repertoireId = "a")
+    }
+
+    assertNull(isGoodOf(line("d4").single()))
+  }
+
+  @Test
   fun importRejectsAMalformedPositionKeyWithoutWriting() = runTest {
     val garbage = line("e4").single().copy(from = "not a fen")
 

@@ -10,6 +10,7 @@ plugins {
 }
 
 kotlin {
+  sourceSets["test"].languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey")
   compilerOptions {
     jvmTarget.set(JvmTarget.JVM_21)
     // The sync row types expose kotlin.time.Instant in their public API.

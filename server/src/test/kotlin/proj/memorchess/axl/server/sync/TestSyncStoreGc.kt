@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -33,7 +34,7 @@ internal class TestSyncStoreGc {
 
   private fun node(suffix: String) =
     NodeSyncRow(
-      positionKey = "fen-${System.nanoTime()}-$suffix",
+      positionKey = PositionKey("fen-${System.nanoTime()}-$suffix"),
       dueDate = now,
       lastReview = null,
       firstReview = null,

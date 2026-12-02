@@ -25,7 +25,9 @@ import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.openFilePicker
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readString
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.lichess_study_http_error
 import memorchess.composeapp.generated.resources.lichess_study_import_failed
@@ -127,7 +129,9 @@ private fun FileButtonsRow(
               FileKit.openFilePicker(type = FileKitType.File("memorchess")) ?: return@launch
             // Parsed before the confirmation, so a malformed file reaches the catch below instead
             // of failing in the confirm callback's own coroutine.
-            val graph = GraphSerializer.parse(file.readString())
+            val text = file.readString()
+            // Parsing loads every position, too slow for the main thread on a large backup.
+            val graph = withContext(Dispatchers.Default) { GraphSerializer.parse(text) }
             dlg.show(getString(Res.string.settings_import_confirm, file.name)) {
               // Goes through TreeStore, so the import is stamped with this device and synced.
               coroutineScope.launch { treeStore.importGraph(graph) }

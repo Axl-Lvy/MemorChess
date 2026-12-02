@@ -28,7 +28,7 @@ interface DatabaseQueryManager {
    *
    * @throws IllegalArgumentException when [limit] is not strictly positive.
    */
-  suspend fun getNodesPage(cursor: String?, limit: Int): NodesPage
+  suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage
 
   /** Soft deletes a position and its incident moves, leaving sync tombstones. */
   suspend fun deletePosition(
