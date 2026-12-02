@@ -135,7 +135,8 @@ class TestPositionKey {
     val open = markBlackPawnOnD5(PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w -")!!)
     val blocked = markBlackPawnOnD5(PositionKey.parseOrNull("4k3/8/3n4/3pP3/8/8/8/4K3 w -")!!)
 
-    PositionKey.fromBytesOrNull(open) shouldBe PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")
+    PositionKey.fromBytesOrNull(open) shouldBe
+      PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")
     PositionKey.fromBytesOrNull(blocked).shouldBeNull()
   }
 
