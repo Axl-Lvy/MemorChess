@@ -58,8 +58,8 @@ object TestPositions {
   }
 
   /**
-   * [count] positions that no earlier call in this process returned. Each has at most five pawns
-   * on each side's starting rank, so none equals a [distinct] or named position.
+   * [count] positions that no earlier call in this process returned. Each has at most five pawns on
+   * each side's starting rank, so none equals a [distinct] or named position.
    */
   fun unused(count: Int): List<PositionKey> {
     val start = unusedCursor.fetchAndAdd(count)
