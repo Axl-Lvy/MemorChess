@@ -3,6 +3,7 @@ package proj.memorchess.axl.test_util
 import kotlin.time.Duration.Companion.seconds
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.PositionKey
 
 /** Default page size used when draining the whole store one bounded page at a time in tests. */
 private const val DRAIN_PAGE_SIZE = 256
@@ -13,7 +14,7 @@ private const val DRAIN_PAGE_SIZE = 256
  */
 internal suspend fun drainAllNodes(database: DatabaseQueryManager): List<DataNode> {
   val nodes = mutableListOf<DataNode>()
-  var cursor: String? = null
+  var cursor: PositionKey? = null
   do {
     val page = database.getNodesPage(cursor, DRAIN_PAGE_SIZE)
     nodes.addAll(page.nodes)

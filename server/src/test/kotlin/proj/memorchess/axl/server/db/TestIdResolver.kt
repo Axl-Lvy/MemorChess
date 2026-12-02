@@ -6,10 +6,13 @@ import io.kotest.matchers.shouldBe
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.Test
+import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestIdResolver {
 
-  private fun key(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun key(): PositionKey = unused(1).single()
 
   @Test
   fun anEmptyBatchTouchesNothing() {
@@ -21,7 +24,7 @@ internal class TestIdResolver {
 
   @Test
   fun aSinglePositionGetsAnId() {
-    val k = key("single")
+    val k = key()
     PostgresTestDb.dataSource().connection.use { connection ->
       val ids = connection.resolvePositionIds(listOf(k))
       ids shouldHaveSize 1
@@ -31,7 +34,7 @@ internal class TestIdResolver {
 
   @Test
   fun resolvingTheSameKeyTwiceReturnsTheSameId() {
-    val k = key("stable")
+    val k = key()
     PostgresTestDb.dataSource().connection.use { connection ->
       val first = connection.resolvePositionIds(listOf(k)).getValue(k)
       val second = connection.resolvePositionIds(listOf(k)).getValue(k)
@@ -40,8 +43,17 @@ internal class TestIdResolver {
   }
 
   @Test
+  fun resolvesTheSameIdForTheSameKey() {
+    PostgresTestDb.dataSource().connection.use { connection ->
+      val first = connection.resolvePositionIds(listOf(AFTER_E4)).getValue(AFTER_E4)
+      val second = connection.resolvePositionIds(listOf(AFTER_E4)).getValue(AFTER_E4)
+      second shouldBe first
+    }
+  }
+
+  @Test
   fun aDuplicateWithinOneBatchCollapses() {
-    val k = key("dupe")
+    val k = key()
     PostgresTestDb.dataSource().connection.use { connection ->
       connection.resolvePositionIds(listOf(k, k, k)) shouldHaveSize 1
     }
@@ -49,8 +61,8 @@ internal class TestIdResolver {
 
   @Test
   fun aMixOfNewAndExistingKeysAllResolve() {
-    val existing = key("existing")
-    val fresh = key("fresh")
+    val existing = key()
+    val fresh = key()
     PostgresTestDb.dataSource().connection.use { connection ->
       connection.resolvePositionIds(listOf(existing))
       connection.resolvePositionIds(listOf(existing, fresh)) shouldHaveSize 2
@@ -59,7 +71,7 @@ internal class TestIdResolver {
 
   @Test
   fun anEdgeResolvesAndIsStableAcrossCalls() {
-    val identity = EdgeIdentity(key("o"), key("d"), "e4")
+    val identity = EdgeIdentity(key(), key(), "e4")
     PostgresTestDb.dataSource().connection.use { connection ->
       val first = connection.resolveEdgeIds(listOf(identity)).getValue(identity)
       val second = connection.resolveEdgeIds(listOf(identity)).getValue(identity)
@@ -69,9 +81,9 @@ internal class TestIdResolver {
 
   @Test
   fun twoEdgesSharingAnOriginBothResolve() {
-    val origin = key("shared-origin")
-    val first = EdgeIdentity(origin, key("d1"), "e4")
-    val second = EdgeIdentity(origin, key("d2"), "d4")
+    val origin = key()
+    val first = EdgeIdentity(origin, key(), "e4")
+    val second = EdgeIdentity(origin, key(), "d4")
     PostgresTestDb.dataSource().connection.use { connection ->
       connection.resolveEdgeIds(listOf(first, second)) shouldHaveSize 2
     }
@@ -81,7 +93,7 @@ internal class TestIdResolver {
   fun concurrentOverlappingBatchesDoNotDeadlock() {
     // Batches are sorted by key so overlapping inserts take locks in one order. Unsorted, this
     // fails with "deadlock detected" instead of hanging.
-    val shared = (1..40).map { key("shared-$it") }
+    val shared = (1..40).map { key() }
     val pool = Executors.newFixedThreadPool(4)
     try {
       val tasks =

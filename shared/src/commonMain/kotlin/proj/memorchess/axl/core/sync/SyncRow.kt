@@ -8,6 +8,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 
 /**
@@ -36,15 +37,13 @@ sealed interface SyncRow {
 /**
  * A position and its scheduling state.
  *
- * @property positionKey Cropped FEN as a plain string, since an inline value class adds surprise on
- *   the wire.
  * @property lastReview Moment of the most recent review, or `null` for a new card.
  * @property firstReview Moment of the first review, or `null` for a card never reviewed.
  * @property stability FSRS stability in days.
  */
 @Serializable
 data class NodeSyncRow(
-  val positionKey: String,
+  val positionKey: PositionKey,
   val dueDate: Instant,
   val lastReview: Instant?,
   val firstReview: Instant?,
@@ -66,8 +65,8 @@ data class NodeSyncRow(
  */
 @Serializable
 data class EdgeSyncRow(
-  val origin: String,
-  val destination: String,
+  val origin: PositionKey,
+  val destination: PositionKey,
   val move: String,
   val isGood: Boolean,
   override val isDeleted: Boolean,
@@ -118,8 +117,8 @@ data class RepertoireSyncRow(
  */
 @Serializable
 data class EdgeRepertoireTagSyncRow(
-  val origin: String,
-  val destination: String,
+  val origin: PositionKey,
+  val destination: PositionKey,
   val repertoireId: String,
   val move: String,
   val isGood: Boolean? = null,

@@ -160,7 +160,7 @@ IndexedDB has three quirks that shape the records. Times are epoch seconds store
 
 ### How a position is stored locally
 
-Both client stores key positions by bytes, not by the FEN text. [`PositionKeyCodec`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKeyCodec.kt) packs a `PositionKey` into an 8-byte occupancy bitboard plus one 4-bit code per piece. Castling rights, the en passant square and the side to move fit into spare piece codes. When a key does not round-trip exactly through that layout, the codec stores its UTF-8 text after 8 zero bytes instead. A packed key never has zero occupancy, so the two forms cannot collide. The mappers call the codec, so the rest of the code only sees `PositionKey`.
+Both client stores key positions by bytes, not by the FEN text. They store `PositionKey.toBytes()`: an 8-byte occupancy bitboard plus one 4-bit code per piece, where spare piece codes hold the castling rights, the en passant square and the side to move. See [The packed form](position-graph.md#the-packed-form). The mappers read the bytes back with `PositionKey.fromBytesOrNull` and throw on corrupt bytes, so the rest of the code only sees `PositionKey`. Every key packs, so the stores have no text fallback.
 
 ## The server model
 
@@ -176,7 +176,7 @@ erDiagram
 
     position {
         bigint id PK
-        text position_key UK
+        bytea position_key UK
     }
     move_edge {
         bigint id PK
@@ -219,7 +219,7 @@ erDiagram
 
 The tables fall into three groups.
 
-- **Shared graph.** `position` and `move_edge` store each position and each move once for all users. `position_key` is the cropped FEN text, not the client's packed bytes. These tables only grow. Deleting a user's row never deletes the shared position or edge.
+- **Shared graph.** `position` and `move_edge` store each position and each move once for all users. `position_key` holds the same packed bytes as the client stores, `PositionKey.toBytes()`. A row the server reads back goes through `PositionKey.fromBytesOrNull`. Batch queries bind keys as `bytea[]` arrays, and a batch locks positions in `PositionKey.ORDER`, so concurrent pushes cannot deadlock. These tables only grow. Deleting a user's row never deletes the shared position or edge.
 - **Per-user sync rows.** `user_node`, `user_edge`, `user_setting`, `user_repertoire` and `user_edge_repertoire_tag` hold what is personal to one user. `user_node`, `user_edge` and `user_edge_repertoire_tag` point at the shared graph by id. A server tag has no `move` column, because `move_edge` already holds the move. It has no foreign key to `user_repertoire` either. Each row carries `is_deleted`, `deleted_at`, `updated_at`, `origin_device`, `device_seq` and `revision`. `revision` comes from one global sequence, `sync_revision`, and an index on `(user_id, revision)` serves the pull query "everything for this user above this revision".
 - **Catalog.** `repertoire_version` holds one row per published version of a repertoire. `repertoire_edge` holds that version's moves with the author's marking. `repertoire_install_count` counts installs per repertoire id.
 

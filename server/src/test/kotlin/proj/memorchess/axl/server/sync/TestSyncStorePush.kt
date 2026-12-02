@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -26,6 +27,7 @@ import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStorePush {
 
@@ -66,7 +68,7 @@ internal class TestSyncStorePush {
     )
 
   private fun node(
-    key: String,
+    key: PositionKey,
     reps: Int,
     at: Instant,
     device: DeviceId = DeviceId("device-a"),
@@ -90,8 +92,8 @@ internal class TestSyncStorePush {
     )
 
   private fun edge(
-    origin: String,
-    destination: String,
+    origin: PositionKey,
+    destination: PositionKey,
     isGood: Boolean,
     at: Instant,
     device: DeviceId = DeviceId("device-a"),
@@ -108,7 +110,7 @@ internal class TestSyncStorePush {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun fresh(): PositionKey = unused(1).single()
 
   /** Everything [user] has stored, as [DEVICE] would be served it from scratch. */
   private suspend fun stored(user: UserId) = store.pull(user, DEVICE, null, PULL_LIMIT, serverNow)
@@ -116,7 +118,7 @@ internal class TestSyncStorePush {
   private suspend fun storedSetting(user: UserId, key: String) =
     stored(user).settings.singleOrNull { it.key == key }
 
-  private suspend fun storedNode(user: UserId, key: String) =
+  private suspend fun storedNode(user: UserId, key: PositionKey) =
     stored(user).nodes.singleOrNull { it.positionKey == key }
 
   private suspend fun storedEdge(user: UserId, edge: EdgeSyncRow) =
@@ -316,7 +318,7 @@ internal class TestSyncStorePush {
   @Test
   fun aNewerNodeReplacesTheOlderOne() = runTest {
     val user = newUser()
-    val key = fen("node")
+    val key = fresh()
     store.push(
       user,
       DEVICE,
@@ -345,7 +347,7 @@ internal class TestSyncStorePush {
   @Test
   fun aNodeCarriesItsFullFsrsStateThroughTheRoundTrip() = runTest {
     val user = newUser()
-    val key = fen("fsrs")
+    val key = fresh()
     val row =
       node(key, 3, serverNow).copy(lastReview = serverNow, firstReview = serverNow, lapses = 2)
     store.push(
@@ -360,7 +362,7 @@ internal class TestSyncStorePush {
   @Test
   fun aNodeBeyondTheToleranceIsRefusedAndNotStored() = runTest {
     val user = newUser()
-    val key = fen("late-node")
+    val key = fresh()
     val response =
       store.push(
         user,
@@ -375,15 +377,15 @@ internal class TestSyncStorePush {
       )
     response.rejected shouldHaveSize 1
     response.rejected.single().kind shouldBe "node"
-    response.rejected.single().id shouldBe key
+    response.rejected.single().id shouldBe key.toFen()
     storedNode(user, key) shouldBe null
   }
 
   @Test
   fun aNewerEdgeReplacesTheOlderOne() = runTest {
     val user = newUser()
-    val origin = fen("o")
-    val destination = fen("d")
+    val origin = fresh()
+    val destination = fresh()
     val first = edge(origin, destination, isGood = true, at = serverNow, seq = 1)
     store.push(
       user,
@@ -408,8 +410,8 @@ internal class TestSyncStorePush {
   @Test
   fun anEdgeBeyondTheToleranceIsRefusedAndNotStored() = runTest {
     val user = newUser()
-    val origin = fen("late-o")
-    val destination = fen("late-d")
+    val origin = fresh()
+    val destination = fresh()
     val late =
       edge(
         origin,
@@ -426,16 +428,16 @@ internal class TestSyncStorePush {
       )
     response.rejected shouldHaveSize 1
     response.rejected.single().kind shouldBe "edge"
-    response.rejected.single().id shouldBe "$origin|$destination"
+    response.rejected.single().id shouldBe "${origin.toFen()}|${destination.toFen()}"
     storedEdge(user, late) shouldBe null
   }
 
   @Test
   fun allThreeResourcesApplyInOnePush() = runTest {
     val user = newUser()
-    val key = fen("mixed-node")
-    val origin = fen("mixed-o")
-    val destination = fen("mixed-d")
+    val key = fresh()
+    val origin = fresh()
+    val destination = fresh()
     val theEdge = edge(origin, destination, isGood = true, at = serverNow)
     store.push(
       user,
@@ -488,8 +490,8 @@ internal class TestSyncStorePush {
   @Test
   fun pushingAnEdgeRepertoireTagRoundTripsThroughPull() = runTest {
     val user = newUser()
-    val origin = fen("tag-o")
-    val destination = fen("tag-d")
+    val origin = fresh()
+    val destination = fresh()
     val theEdge = edge(origin, destination, isGood = true, at = serverNow)
     val tag =
       EdgeRepertoireTagSyncRow(
@@ -524,8 +526,8 @@ internal class TestSyncStorePush {
   @Test
   fun aTagNamingAnEdgeTheServerHasNeverSeenInternsIt() = runTest {
     val user = newUser()
-    val origin = fen("orphan-o")
-    val destination = fen("orphan-d")
+    val origin = fresh()
+    val destination = fresh()
     val tag =
       EdgeRepertoireTagSyncRow(
         origin = origin,
@@ -574,8 +576,8 @@ internal class TestSyncStorePush {
       )
     val tag =
       EdgeRepertoireTagSyncRow(
-        origin = fen("mark-o"),
-        destination = fen("mark-d"),
+        origin = fresh(),
+        destination = fresh(),
         repertoireId = "london",
         move = "d4",
         isGood = true,
@@ -597,8 +599,8 @@ internal class TestSyncStorePush {
     val user = newUser()
     val good =
       EdgeRepertoireTagSyncRow(
-        origin = fen("remark-o"),
-        destination = fen("remark-d"),
+        origin = fresh(),
+        destination = fresh(),
         repertoireId = "london",
         move = "d4",
         isGood = true,

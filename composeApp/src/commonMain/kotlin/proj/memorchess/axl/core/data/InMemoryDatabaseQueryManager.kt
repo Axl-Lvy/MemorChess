@@ -75,17 +75,15 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       )
   }
 
-  override suspend fun getNodesPage(cursor: String?, limit: Int): NodesPage {
+  override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     // Sorting the whole map is fine for this in memory store; disk backends use a bounded query.
     val page =
       live()
-        .filter {
-          cursor == null || PositionKeyCodec.ORDER.compare(it.positionKey, PositionKey(cursor)) > 0
-        }
-        .sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+        .filter { cursor == null || PositionKey.ORDER.compare(it.positionKey, cursor) > 0 }
+        .sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
         .take(limit)
-    val nextCursor = if (page.size == limit) page.last().positionKey.value else null
+    val nextCursor = if (page.size == limit) page.last().positionKey else null
     return NodesPage(page, nextCursor)
   }
 

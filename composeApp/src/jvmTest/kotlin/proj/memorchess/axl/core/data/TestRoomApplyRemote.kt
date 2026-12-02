@@ -15,6 +15,9 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.SyncJobStore
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestSettings
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
 
 /** Room-backed coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]. */
 class TestRoomApplyRemote {
@@ -39,9 +42,9 @@ class TestRoomApplyRemote {
 
   private fun cardState() = CardState(now, null, null, 0.0, 0.0, 0, 0)
 
-  private fun node(key: String, deviceSeq: Long = 1L) =
+  private fun node(key: PositionKey, deviceSeq: Long = 1L) =
     DataNode(
-      positionKey = PositionKey(key),
+      positionKey = key,
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = cardState(),
       updatedAt = now,
@@ -51,19 +54,19 @@ class TestRoomApplyRemote {
 
   @Test
   fun applyRemoteNodeWritesWithoutQueuingOutbox() = runTest {
-    manager.applyRemoteNode(node("a"))
+    manager.applyRemoteNode(node(AFTER_E4))
 
-    manager.getPosition(PositionKey("a")) shouldBe node("a")
+    manager.getPosition(AFTER_E4) shouldBe node(AFTER_E4)
     manager.getOutbox() shouldBe emptyList()
   }
 
   @Test
   fun applyRemoteNodePreservesExistingMoves() = runTest {
-    manager.insertNodes(node("a"), node("b"))
+    manager.insertNodes(node(AFTER_E4), node(AFTER_E4_E5))
     manager.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -71,34 +74,34 @@ class TestRoomApplyRemote {
       ),
     )
 
-    manager.applyRemoteNode(node("a", deviceSeq = 2L))
+    manager.applyRemoteNode(node(AFTER_E4, deviceSeq = 2L))
 
-    manager.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
+    manager.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
   }
 
   @Test
   fun getPositionIncludingDeletedReturnsATombstone() = runTest {
-    manager.insertNodes(node("a"))
+    manager.insertNodes(node(AFTER_E4))
     manager.deletePosition(
-      PositionKey("a"),
+      AFTER_E4,
       originDevice = DeviceId("d"),
       deviceSeq = DeviceSeq(2L),
       updatedAt = now,
     )
 
-    manager.getPosition(PositionKey("a")) shouldBe null
-    manager.getPositionIncludingDeleted(PositionKey("a"))?.isDeleted shouldBe true
+    manager.getPosition(AFTER_E4) shouldBe null
+    manager.getPositionIncludingDeleted(AFTER_E4)?.isDeleted shouldBe true
   }
 
   @Test
   fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
-    manager.applyRemoteNode(node("a"))
-    manager.applyRemoteNode(node("b"))
+    manager.applyRemoteNode(node(AFTER_E4))
+    manager.applyRemoteNode(node(AFTER_E4_E5))
 
     manager.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -106,21 +109,20 @@ class TestRoomApplyRemote {
       ),
     )
 
-    manager.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
-    manager.getPosition(PositionKey("b"))!!.previousAndNextMoves.previousMoves.keys shouldBe
-      setOf("e4")
+    manager.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
+    manager.getPosition(AFTER_E4_E5)!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
     manager.getOutbox() shouldBe emptyList()
   }
 
   @Test
   fun aMoveKeepsItsOwnAndEffectiveMarkings() = runTest {
     val db = manager
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = null,
@@ -130,7 +132,7 @@ class TestRoomApplyRemote {
 
     db.applyRemoteMove(move)
 
-    val stored = db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.getValue("e4")
+    val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isGood shouldBe true
     stored.ownIsGood shouldBe null
   }
@@ -138,12 +140,12 @@ class TestRoomApplyRemote {
   @Test
   fun aSoftDeletedMoveLosesItsManualHold() = runTest {
     val db = manager
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = true,
@@ -152,14 +154,10 @@ class TestRoomApplyRemote {
       ),
     )
 
-    db.deleteMove(PositionKey("a"), "e4", DeviceId("d"), DeviceSeq(2L), now)
+    db.deleteMove(AFTER_E4, "e4", DeviceId("d"), DeviceSeq(2L), now)
 
     val stored =
-      db
-        .getPositionIncludingDeleted(PositionKey("a"))!!
-        .previousAndNextMoves
-        .nextMoves
-        .getValue("e4")
+      db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isDeleted shouldBe true
     stored.ownIsGood shouldBe null
   }
@@ -169,8 +167,8 @@ class TestRoomApplyRemote {
     val db = manager
     val tag =
       DataEdgeRepertoireTag(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         repertoireId = "london",
         move = "d4",
         isGood = false,
@@ -181,7 +179,7 @@ class TestRoomApplyRemote {
 
     db.applyRemoteTag(tag)
 
-    db.getTagIncludingDeleted(PositionKey("a"), PositionKey("b"), "london") shouldBe tag
+    db.getTagIncludingDeleted(AFTER_E4, AFTER_E4_E5, "london") shouldBe tag
   }
 
   @Test
@@ -206,9 +204,9 @@ class TestRoomApplyRemote {
   @Test
   fun getTagsTouchingReturnsLiveTagsFromOrToAPosition() = runTest {
     val db = manager
-    val a = PositionKey("a")
-    val b = PositionKey("b")
-    val c = PositionKey("c")
+    val a = AFTER_E4
+    val b = AFTER_E4_E5
+    val c = AFTER_E4_E5_NF3
     db.applyRemoteTag(
       DataEdgeRepertoireTag(
         a,

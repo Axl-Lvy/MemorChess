@@ -18,7 +18,6 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.MoveEntity
 import proj.memorchess.axl.core.data.NodeEntityDao
 import proj.memorchess.axl.core.data.NodeWithMoves
-import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
@@ -102,8 +101,8 @@ class TestNodeEntitiesDataBase {
     game.playSanMove("e4")
     val linkMove =
       MoveEntity(
-        PositionKeyCodec.encode(rootPositionKey),
-        PositionKeyCodec.encode(game.toPositionKey()),
+        rootPositionKey.toBytes(),
+        game.toPositionKey().toBytes(),
         "e4",
         true,
       )
@@ -131,7 +130,7 @@ class TestNodeEntitiesDataBase {
       nodeEntityDao.insertNodeAndMoves(listOf(NodeWithMoves.convertToEntity(rootNode)))
       nodeEntityDao.insertNodeAndMoves(listOf(NodeWithMoves.convertToEntity(childNode)))
       nodeEntityDao.softDeleteNode(
-        PositionKeyCodec.encode(childNode.positionKey),
+        childNode.positionKey.toBytes(),
         now,
         identity.originDevice.value,
         identity.nextDeviceSeq().value,

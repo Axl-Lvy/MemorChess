@@ -8,6 +8,13 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_NF6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
 
 /**
  * A stored depth follows the shortest live path from the start when a [TreeStore] write cuts it.
@@ -15,13 +22,13 @@ import proj.memorchess.axl.test_util.testTreeStore
 class TestTreeStoreDepth {
 
   private val start = PositionKey.START_POSITION
-  private val a = PositionKey("a b K")
-  private val b = PositionKey("b w K")
-  private val c = PositionKey("c b K")
-  private val shortcut = PositionKey("shortcut b K")
-  private val target = PositionKey("target w K")
-  private val child = PositionKey("child b K")
-  private val grandchild = PositionKey("grandchild w K")
+  private val a = AFTER_E4
+  private val b = AFTER_E4_E5
+  private val c = AFTER_E4_E5_NF3
+  private val shortcut = AFTER_D4
+  private val target = AFTER_D4_D5
+  private val child = AFTER_C4
+  private val grandchild = AFTER_D4_NF6
 
   private suspend fun InMemoryDatabaseQueryManager.depthOf(key: PositionKey): Int? =
     getPosition(key)?.depth

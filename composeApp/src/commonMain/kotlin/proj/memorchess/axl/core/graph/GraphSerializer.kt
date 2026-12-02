@@ -5,17 +5,17 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 
 /**
  * Serializes an opening graph to a deterministic, tab separated text format and back. The format is
- * a node section and an edge section separated by a blank line.
+ * a version line, then a node section and an edge section separated by a blank line.
  */
 object GraphSerializer {
 
+  private const val VERSION_LINE = "memorchess-graph 2"
   private const val TAB = "\t"
   private const val SECTION_SEPARATOR = "\n\n"
   private const val GOOD = "+"
@@ -28,7 +28,7 @@ object GraphSerializer {
   /** Serializes the live [nodes] to text. */
   fun serialize(nodes: List<DataNode>): String {
     val liveNodes = nodes.filter { !it.isDeleted }
-    val sorted = liveNodes.sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+    val sorted = liveNodes.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     val indexByKey = buildMap { sorted.forEachIndexed { i, node -> put(node.positionKey, i + 1) } }
 
     val nodeLines = sorted.mapIndexed { i, node -> nodeLine(i + 1, node) }
@@ -40,13 +40,17 @@ object GraphSerializer {
     }
     val edgeLines = sortEdges(edges).map { it.toLine() }
 
-    return nodeLines.joinToString("\n") + SECTION_SEPARATOR + edgeLines.joinToString("\n")
+    return VERSION_LINE +
+      "\n" +
+      nodeLines.joinToString("\n") +
+      SECTION_SEPARATOR +
+      edgeLines.joinToString("\n")
   }
 
   /**
    * Same output as [serialize], but reads the graph page by page so it never holds every row at
-   * once. The output is byte identical because [PositionKeyCodec.ORDER] matches [serialize]'s sort,
-   * so the page counter assigns the same indices.
+   * once. The output is byte identical because [PositionKey.ORDER] matches [serialize]'s sort, so
+   * the page counter assigns the same indices.
    *
    * @param pageSize Maximum rows per page. Must be strictly positive.
    * @param pageProducer Bounded page source, typically
@@ -55,7 +59,7 @@ object GraphSerializer {
    */
   suspend fun serializeStreaming(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
   ): String {
     require(pageSize > 0) { "pageSize must be strictly positive, was $pageSize" }
 
@@ -80,16 +84,16 @@ object GraphSerializer {
     }
     val edgeLines = sortEdges(edges).joinToString("\n") { it.toLine() }
 
-    return nodeLines.toString() + SECTION_SEPARATOR + edgeLines
+    return "$VERSION_LINE\n$nodeLines$SECTION_SEPARATOR$edgeLines"
   }
 
   /** Calls [block] on every page, in order. */
   private suspend inline fun forEachPage(
     pageSize: Int,
-    pageProducer: suspend (cursor: String?, limit: Int) -> NodesPage,
+    pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
     block: (NodesPage) -> Unit,
   ) {
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = pageProducer(cursor, pageSize)
       block(page)
@@ -102,7 +106,7 @@ object GraphSerializer {
     val card = node.cardState
     return listOf(
         index,
-        node.positionKey.value,
+        node.positionKey.toBase64(),
         node.depth,
         card.dueDate,
         card.lastReview?.toString() ?: NULL_TOKEN,
@@ -150,7 +154,10 @@ object GraphSerializer {
    * @throws IllegalArgumentException on malformed input.
    */
   fun parse(text: String): ParsedGraph {
-    val sections = text.split(SECTION_SEPARATOR)
+    require(text.substringBefore("\n") == VERSION_LINE) {
+      "Expected the first line to be '$VERSION_LINE'"
+    }
+    val sections = text.substringAfter("\n").split(SECTION_SEPARATOR)
     require(sections.size == 2) { "Expected two sections separated by a blank line" }
 
     val nodeSection = sections[0].trim()
@@ -182,7 +189,7 @@ object GraphSerializer {
         put(
           index,
           NodeEntry(
-            positionKey = PositionKey(parts[1]),
+            positionKey = keyOf(parts[1]),
             depth = parts[2].toInt(),
             cardState = cardState,
             updatedAt = Instant.parse(parts[11]),
@@ -191,6 +198,10 @@ object GraphSerializer {
       }
     }
   }
+
+  /** The key [raw] holds, as [PositionKey.toBase64] writes it. */
+  private fun keyOf(raw: String): PositionKey =
+    requireNotNull(PositionKey.fromBase64OrNull(raw)) { "'$raw' is not a valid position key" }
 
   private fun parseEdgeLines(section: String, nodeEntries: Map<Int, NodeEntry>): List<ParsedEdge> {
     if (section.isEmpty()) return emptyList()

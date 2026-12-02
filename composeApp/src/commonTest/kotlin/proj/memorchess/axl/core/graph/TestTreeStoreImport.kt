@@ -11,6 +11,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceIdentity
@@ -19,13 +20,15 @@ import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.core.sync.toNodeSyncRow
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
 
 /** Tests for [TreeStore.importGraph], which persists a file written by [GraphSerializer]. */
 class TestTreeStoreImport {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB b K")
+  private val posA = GameEngine.afterMove(start, "e4").toPositionKey()
+  private val posB = AFTER_D4
 
   /** The device that wrote the file, which an import must not keep. */
   private val fileDevice = DeviceId("file-device")
@@ -128,7 +131,7 @@ class TestTreeStoreImport {
   fun importGraphOutboxEntriesSortAfterThisDevicesEarlierRealWrites() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    val posD = PositionKey("posD b K")
+    val posD = AFTER_C4
     store.addMove(from = start, move = "d4", to = posD, isGood = true, fromDepth = 0)
     val beforeImport = database.getOutbox().maxOf { it.deviceSeq.value }
 

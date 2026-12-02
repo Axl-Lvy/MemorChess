@@ -4,9 +4,9 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 
 ## Position identity
 
-[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. Its value is a cropped FEN: the board, the side to move, the castling rights, and sometimes the en passant square. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) builds it.
+[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. It holds a packed position: the board, the side to move, the castling rights, and sometimes the en passant square. `toFen()` writes it as a cropped FEN, and `toString()` returns the same text. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) builds it.
 
-| Moves | Full FEN | `PositionKey` |
+| Moves | Full FEN | `PositionKey.toFen()` |
 |---|---|---|
 | (start) | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
 | 1.Nf3 Nf6 2.Ng1 Ng8 | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
@@ -17,18 +17,32 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 - After 1.e4 d5, no white pawn stands on c5 or e5. The key drops `d6`.
 - After 1.e4 Nf6 2.e5 d5, the white pawn on e5 can take en passant. The key keeps `d6`. The check does not test that the capture is legal, so a pinned pawn still keeps the square.
 
-Only `GameEngine.toPositionKey()` produces the cropped form. The `PositionKey` type enforces nothing: its constructor takes any string. For example, `PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")` is a second start node, separate from the real one. Code that reads FENs from outside must go through `GameEngine`.
+### The packed form
 
-`PositionKey.validateAndCreateOrNull` checks only that `GameEngine` can load the string. It does not check that the string is cropped, so the example above passes. The boundaries check keys as follows:
+[`PackedPosition`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PackedPosition.kt) defines the layout. `toBytes()` writes an 8-byte occupancy bitboard, big-endian, then one 4-bit code per occupied square from a1 to h8. Codes 0 to 11 are the pieces `PpNnBbRrQqKk`. Code 12 is a pawn that can be taken en passant, 13 and 14 are a white and a black rook that keeps its castling right, and 15 is the black king when black is to move. The start position takes 24 bytes. `PositionKey.ORDER` sorts keys in the unsigned order of these bytes.
+
+Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, no pawn stands on rank 1 or 8, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it. `GameEngine` can load every key. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
+
+- `PositionKey.parseOrNull(fen)` accepts a full or a cropped FEN and returns its key, or `null` for an invalid FEN. It drops the move counters, a castling right whose rook is not on its corner, and an en passant square that no pawn can capture on.
+- `PositionKey.fromBytesOrNull(bytes)` returns the key of bytes that `toBytes()` wrote, or `null` for bytes that break an invariant.
+
+The boundaries check keys as follows:
 
 | Boundary | Check |
 |---|---|
-| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `to` must equal `GameEngine.toPositionKey()`, and each `from` must link back to the start. |
-| Client, repertoire install and deep links | Valid FEN only, through `validateAndCreateOrNull`. |
-| Sync, on the client and on the server | None. The server stores any string that a client pushes. |
-| Local database, outbox, `GraphSerializer` | None. These paths read keys that the app wrote. |
+| Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must link back to the start, each move must be legal from `from`, and each `to` must equal `GameEngine.toPositionKey()`. A key that does not decode fails the request with `400 Bad Request`. |
+| Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Valid key. The move list decodes into `PositionKey`s, so a key that does not decode fails the whole download. A move that does not connect to the start fails the whole install. |
+| Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Valid key. A file without the version line, or a key that `fromBase64OrNull` refuses, fails the import with the invalid-file dialog. |
+| Client, Explore deep link | Valid key. The `position` argument holds `toBase64()`. A value that `fromBase64OrNull` refuses opens Explore at the start. |
+| Sync push and pull (`PositionKeySerializer`) | Valid key. Decoding base64url text that `fromBase64OrNull` refuses throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
+| Local databases | Valid bytes. A mapper that reads bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
+| Server database | Valid bytes. A row whose bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
 
-`PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store it in a packed binary form. See [Database schemas](database.md#how-a-position-is-stored-locally).
+### Export files
+
+`GraphSerializer` writes the export file. Its first line is `memorchess-graph 2`. A tab-separated node section follows, then a blank line, then a tab-separated edge section. The second field of a node line is the key as `toBase64()`. The import refuses a file with any other first line, so a file from an older build fails with the invalid-file dialog instead of a wrong graph.
+
+`PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store `toBytes()`. See [Database schemas](database.md#how-a-position-is-stored-locally).
 
 ## Nodes and edges
 
