@@ -106,7 +106,8 @@ internal class TestSyncCodec {
 
   @Test
   fun positionKeysEncodeAsBase64() {
-    SYNC_JSON.encodeToString(node) shouldContain "\"positionKey\":\"${node.positionKey.toBase64()}\""
+    SYNC_JSON.encodeToString(node) shouldContain
+      "\"positionKey\":\"${node.positionKey.toBase64()}\""
   }
 
   @Test

@@ -21,7 +21,7 @@ internal data class EdgeIdentity(
  * transactions take locks in one order and cannot deadlock.
  */
 internal fun Connection.resolvePositionIds(
-  keys: Collection<PositionKey>
+  keys: Collection<PositionKey>,
 ): Map<PositionKey, Long> {
   val distinct = keys.toSortedSet(PositionKey.ORDER)
   if (distinct.isEmpty()) return emptyMap()
@@ -56,7 +56,7 @@ internal fun Connection.resolveEdgeIds(edges: Collection<EdgeIdentity>): Map<Edg
   val distinct =
     edges.toSortedSet(
       compareBy<EdgeIdentity, PositionKey>(PositionKey.ORDER) { it.origin }
-        .thenBy(PositionKey.ORDER) { it.destination }
+        .thenBy(PositionKey.ORDER) { it.destination },
     )
   if (distinct.isEmpty()) return emptyMap()
 

@@ -1403,15 +1403,15 @@ private fun <I> countStoredAmong(
   type: String,
   param: (I) -> Any,
 ): (Connection, UserId, List<I>) -> Int = { connection, userId, keys ->
-    connection.prepareStatement(sql).use { statement ->
-      statement.setString(1, userId.value)
-      statement.setArray(2, connection.sqlArray(type, keys.map(param)))
-      statement.executeQuery().use { rows ->
-        rows.next()
-        rows.getInt(1)
-      }
+  connection.prepareStatement(sql).use { statement ->
+    statement.setString(1, userId.value)
+    statement.setArray(2, connection.sqlArray(type, keys.map(param)))
+    statement.executeQuery().use { rows ->
+      rows.next()
+      rows.getInt(1)
     }
   }
+}
 
 /**
  * Counts in one query, [sql] taking one array per entry of [partsOf], typed by [types], then the
@@ -1537,14 +1537,12 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
 internal fun EdgeSyncRow.edgeId(): String = "$origin|$destination"
 
 /** Stable identifier for a tag in a rejection report. */
-internal fun EdgeRepertoireTagSyncRow.tagId(): String =
-  "$origin|$destination|$repertoireId"
+internal fun EdgeRepertoireTagSyncRow.tagId(): String = "$origin|$destination|$repertoireId"
 
 /** The shared identity this edge interns to. */
 private fun EdgeSyncRow.identity() = EdgeIdentity(origin, destination, move)
 
-private fun EdgeRepertoireTagSyncRow.identity() =
-  EdgeIdentity(origin, destination, move)
+private fun EdgeRepertoireTagSyncRow.identity() = EdgeIdentity(origin, destination, move)
 
 private fun clockRefusal(kind: String, id: String) =
   RejectedRow(

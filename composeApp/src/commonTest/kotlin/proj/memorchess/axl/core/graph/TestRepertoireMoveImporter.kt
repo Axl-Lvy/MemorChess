@@ -8,7 +8,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataNode
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.engine.GameEngine
@@ -42,12 +41,7 @@ class TestRepertoireMoveImporter {
   }
 
   private suspend fun isGoodOf(move: RepertoireMove): Boolean? =
-    database
-      .getPosition(move.from)
-      ?.previousAndNextMoves
-      ?.nextMoves
-      ?.get(move.move)
-      ?.isGood
+    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.isGood
 
   private suspend fun isLive(move: RepertoireMove): Boolean =
     database
@@ -113,12 +107,7 @@ class TestRepertoireMoveImporter {
     importer.import(listOf(e4), repertoireId = "a")
 
     assertNull(
-      database
-        .getPosition(e4.from)!!
-        .previousAndNextMoves
-        .nextMoves
-        .getValue("e4")
-        .ownIsGood,
+      database.getPosition(e4.from)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
     )
   }
 
@@ -132,8 +121,7 @@ class TestRepertoireMoveImporter {
     moves.forEach {
       assertEquals(
         true,
-        "italian" in
-          tagStore.tagsFor(it.from, it.to),
+        "italian" in tagStore.tagsFor(it.from, it.to),
       )
     }
   }
@@ -234,9 +222,7 @@ class TestRepertoireMoveImporter {
 
     val depths = moves.depthsFromStart()
     depths.size shouldBeGreaterThan OpeningTree.MAX_CACHE_NODES
-    depths.mapValues { (key, _) ->
-      database.getPosition(key)?.depth
-    } shouldBe depths
+    depths.mapValues { (key, _) -> database.getPosition(key)?.depth } shouldBe depths
   }
 
   @Test
