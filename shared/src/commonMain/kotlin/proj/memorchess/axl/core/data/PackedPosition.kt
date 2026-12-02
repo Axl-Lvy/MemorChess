@@ -148,6 +148,8 @@ internal object PackedPosition {
     for (square in 0 until 64) {
       when (codes[square]) {
         EMPTY -> continue
+        WHITE_PAWN,
+        BLACK_PAWN -> if (square < 8 || square >= 56) return null
         WHITE_KING -> whiteKings++
         BLACK_KING,
         BLACK_KING_TO_MOVE -> blackKings++
