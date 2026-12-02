@@ -143,16 +143,18 @@ private fun <T : JsAny> JsArray<*>.toList(): List<T> {
   return result
 }
 
-/** Stores [this] as its [PositionKeyCodec] bytes, a binary IndexedDB key. */
+/** Stores [this] as its [PositionKey.toBytes] bytes, a binary IndexedDB key. */
 private fun PositionKey.toJsKey(): Uint8Array {
-  val bytes = PositionKeyCodec.encode(this)
+  val bytes = this.toBytes()
   val array = Uint8Array(bytes.size)
   for (i in bytes.indices) array[i] = bytes[i]
   return array
 }
 
 private fun Uint8Array.toPositionKey(): PositionKey =
-  PositionKeyCodec.decode(ByteArray(length) { this[it] })
+  checkNotNull(PositionKey.fromBytesOrNull(ByteArray(length) { this[it] })) {
+    "corrupt position key"
+  }
 
 private fun JsMoveEntity.toDataMove(): DataMove =
   DataMove(
@@ -526,14 +528,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     database.writeTransaction(MOVES_STORE) { objectStore(MOVES_STORE).put(move.toJsMoveEntity()) }
   }
 
-  override suspend fun getNodesPage(cursor: String?, limit: Int): NodesPage {
+  override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     val database = db()
     return database.transaction(NODES_STORE, MOVES_STORE) {
       val nodesStore = objectStore(NODES_STORE)
       val movesStore = objectStore(MOVES_STORE)
       // Open lower bound: the page starts strictly after the cursor.
-      val range = cursor?.let { lowerBound(PositionKey(it).toJsKey(), open = true) }
+      val range = cursor?.let { lowerBound(it.toJsKey(), open = true) }
       val live = mutableListOf<JsNodeEntity>()
       nodesStore
         .openCursor(range, Cursor.Direction.Next)
@@ -556,7 +558,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           nextMoves = nextMoves.map { it.toDataMove() },
         )
       }
-      val nextCursor = if (nodes.size == limit) nodes.last().positionKey.value else null
+      val nextCursor = if (nodes.size == limit) nodes.last().positionKey else null
       NodesPage(nodes, nextCursor)
     }
   }

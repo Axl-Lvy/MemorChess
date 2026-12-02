@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -19,6 +20,7 @@ import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.CountingDataSource
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStorePushBatching {
 
@@ -32,7 +34,11 @@ internal class TestSyncStorePushBatching {
     return user
   }
 
-  private fun fen(prefix: String, i: Int) = "fen-$prefix-$i"
+  // A prefix names the same keys on every call, so a repeated request updates the same rows.
+  private val keysByPrefix = mutableMapOf<String, List<PositionKey>>()
+
+  private fun fen(prefix: String, i: Int): PositionKey =
+    keysByPrefix.getOrPut(prefix) { unused(KEYS_PER_PREFIX) }[i - 1]
 
   private fun requestOf(
     prefix: String,
@@ -199,6 +205,7 @@ internal class TestSyncStorePushBatching {
 
     /** Kept under the per user repertoire cap, unlike the other resources. */
     const val REPERTOIRES = 100
+    const val KEYS_PER_PREFIX = 800
 
     /** Far below what a per-row loop needs, loose enough to survive refactors. */
     const val STATEMENT_BUDGET = 60

@@ -7,10 +7,20 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlin.test.Test
+import org.koin.mp.KoinPlatform
+import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.engine.ChessPiece
+import proj.memorchess.axl.core.engine.PieceKind
+import proj.memorchess.axl.core.engine.Player
+import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.ui.assertNodeWithTagExists
+import proj.memorchess.axl.ui.assertTileContainsPiece
+import proj.memorchess.axl.ui.assertTileIsEmpty
 import proj.memorchess.axl.ui.pages.REPERTOIRE_VIEW_TEST_TAG
 import proj.memorchess.axl.ui.theme.AppTheme
+import proj.memorchess.axl.ui.waitUntilBoardAppears
 
 /**
  * Renders the real [Router] and drives tab, push and pop navigation with a real
@@ -68,6 +78,19 @@ internal class TestRouterRendering : TestWithKoin() {
     navController.navigate(Route.ExploreRoute.DEFAULT)
     waitForIdle()
     assertNodeWithTagExists(Route.ExploreRoute.DEFAULT.getLabel())
+  }
+
+  @Test
+  fun aDeepLinkToAStoredPositionOpensItOnTheBoard() = runTestFromSetup { navController ->
+    KoinPlatform.getKoin()
+      .get<TreeStore>()
+      .addMove(PositionKey.START_POSITION, "e4", AFTER_E4, isGood = true, fromDepth = 0)
+
+    navController.navigate(Route.ExploreRoute.from(AFTER_E4))
+    waitUntilBoardAppears()
+
+    assertTileContainsPiece("e4", ChessPiece(PieceKind.PAWN, Player.WHITE))
+    assertTileIsEmpty("e2")
   }
 
   @Test

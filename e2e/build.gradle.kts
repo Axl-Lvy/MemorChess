@@ -16,6 +16,7 @@ dependencies {
   testImplementation(projects.composeApp)
   testImplementation(testFixtures(projects.server))
   testImplementation(projects.shared)
+  testImplementation(projects.testPositions)
   testImplementation(libs.kotlin.test)
   testImplementation(libs.kotest.assertions)
   testImplementation(libs.kotlinx.coroutines.core)

@@ -1,16 +1,22 @@
 package proj.memorchess.axl.core.sync
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.InvalidPositionKeyException
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 internal class TestSyncCodec {
 
   private val node =
     NodeSyncRow(
-      positionKey = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
+      positionKey = START,
       dueDate = Instant.parse("2026-09-03T10:15:30Z"),
       lastReview = Instant.fromEpochMilliseconds(0),
       firstReview = null,
@@ -28,8 +34,8 @@ internal class TestSyncCodec {
 
   private val edge =
     EdgeSyncRow(
-      origin = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq",
-      destination = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq",
+      origin = START,
+      destination = AFTER_E4,
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -62,8 +68,8 @@ internal class TestSyncCodec {
 
   private val tag =
     EdgeRepertoireTagSyncRow(
-      origin = "startpos",
-      destination = "posA",
+      origin = START,
+      destination = AFTER_E4,
       repertoireId = "italian-game",
       move = "Nf3",
       isGood = false,
@@ -96,6 +102,37 @@ internal class TestSyncCodec {
     val tombstone = edge.copy(isDeleted = true)
     val text = SYNC_JSON.encodeToString(tombstone)
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text) shouldBe tombstone
+  }
+
+  @Test
+  fun positionKeysEncodeAsBase64() {
+    SYNC_JSON.encodeToString(node) shouldContain
+      "\"positionKey\":\"${node.positionKey.toBase64()}\""
+  }
+
+  @Test
+  fun malformedBase64IsRefused() {
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), "%%%")
+
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+      .message shouldBe "'%%%' is not a valid position key"
+  }
+
+  @Test
+  fun truncatedBytesAreRefused() {
+    val truncated =
+      Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        .encode(PositionKey.START_POSITION.toBytes().copyOf(23))
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), truncated)
+
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+  }
+
+  @Test
+  fun aFenKeyIsRefused() {
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), START.toFen())
+
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
   }
 
   @Test
@@ -226,7 +263,7 @@ internal class TestSyncCodec {
   @Test
   fun unknownFieldsAreTolerated() {
     val text =
-      """{"origin":"a","destination":"b","move":"e4","isGood":true,"isDeleted":false,""" +
+      """{"origin":"${START.toBase64()}","destination":"${AFTER_E4.toBase64()}","move":"e4","isGood":true,"isDeleted":false,""" +
         """"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-b","deviceSeq":3,""" +
         """"futureField":7}"""
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text).move shouldBe "e4"

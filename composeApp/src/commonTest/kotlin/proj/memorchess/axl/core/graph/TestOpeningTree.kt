@@ -4,21 +4,24 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 /** Behavioural tests for the demand paged graph, driven through [TreeStore]. */
 class TestOpeningTree {
 
-  private val startPos = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
-  private val posC = PositionKey("posC b K")
+  private val startPos = START
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
+  private val posC = AFTER_E4_E5_NF3
 
   @Test
   fun computeStateWithEmptyIncoming() = runTest {

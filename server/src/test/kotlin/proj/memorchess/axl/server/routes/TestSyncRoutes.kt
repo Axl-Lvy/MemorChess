@@ -9,6 +9,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -20,10 +21,12 @@ import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.core.sync.EdgeRepertoireTagSyncRow
 import proj.memorchess.axl.core.sync.EdgeSyncRow
 import proj.memorchess.axl.core.sync.NodeSyncRow
 import proj.memorchess.axl.core.sync.RejectionCode
@@ -43,6 +46,8 @@ import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.sync.SyncStore
 import proj.memorchess.axl.server.syncModule
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestSyncRoutes {
 
@@ -174,6 +179,78 @@ class TestSyncRoutes {
     response.rejected.single().code shouldBe RejectionCode.CLOCK_TOO_FAR_AHEAD
     response.rejected.single().id shouldBe "theme"
   }
+
+  @Test
+  fun `refuses a push with a malformed key`() = withServer { client, token ->
+    val request =
+      SyncPushRequest(
+        listOf(node(START), node(AFTER_E4)),
+        emptyList(),
+        emptyList(),
+        device = DeviceId(DEVICE),
+      )
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toBase64()}\"", "\"%%%\"")
+
+    val response = client.pushRaw(token, body)
+
+    response.status shouldBe HttpStatusCode.BadRequest
+    SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
+      "'%%%' is not a valid position key"
+    SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+      .nodes shouldHaveSize 0
+  }
+
+  @Test
+  fun `refuses a whole push whose tag key is a FEN`() = withServer { client, token ->
+    val fen = AFTER_E4.toFen()
+    val request =
+      SyncPushRequest(
+        listOf(node(START)),
+        emptyList(),
+        emptyList(),
+        tags = listOf(tag(START, AFTER_E4)),
+        device = DeviceId(DEVICE),
+      )
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toBase64()}\"", "\"$fen\"")
+
+    val response = client.pushRaw(token, body)
+
+    response.status shouldBe HttpStatusCode.BadRequest
+    SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
+      "'$fen' is not a valid position key"
+    SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+      .tags shouldHaveSize 0
+  }
+
+  private suspend fun HttpClient.pushRaw(token: String, body: String): HttpResponse =
+    post("/v1/sync") {
+      header(HttpHeaders.Authorization, "Bearer $token")
+      contentType(ContentType.Application.Json)
+      setBody(body)
+    }
+
+  private suspend fun HttpClient.push(token: String, request: SyncPushRequest): SyncPushResponse =
+    SYNC_JSON.decodeFromString(
+      post("/v1/sync") {
+          header(HttpHeaders.Authorization, "Bearer $token")
+          contentType(ContentType.Application.Json)
+          setBody(SYNC_JSON.encodeToString(request))
+        }
+        .bodyAsText(),
+    )
+
+  private fun tag(origin: PositionKey, destination: PositionKey) =
+    EdgeRepertoireTagSyncRow(
+      origin = origin,
+      destination = destination,
+      repertoireId = "rep",
+      move = "e4",
+      isGood = true,
+      isDeleted = false,
+      updatedAt = serverNow,
+      originDevice = DeviceId(DEVICE),
+      deviceSeq = DeviceSeq(1),
+    )
 
   @Test
   fun `starts from the beginning when since is absent`() = withServer { client, token ->
@@ -332,8 +409,8 @@ class TestSyncRoutes {
     val edges =
       (1..half).map {
         EdgeSyncRow(
-          origin = "origin-$it",
-          destination = "destination-$it",
+          origin = START,
+          destination = AFTER_E4,
           move = "e4",
           isGood = true,
           isDeleted = false,
@@ -411,7 +488,7 @@ class TestSyncRoutes {
                 nodes =
                   listOf(
                     NodeSyncRow(
-                      positionKey = "fen-1",
+                      positionKey = PositionKey.START_POSITION,
                       dueDate = serverNow,
                       lastReview = null,
                       firstReview = null,
@@ -439,7 +516,7 @@ class TestSyncRoutes {
       SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).code shouldBe "quota_exceeded"
     }
 
-  private fun node(positionKey: String) =
+  private fun node(positionKey: PositionKey) =
     NodeSyncRow(
       positionKey = positionKey,
       dueDate = serverNow,
@@ -516,7 +593,7 @@ class TestSyncRoutes {
         setBody(
           SYNC_JSON.encodeToString(
             SyncPushRequest(
-              listOf(node("fen-1")),
+              listOf(node(START)),
               emptyList(),
               emptyList(),
               device = DeviceId(DEVICE),
@@ -533,7 +610,7 @@ class TestSyncRoutes {
       (erased.revision > Revision.ZERO) shouldBe true
       val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
       page.nodes shouldHaveSize 1
-      page.nodes.single().positionKey shouldBe "fen-1"
+      page.nodes.single().positionKey shouldBe PositionKey.START_POSITION
       page.nodes.single().isDeleted shouldBe true
     }
 

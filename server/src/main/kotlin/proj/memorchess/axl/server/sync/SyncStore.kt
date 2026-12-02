@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -36,6 +37,7 @@ import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
 import proj.memorchess.axl.server.db.resolveEdgeIds
 import proj.memorchess.axl.server.db.resolvePositionIds
+import proj.memorchess.axl.server.db.storedKey
 
 /** Largest number of nodes one user may own at once. Settings are exempt; see [SyncStore.push]. */
 internal const val MAX_SYNC_NODES_PER_USER: Int = 20_000
@@ -91,15 +93,13 @@ internal class SyncStore(
     request: SyncPushRequest,
     serverNow: Instant,
   ): SyncPushResponse {
-    val nodes = request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey) }
+    val nodes =
+      request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey.toString()) }
     val edges = request.edges.screenClock(serverNow) { clockRefusal("edge", it.edgeId()) }
     val settings = request.settings.screenClock(serverNow) { clockRefusal("setting", it.key) }
     val repertoires =
       request.repertoires.screenClock(serverNow) { clockRefusal("repertoire", it.id) }
-    val tags =
-      request.tags.screenClock(serverNow) {
-        clockRefusal("tag", "${it.origin}|${it.destination}|${it.repertoireId}")
-      }
+    val tags = request.tags.screenClock(serverNow) { clockRefusal("tag", it.tagId()) }
 
     val revision = inTransaction { connection ->
       connection.applyBatch(
@@ -165,7 +165,7 @@ internal class SyncStore(
       }
 
     val revisions =
-      applyAll(userId, NODES, nodes.sortedBy { it.positionKey }) {
+      applyAll(userId, NODES, nodes.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })) {
         positionIds.getValue(it.positionKey)
       } +
         applyAll(userId, EDGES, edges.sortedBy { it.edgeId() }) {
@@ -176,7 +176,7 @@ internal class SyncStore(
         applyAll(
           userId,
           TAGS,
-          tags.sortedBy { "${it.origin}|${it.destination}|${it.repertoireId}" },
+          tags.sortedBy { it.tagId() },
         ) {
           allEdgeIds.getValue(it.origin to it.destination) to it.repertoireId
         }
@@ -348,7 +348,7 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(15)) to
                   NodeSyncRow(
-                    positionKey = rows.getString(1),
+                    positionKey = storedKey(rows.getBytes(1)),
                     dueDate = rows.getTimestamp(2).toInstant().toKotlinInstant(),
                     lastReview = rows.getTimestamp(3)?.toInstant()?.toKotlinInstant(),
                     firstReview = rows.getTimestamp(4)?.toInstant()?.toKotlinInstant(),
@@ -391,8 +391,8 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(9)) to
                   EdgeSyncRow(
-                    origin = rows.getString(1),
-                    destination = rows.getString(2),
+                    origin = storedKey(rows.getBytes(1)),
+                    destination = storedKey(rows.getBytes(2)),
                     move = rows.getString(3),
                     isGood = rows.getBoolean(4),
                     isDeleted = rows.getBoolean(5),
@@ -933,8 +933,8 @@ internal class SyncStore(
               add(
                 Revision(rows.getLong(8)) to
                   EdgeRepertoireTagSyncRow(
-                    origin = rows.getString(1),
-                    destination = rows.getString(2),
+                    origin = storedKey(rows.getBytes(1)),
+                    destination = storedKey(rows.getBytes(2)),
                     repertoireId = rows.getString(3),
                     move = rows.getString(9),
                     isGood = rows.getObject(10) as Boolean?,
@@ -1331,7 +1331,7 @@ private class QuotaRule<R, I>(
 )
 
 private val NODE_QUOTA =
-  QuotaRule<NodeSyncRow, String>(
+  QuotaRule<NodeSyncRow, PositionKey>(
     noun = "node",
     table = NODES.table,
     identity = { it.positionKey },
@@ -1339,11 +1339,14 @@ private val NODE_QUOTA =
       countStoredAmong(
         "SELECT count(*) FROM user_node n JOIN position p ON p.id = n.position_id " +
           "WHERE n.user_id = ? AND p.position_key = ANY (?)",
-      ),
+        BYTEA,
+      ) {
+        it.toBytes()
+      },
   )
 
 private val EDGE_QUOTA =
-  QuotaRule<EdgeSyncRow, Pair<String, String>>(
+  QuotaRule<EdgeSyncRow, Pair<PositionKey, PositionKey>>(
     noun = "edge",
     table = EDGES.table,
     identity = { it.origin to it.destination },
@@ -1352,11 +1355,12 @@ private val EDGE_QUOTA =
         "SELECT count(*) FROM user_edge ue " +
           "JOIN move_edge e ON e.id = ue.edge_id " +
           JOIN_EDGE_ENDPOINTS +
-          "JOIN unnest(?::text[], ?::text[]) AS k(o, d) " +
+          "JOIN unnest(?::bytea[], ?::bytea[]) AS k(o, d) " +
           "ON po.position_key = k.o AND pd.position_key = k.d " +
           "WHERE ue.user_id = ?",
+        listOf(BYTEA, BYTEA),
       ) { (origin, destination) ->
-        listOf(origin, destination)
+        listOf(origin.toBytes(), destination.toBytes())
       },
   )
 
@@ -1368,11 +1372,14 @@ private val REPERTOIRE_QUOTA =
     countStored =
       countStoredAmong(
         "SELECT count(*) FROM user_repertoire WHERE user_id = ? AND repertoire_id = ANY (?)",
-      ),
+        TEXT,
+      ) {
+        it
+      },
   )
 
 private val TAG_QUOTA =
-  QuotaRule<EdgeRepertoireTagSyncRow, Triple<String, String, String>>(
+  QuotaRule<EdgeRepertoireTagSyncRow, Triple<PositionKey, PositionKey, String>>(
     noun = "tag",
     table = TAGS.table,
     identity = { Triple(it.origin, it.destination, it.repertoireId) },
@@ -1381,44 +1388,47 @@ private val TAG_QUOTA =
         "SELECT count(*) FROM user_edge_repertoire_tag t " +
           "JOIN move_edge e ON e.id = t.edge_id " +
           JOIN_EDGE_ENDPOINTS +
-          "JOIN unnest(?::text[], ?::text[], ?::text[]) AS k(o, d, r) " +
+          "JOIN unnest(?::bytea[], ?::bytea[], ?::text[]) AS k(o, d, r) " +
           "ON po.position_key = k.o AND pd.position_key = k.d AND t.repertoire_id = k.r " +
           "WHERE t.user_id = ?",
+        listOf(BYTEA, BYTEA, TEXT),
       ) { (origin, destination, repertoireId) ->
-        listOf(origin, destination, repertoireId)
+        listOf(origin.toBytes(), destination.toBytes(), repertoireId)
       },
   )
 
-/** Counts in one query, [sql] taking the user id then the text keys as an array. */
-private fun countStoredAmong(sql: String): (Connection, UserId, List<String>) -> Int =
-  { connection, userId, keys ->
-    connection.prepareStatement(sql).use { statement ->
-      statement.setString(1, userId.value)
-      statement.setArray(2, connection.createArrayOf("text", keys.toTypedArray()))
-      statement.executeQuery().use { rows ->
-        rows.next()
-        rows.getInt(1)
-      }
+/** Counts in one query, [sql] taking the user id then the [type] array of each key's [param]. */
+private fun <I> countStoredAmong(
+  sql: String,
+  type: String,
+  param: (I) -> Any,
+): (Connection, UserId, List<I>) -> Int = { connection, userId, keys ->
+  connection.prepareStatement(sql).use { statement ->
+    statement.setString(1, userId.value)
+    statement.setArray(2, connection.sqlArray(type, keys.map(param)))
+    statement.executeQuery().use { rows ->
+      rows.next()
+      rows.getInt(1)
     }
   }
+}
 
 /**
- * Counts in one query, [sql] taking one text array per entry of [partsOf], then the user id.
+ * Counts in one query, [sql] taking one array per entry of [partsOf], typed by [types], then the
+ * user id.
  *
  * Counts rows rather than identities, so it relies on the identities being distinct.
  */
 private fun <I> countStoredAmongTuples(
   sql: String,
-  partsOf: (I) -> List<String>,
+  types: List<String>,
+  partsOf: (I) -> List<Any>,
 ): (Connection, UserId, List<I>) -> Int = { connection, userId, identities ->
   val parts = identities.map(partsOf)
   connection.prepareStatement(sql).use { statement ->
-    val width = parts.first().size
+    val width = types.size
     for (column in 0 until width) {
-      statement.setArray(
-        column + 1,
-        connection.createArrayOf("text", parts.map { it[column] }.toTypedArray()),
-      )
+      statement.setArray(column + 1, connection.sqlArray(types[column], parts.map { it[column] }))
     }
     statement.setString(width + 1, userId.value)
     statement.executeQuery().use { rows ->
@@ -1427,6 +1437,15 @@ private fun <I> countStoredAmongTuples(
     }
   }
 }
+
+private const val BYTEA = "bytea"
+
+private const val TEXT = "text"
+
+/** A SQL array of [type] holding [values], which are all `ByteArray` for [BYTEA]. */
+private fun Connection.sqlArray(type: String, values: List<Any>): java.sql.Array =
+  if (type == BYTEA) createArrayOf(type, values.map { it as ByteArray }.toTypedArray())
+  else createArrayOf(type, values.toTypedArray())
 
 /** The tables holding per user rows. The shared `position` and `move_edge` are not among them. */
 private val PER_USER_TABLES =
@@ -1515,7 +1534,10 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
     )
 
 /** Stable identifier for an edge in a rejection report, matching what the client can compute. */
-private fun EdgeSyncRow.edgeId(): String = "$origin|$destination"
+internal fun EdgeSyncRow.edgeId(): String = "$origin|$destination"
+
+/** Stable identifier for a tag in a rejection report. */
+internal fun EdgeRepertoireTagSyncRow.tagId(): String = "$origin|$destination|$repertoireId"
 
 /** The shared identity this edge interns to. */
 private fun EdgeSyncRow.identity() = EdgeIdentity(origin, destination, move)

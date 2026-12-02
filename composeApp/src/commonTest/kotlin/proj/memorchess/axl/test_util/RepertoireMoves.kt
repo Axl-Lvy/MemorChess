@@ -1,6 +1,7 @@
 package proj.memorchess.axl.test_util
 
 import kotlinx.serialization.json.Json
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.RepertoireMoveList
 import proj.memorchess.axl.core.engine.GameEngine
@@ -10,14 +11,14 @@ import proj.memorchess.axl.core.pgn.PgnParser
 /** The distinct moves of every variation of [pgns], each marked good. */
 fun repertoireMovesOf(vararg pgns: String): List<RepertoireMove> {
   val moves = linkedSetOf<RepertoireMove>()
-  fun walk(from: String, node: PgnMoveNode) {
-    val engine = GameEngine(proj.memorchess.axl.core.data.PositionKey(from))
+  fun walk(from: PositionKey, node: PgnMoveNode) {
+    val engine = GameEngine(from)
     val played = engine.playSanMove(node.san)
-    val to = engine.toPositionKey().value
+    val to = engine.toPositionKey()
     moves += RepertoireMove(from, played, to, isGood = true)
     node.children.forEach { walk(to, it) }
   }
-  val start = GameEngine().toPositionKey().value
+  val start = GameEngine().toPositionKey()
   pgns.flatMap { PgnParser.parse(it) }.forEach { game -> game.moves.forEach { walk(start, it) } }
   return moves.toList()
 }
@@ -46,14 +47,14 @@ private fun buildWideRepertoireMoves(): List<RepertoireMove> {
     for (second in black + blackMore) {
       val engine = GameEngine()
       for (san in listOf(first, second)) {
-        val from = engine.toPositionKey().value
-        moves += RepertoireMove(from, engine.playSanMove(san), engine.toPositionKey().value, true)
+        val from = engine.toPositionKey()
+        moves += RepertoireMove(from, engine.playSanMove(san), engine.toPositionKey(), true)
       }
-      val from = engine.toPositionKey().value
+      val from = engine.toPositionKey()
       val reply = replies.first {
         runCatching { GameEngine(engine.toPositionKey()).playSanMove(it) }.isSuccess
       }
-      moves += RepertoireMove(from, engine.playSanMove(reply), engine.toPositionKey().value, true)
+      moves += RepertoireMove(from, engine.playSanMove(reply), engine.toPositionKey(), true)
     }
   }
   return moves.toList()
