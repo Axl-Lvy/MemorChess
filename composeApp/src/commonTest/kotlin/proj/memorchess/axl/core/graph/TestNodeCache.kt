@@ -18,6 +18,7 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.distinct
 
 /**
  * Unit tests for [NodeCache]: bounded LRU residency, single flight and the stale read contract.
@@ -30,7 +31,9 @@ class TestNodeCache {
 
   private val now = Instant.parse("2026-01-01T00:00:00Z")
 
-  private fun key(i: Int) = PositionKey("pos$i w K")
+  private val keys = distinct(OpeningTree.MAX_CACHE_NODES * 3)
+
+  private fun key(i: Int) = keys[i]
 
   private fun isolatedRow(i: Int) =
     DataNode(

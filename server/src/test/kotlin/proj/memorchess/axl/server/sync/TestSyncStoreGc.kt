@@ -7,7 +7,6 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -16,6 +15,7 @@ import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStoreGc {
 
@@ -32,9 +32,9 @@ internal class TestSyncStoreGc {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun node(suffix: String) =
+  private fun node() =
     NodeSyncRow(
-      positionKey = PositionKey("fen-${System.nanoTime()}-$suffix"),
+      positionKey = unused(1).single(),
       dueDate = now,
       lastReview = null,
       firstReview = null,
@@ -221,7 +221,7 @@ internal class TestSyncStoreGc {
     val capped = SyncStore(PostgresTestDb.dataSource(), maxNodesPerUser = 1)
     val user = PostgresTestDb.newUserId()
     capped.registerDevice(user, DEVICE_A, DevicePlatform.JVM, afterReset = false, now)
-    val doomed = node("doomed")
+    val doomed = node()
     capped.push(
       user,
       DEVICE_A,
@@ -250,7 +250,7 @@ internal class TestSyncStoreGc {
       capped.push(
         user,
         DEVICE_A,
-        SyncPushRequest(listOf(node("wanted")), emptyList(), emptyList(), device = DEVICE_A),
+        SyncPushRequest(listOf(node()), emptyList(), emptyList(), device = DEVICE_A),
         now,
       )
     }
@@ -260,7 +260,7 @@ internal class TestSyncStoreGc {
     capped.push(
       user,
       DEVICE_A,
-      SyncPushRequest(listOf(node("wanted")), emptyList(), emptyList(), device = DEVICE_A),
+      SyncPushRequest(listOf(node()), emptyList(), emptyList(), device = DEVICE_A),
       now,
     )
   }

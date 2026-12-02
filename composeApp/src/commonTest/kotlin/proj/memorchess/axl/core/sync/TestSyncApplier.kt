@@ -16,6 +16,12 @@ import proj.memorchess.axl.core.graph.TrainableProjection
 import proj.memorchess.axl.test_util.GatingDatabaseQueryManager
 import proj.memorchess.axl.test_util.testNodeCache
 import proj.memorchess.axl.test_util.testSyncApplier
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3_NC6
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 /** Tests for [SyncApplier]'s resolution of pulled rows against their local copies. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -27,13 +33,13 @@ class TestSyncApplier {
     testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
 
   private fun row(
-    key: String,
+    key: PositionKey,
     deviceSeq: Long = 1L,
     originDevice: String = "remote",
     dueDate: Instant = now,
   ) =
     NodeSyncRow(
-      positionKey = PositionKey(key),
+      positionKey = key,
       dueDate = dueDate,
       lastReview = null,
       firstReview = null,
@@ -54,19 +60,19 @@ class TestSyncApplier {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
 
-    val outcome = applier.applyNode(row("start"))
+    val outcome = applier.applyNode(row(START))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.getPosition(PositionKey("start"))?.positionKey shouldBe PositionKey("start")
+    database.getPosition(START)?.positionKey shouldBe START
   }
 
   @Test
   fun applyNodeLocalWinsSkipsTheWrite() = runTest {
     val applier = applier()
     // A local row from the same origin device as the incoming remote row, with a higher deviceSeq.
-    applier.applyNode(row("start", deviceSeq = 5L))
+    applier.applyNode(row(START, deviceSeq = 5L))
 
-    val outcome = applier.applyNode(row("start", deviceSeq = 1L))
+    val outcome = applier.applyNode(row(START, deviceSeq = 1L))
 
     outcome shouldBe ResolutionSource.LOCAL
   }
@@ -77,13 +83,13 @@ class TestSyncApplier {
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
     val laterDueDate = Instant.parse("2026-06-01T00:00:00Z")
-    applier.applyNode(row("start", deviceSeq = 1L, dueDate = now))
-    cache.resolve(PositionKey("start")) // warms the cache with the deviceSeq=1 due date
+    applier.applyNode(row(START, deviceSeq = 1L, dueDate = now))
+    cache.resolve(START) // warms the cache with the deviceSeq=1 due date
 
-    applier.applyNode(row("start", deviceSeq = 2L, dueDate = laterDueDate))
+    applier.applyNode(row(START, deviceSeq = 2L, dueDate = laterDueDate))
 
     // If the invalidation did not happen this would still read the deviceSeq=1 cached due date.
-    cache.resolve(PositionKey("start")).node?.cardState?.dueDate shouldBe laterDueDate
+    cache.resolve(START).node?.cardState?.dueDate shouldBe laterDueDate
   }
 
   @Test
@@ -91,17 +97,17 @@ class TestSyncApplier {
     val database = InMemoryDatabaseQueryManager()
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
-    applier.applyNode(row("a"))
-    applier.applyNode(row("b"))
-    cache.resolve(PositionKey("a"))
-    cache.resolve(PositionKey("b"))
+    applier.applyNode(row(AFTER_E4))
+    applier.applyNode(row(AFTER_E4_E5))
+    cache.resolve(AFTER_E4)
+    cache.resolve(AFTER_E4_E5)
 
     applier.eraseAll()
 
-    database.getPositionIncludingDeleted(PositionKey("a")) shouldBe null
-    database.getPositionIncludingDeleted(PositionKey("b")) shouldBe null
-    cache.peek(PositionKey("a")) shouldBe null
-    cache.peek(PositionKey("b")) shouldBe null
+    database.getPositionIncludingDeleted(AFTER_E4) shouldBe null
+    database.getPositionIncludingDeleted(AFTER_E4_E5) shouldBe null
+    cache.peek(AFTER_E4) shouldBe null
+    cache.peek(AFTER_E4_E5) shouldBe null
   }
 
   @Test
@@ -109,14 +115,14 @@ class TestSyncApplier {
     val database = InMemoryDatabaseQueryManager()
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
-    applier.applyNode(row("a"))
-    applier.applyNode(row("b"))
+    applier.applyNode(row(AFTER_E4))
+    applier.applyNode(row(AFTER_E4_E5))
 
     val outcome =
       applier.applyMove(
         EdgeSyncRow(
-          origin = PositionKey("a"),
-          destination = PositionKey("b"),
+          origin = AFTER_E4,
+          destination = AFTER_E4_E5,
           move = "e4",
           isGood = true,
           isDeleted = false,
@@ -127,22 +133,22 @@ class TestSyncApplier {
       )
 
     outcome shouldBe ResolutionSource.REMOTE
-    cache.resolve(PositionKey("a")).node?.outgoing?.keys shouldBe setOf("e4")
+    cache.resolve(AFTER_E4).node?.outgoing?.keys shouldBe setOf("e4")
   }
 
   @Test
   fun anAppliedRemoteNodeIsNotResurrectedByAnInFlightLoad() = runTest {
-    val positionKey = PositionKey("start")
+    val positionKey = START
     val laterDueDate = Instant.parse("2026-06-01T00:00:00Z")
     val database = InMemoryDatabaseQueryManager()
     val gating = GatingDatabaseQueryManager(database, positionKey)
     val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
     val cache = testNodeCache(gating, scope)
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
-    applier.applyNode(row("start", deviceSeq = 1L, dueDate = now))
+    applier.applyNode(row(START, deviceSeq = 1L, dueDate = now))
 
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { cache.resolve(positionKey) }
-    applier.applyNode(row("start", deviceSeq = 2L, dueDate = laterDueDate)) shouldBe
+    applier.applyNode(row(START, deviceSeq = 2L, dueDate = laterDueDate)) shouldBe
       ResolutionSource.REMOTE
     gating.gate.complete(Unit)
 
@@ -151,18 +157,18 @@ class TestSyncApplier {
     cache.peek(positionKey)?.cardState?.dueDate shouldBe laterDueDate
   }
 
-  private val start = PositionKey.START_POSITION.value
+  private val start = PositionKey.START_POSITION
 
   private fun edge(
-    origin: String,
-    destination: String,
+    origin: PositionKey,
+    destination: PositionKey,
     move: String,
     isDeleted: Boolean = false,
     deviceSeq: Long = 1L,
   ) =
     EdgeSyncRow(
-      origin = PositionKey(origin),
-      destination = PositionKey(destination),
+      origin = origin,
+      destination = destination,
       move = move,
       isGood = true,
       isDeleted = isDeleted,
@@ -171,67 +177,69 @@ class TestSyncApplier {
       deviceSeq = DeviceSeq(deviceSeq),
     )
 
-  private suspend fun InMemoryDatabaseQueryManager.depthOf(key: String): Int? =
-    getPosition(PositionKey(key))?.depth
+  private suspend fun InMemoryDatabaseQueryManager.depthOf(key: PositionKey): Int? =
+    getPosition(key)?.depth
 
   @Test
   fun pulledPositionsTakeTheirDepthFromTheStart() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a", "b").forEach { applier.applyNode(row(it)) }
+    listOf(start, AFTER_E4, AFTER_E4_E5).forEach { applier.applyNode(row(it)) }
 
-    applier.applyMove(edge(start, "a", "e4"))
-    applier.applyMove(edge("a", "b", "e5"))
+    applier.applyMove(edge(start, AFTER_E4, "e4"))
+    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
 
-    listOf(start, "a", "b").map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
+    listOf(start, AFTER_E4, AFTER_E4_E5).map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
   }
 
   @Test
   fun aMovePulledBeforeItsOriginIsReachableSettlesOnceTheLineConnects() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a", "b").forEach { applier.applyNode(row(it)) }
+    listOf(start, AFTER_E4, AFTER_E4_E5).forEach { applier.applyNode(row(it)) }
 
-    applier.applyMove(edge("a", "b", "e5"))
-    applier.applyMove(edge(start, "a", "e4"))
+    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyMove(edge(start, AFTER_E4, "e4"))
 
-    listOf(start, "a", "b").map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
+    listOf(start, AFTER_E4, AFTER_E4_E5).map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
   }
 
   @Test
   fun aPulledPositionWithNoPathFromTheStartIsNotTheShallowest() = runTest {
     val database = InMemoryDatabaseQueryManager()
 
-    applier(database).applyNode(row("a"))
+    applier(database).applyNode(row(AFTER_E4))
 
-    database.depthOf("a") shouldBe Int.MAX_VALUE
+    database.depthOf(AFTER_E4) shouldBe Int.MAX_VALUE
   }
 
   @Test
   fun aShorterPulledLineLowersTheDepthOfAPositionAndItsDescendants() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a", "b", "c", "d").forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, "a", "e4"))
-    applier.applyMove(edge("a", "b", "e5"))
-    applier.applyMove(edge("b", "c", "Nf3"))
-    applier.applyMove(edge("c", "d", "Nc6"))
+    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
+      applier.applyNode(row(it))
+    }
+    applier.applyMove(edge(start, AFTER_E4, "e4"))
+    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
+    applier.applyMove(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
 
-    applier.applyMove(edge(start, "c", "d4"))
+    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4"))
 
-    listOf("c", "d").map { database.depthOf(it) } shouldBe listOf(1, 2)
+    listOf(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).map { database.depthOf(it) } shouldBe listOf(1, 2)
   }
 
   @Test
   fun aMoveCreatedByAPulledTagGivesItsDestinationADepth() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a").forEach { applier.applyNode(row(it)) }
+    listOf(start, AFTER_E4).forEach { applier.applyNode(row(it)) }
 
     applier.applyTag(
       EdgeRepertoireTagSyncRow(
-        origin = PositionKey(start),
-        destination = PositionKey("a"),
+        origin = start,
+        destination = AFTER_E4,
         repertoireId = "r",
         move = "e4",
         isGood = true,
@@ -242,51 +250,53 @@ class TestSyncApplier {
       ),
     )
 
-    database.depthOf("a") shouldBe 1
+    database.depthOf(AFTER_E4) shouldBe 1
   }
 
   @Test
   fun aPulledTombstoneOfTheShortLineRaisesThePositionAndItsDescendants() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a", "b", "c", "d").forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, "a", "e4"))
-    applier.applyMove(edge("a", "b", "e5"))
-    applier.applyMove(edge("b", "c", "Nf3"))
-    applier.applyMove(edge("c", "d", "Nc6"))
-    applier.applyMove(edge(start, "c", "d4"))
+    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
+      applier.applyNode(row(it))
+    }
+    applier.applyMove(edge(start, AFTER_E4, "e4"))
+    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
+    applier.applyMove(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
+    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4"))
 
-    applier.applyMove(edge(start, "c", "d4", isDeleted = true, deviceSeq = 2L))
+    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4", isDeleted = true, deviceSeq = 2L))
 
-    listOf("c", "d").map { database.depthOf(it) } shouldBe listOf(3, 4)
+    listOf(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).map { database.depthOf(it) } shouldBe listOf(3, 4)
   }
 
   @Test
   fun aPositionRevivedByALongerLineTakesTheDepthOfThatLine() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "a", "b", "x").forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, "a", "e4"))
-    applier.applyMove(edge("a", "b", "e5"))
-    applier.applyMove(edge(start, "x", "d4"))
-    applier.applyMove(edge(start, "x", "d4", isDeleted = true, deviceSeq = 2L))
-    database.getPosition(PositionKey("x")) shouldBe null
+    listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_D4).forEach { applier.applyNode(row(it)) }
+    applier.applyMove(edge(start, AFTER_E4, "e4"))
+    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyMove(edge(start, AFTER_D4, "d4"))
+    applier.applyMove(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
+    database.getPosition(AFTER_D4) shouldBe null
 
-    applier.applyMove(edge("b", "x", "Nf3"))
+    applier.applyMove(edge(AFTER_E4_E5, AFTER_D4, "Nf3"))
 
-    database.depthOf("x") shouldBe 3
+    database.depthOf(AFTER_D4) shouldBe 3
   }
 
   @Test
   fun aPulledRowRevivingAPositionWithNoLiveMoveSortsLast() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
-    listOf(start, "x").forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, "x", "d4"))
-    applier.applyMove(edge(start, "x", "d4", isDeleted = true, deviceSeq = 2L))
+    listOf(start, AFTER_D4).forEach { applier.applyNode(row(it)) }
+    applier.applyMove(edge(start, AFTER_D4, "d4"))
+    applier.applyMove(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
 
-    applier.applyNode(row("x", deviceSeq = 3L))
+    applier.applyNode(row(AFTER_D4, deviceSeq = 3L))
 
-    database.depthOf("x") shouldBe Int.MAX_VALUE
+    database.depthOf(AFTER_D4) shouldBe Int.MAX_VALUE
   }
 }

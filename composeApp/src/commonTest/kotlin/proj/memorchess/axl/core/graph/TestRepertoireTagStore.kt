@@ -10,12 +10,13 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 
 /** Tests the repertoire registry and edge tagging of [RepertoireTagStore], via a [TreeStore]. */
 class TestRepertoireTagStore {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
+  private val posA = AFTER_E4
 
   @Test
   fun tagAddsToAnEdgesExistingTagsRatherThanReplacingThem() = runTest {

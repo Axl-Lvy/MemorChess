@@ -10,7 +10,6 @@ plugins {
 }
 
 kotlin {
-  sourceSets["test"].languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey")
   compilerOptions {
     jvmTarget.set(JvmTarget.JVM_21)
     // The sync row types expose kotlin.time.Instant in their public API.
@@ -61,6 +60,7 @@ dependencies {
 
   testImplementation(libs.kotlin.test)
   testImplementation(libs.kotest.assertions)
+  testImplementation(projects.testPositions)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.ktor.server.test.host)
   // The test HTTP client needs its own ContentNegotiation to decode responses; the server side

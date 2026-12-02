@@ -154,6 +154,7 @@ dependencies {
   "benchmarkImplementation"(libs.androidx.tracing.perfetto.binary)
 
   androidTestImplementation(libs.kotlin.test.junit)
+  androidTestImplementation(projects.testPositions)
   androidTestImplementation(libs.androidx.room.runtime)
   androidTestImplementation(libs.androidx.ui.test.junit4.android)
   androidTestImplementation(libs.androidx.espresso.intents)

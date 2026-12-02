@@ -19,6 +19,7 @@ import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 /**
  * Verifies the per user row count quota [SyncStore.push] enforces on each resource but settings.
@@ -27,9 +28,9 @@ internal class TestSyncStoreQuota {
 
   private val serverNow = Instant.fromEpochMilliseconds(1_000_000)
 
-  private fun node(key: String, seq: Long = 1) =
+  private fun node(key: PositionKey, seq: Long = 1) =
     NodeSyncRow(
-      positionKey = PositionKey(key),
+      positionKey = key,
       dueDate = serverNow,
       lastReview = null,
       firstReview = null,
@@ -45,10 +46,10 @@ internal class TestSyncStoreQuota {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun edge(origin: String, destination: String, seq: Long = 1) =
+  private fun edge(origin: PositionKey, destination: PositionKey, seq: Long = 1) =
     EdgeSyncRow(
-      origin = PositionKey(origin),
-      destination = PositionKey(destination),
+      origin = origin,
+      destination = destination,
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -68,10 +69,15 @@ internal class TestSyncStoreQuota {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun tag(origin: String, destination: String, repertoireId: String, seq: Long = 1) =
+  private fun tag(
+    origin: PositionKey,
+    destination: PositionKey,
+    repertoireId: String,
+    seq: Long = 1,
+  ) =
     EdgeRepertoireTagSyncRow(
-      origin = PositionKey(origin),
-      destination = PositionKey(destination),
+      origin = origin,
+      destination = destination,
       repertoireId = repertoireId,
       move = "e4",
       isDeleted = false,
@@ -90,7 +96,7 @@ internal class TestSyncStoreQuota {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun fresh(): PositionKey = unused(1).single()
 
   /** A fresh user with one registered device, which pushing now requires. */
   private suspend fun newUser(store: SyncStore): UserId {
@@ -106,7 +112,7 @@ internal class TestSyncStoreQuota {
     store.push(
       user,
       DEVICE,
-      SyncPushRequest(listOf(node(fen("a"))), emptyList(), emptyList(), device = DEVICE),
+      SyncPushRequest(listOf(node(fresh())), emptyList(), emptyList(), device = DEVICE),
       serverNow,
     )
 
@@ -115,7 +121,7 @@ internal class TestSyncStoreQuota {
         store.push(
           user,
           DEVICE,
-          SyncPushRequest(listOf(node(fen("b"))), emptyList(), emptyList(), device = DEVICE),
+          SyncPushRequest(listOf(node(fresh())), emptyList(), emptyList(), device = DEVICE),
           serverNow,
         )
       }
@@ -126,7 +132,7 @@ internal class TestSyncStoreQuota {
   fun `updating an already owned node at the cap is not refused`() = runTest {
     val store = SyncStore(PostgresTestDb.dataSource(), maxNodesPerUser = 1)
     val user = newUser(store)
-    val key = fen("owned")
+    val key = fresh()
     store.push(
       user,
       DEVICE,
@@ -154,7 +160,7 @@ internal class TestSyncStoreQuota {
       DEVICE,
       SyncPushRequest(
         emptyList(),
-        listOf(edge(fen("o1"), fen("d1"))),
+        listOf(edge(fresh(), fresh())),
         emptyList(),
         device = DEVICE,
       ),
@@ -167,7 +173,7 @@ internal class TestSyncStoreQuota {
         DEVICE,
         SyncPushRequest(
           emptyList(),
-          listOf(edge(fen("o2"), fen("d2"))),
+          listOf(edge(fresh(), fresh())),
           emptyList(),
           device = DEVICE,
         ),
@@ -180,8 +186,8 @@ internal class TestSyncStoreQuota {
   fun `updating an already owned edge at the cap is not refused`() = runTest {
     val store = SyncStore(PostgresTestDb.dataSource(), maxEdgesPerUser = 1)
     val user = newUser(store)
-    val origin = fen("o")
-    val destination = fen("d")
+    val origin = fresh()
+    val destination = fresh()
     store.push(
       user,
       DEVICE,
@@ -247,8 +253,8 @@ internal class TestSyncStoreQuota {
   fun `refuses a push that would cross the tag cap`() = runTest {
     val store = SyncStore(PostgresTestDb.dataSource(), maxTagsPerUser = 1)
     val user = newUser(store)
-    val firstEdge = edge(fen("to1"), fen("td1"))
-    val secondEdge = edge(fen("to2"), fen("td2"))
+    val firstEdge = edge(fresh(), fresh())
+    val secondEdge = edge(fresh(), fresh())
     store.push(
       user,
       DEVICE,
@@ -256,7 +262,7 @@ internal class TestSyncStoreQuota {
         emptyList(),
         listOf(firstEdge, secondEdge),
         emptyList(),
-        tags = listOf(tag(firstEdge.origin.value, firstEdge.destination.value, "italian-game")),
+        tags = listOf(tag(firstEdge.origin, firstEdge.destination, "italian-game")),
         device = DEVICE,
       ),
       serverNow,
@@ -270,7 +276,7 @@ internal class TestSyncStoreQuota {
           emptyList(),
           emptyList(),
           emptyList(),
-          tags = listOf(tag(secondEdge.origin.value, secondEdge.destination.value, "italian-game")),
+          tags = listOf(tag(secondEdge.origin, secondEdge.destination, "italian-game")),
           device = DEVICE,
         ),
         serverNow,

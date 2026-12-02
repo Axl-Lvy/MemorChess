@@ -64,11 +64,13 @@ class TestPositionKey {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun fullFenIsNotCanonical() {
     PositionKey("$START - 0 1").isCanonical().shouldBeFalse()
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun invalidFenIsNotCanonical() {
     PositionKey("k1").isCanonical().shouldBeFalse()
   }

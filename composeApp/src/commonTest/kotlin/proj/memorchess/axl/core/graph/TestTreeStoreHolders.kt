@@ -10,13 +10,15 @@ import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 
 /** Manual holds and install holds written through [TreeStore]. */
 class TestTreeStoreHolders {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
 
   private suspend fun InMemoryDatabaseQueryManager.move(from: PositionKey, san: String): DataMove =
     getPositionIncludingDeleted(from)!!.previousAndNextMoves.nextMoves.getValue(san)

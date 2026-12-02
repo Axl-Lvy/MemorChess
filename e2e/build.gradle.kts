@@ -5,10 +5,7 @@ plugins {
   alias(libs.plugins.ktfmt)
 }
 
-kotlin {
-  compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
-  sourceSets["test"].languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey")
-}
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_21) } }
 
 java {
   sourceCompatibility = JavaVersion.VERSION_21
@@ -19,6 +16,7 @@ dependencies {
   testImplementation(projects.composeApp)
   testImplementation(testFixtures(projects.server))
   testImplementation(projects.shared)
+  testImplementation(projects.testPositions)
   testImplementation(libs.kotlin.test)
   testImplementation(libs.kotest.assertions)
   testImplementation(libs.kotlinx.coroutines.core)

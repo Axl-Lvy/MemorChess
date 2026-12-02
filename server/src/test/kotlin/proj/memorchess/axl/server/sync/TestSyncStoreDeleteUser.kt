@@ -19,6 +19,7 @@ import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.db.resolvePositionIds
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStoreDeleteUser {
 
@@ -33,9 +34,9 @@ internal class TestSyncStoreDeleteUser {
 
   private val serverNow = Instant.fromEpochMilliseconds(1_000_000)
 
-  private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun fresh(): PositionKey = unused(1).single()
 
-  private suspend fun populate(user: UserId, origin: String, destination: String) {
+  private suspend fun populate(user: UserId, origin: PositionKey, destination: PositionKey) {
     store.push(
       user,
       DEVICE,
@@ -43,7 +44,7 @@ internal class TestSyncStoreDeleteUser {
         nodes =
           listOf(
             NodeSyncRow(
-              positionKey = PositionKey(origin),
+              positionKey = origin,
               dueDate = serverNow,
               lastReview = null,
               firstReview = null,
@@ -62,8 +63,8 @@ internal class TestSyncStoreDeleteUser {
         edges =
           listOf(
             EdgeSyncRow(
-              origin = PositionKey(origin),
-              destination = PositionKey(destination),
+              origin = origin,
+              destination = destination,
               move = "e4",
               isGood = true,
               isDeleted = false,
@@ -98,8 +99,8 @@ internal class TestSyncStoreDeleteUser {
         tags =
           listOf(
             EdgeRepertoireTagSyncRow(
-              origin = PositionKey(origin),
-              destination = PositionKey(destination),
+              origin = origin,
+              destination = destination,
               repertoireId = "italian-game",
               move = "e4",
               isDeleted = false,
@@ -117,8 +118,8 @@ internal class TestSyncStoreDeleteUser {
   @Test
   fun deletingAUserRemovesEveryOneOfItsRows() = runTest {
     val user = newUser()
-    val origin = fen("o")
-    populate(user, origin, fen("d"))
+    val origin = fresh()
+    populate(user, origin, fresh())
 
     store.registerDevice(user, DEVICE, DevicePlatform.JVM, afterReset = false, serverNow)
 
@@ -136,17 +137,21 @@ internal class TestSyncStoreDeleteUser {
   @Test
   fun deletingAUserLeavesTheSharedTablesAlone() = runTest {
     val user = newUser()
-    val origin = fen("shared-o")
-    populate(user, origin, fen("shared-d"))
+    val origin = fresh()
+    populate(user, origin, fresh())
 
     val idBefore =
-      PostgresTestDb.dataSource().connection.use { it.resolvePositionIds(listOf(origin)) }[origin]
+      PostgresTestDb.dataSource()
+        .connection
+        .use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
 
     store.deleteUser(user)
 
     // Another user may reference this position, and the shared tables are append only.
     val idAfter =
-      PostgresTestDb.dataSource().connection.use { it.resolvePositionIds(listOf(origin)) }[origin]
+      PostgresTestDb.dataSource()
+        .connection
+        .use { it.resolvePositionIds(listOf(origin.value)) }[origin.value]
     idAfter shouldBe idBefore
   }
 
@@ -156,8 +161,8 @@ internal class TestSyncStoreDeleteUser {
   fun deletingOneUserDoesNotTouchAnother() = runTest {
     val mine = newUser()
     val theirs = newUser()
-    populate(mine, fen("mine-o"), fen("mine-d"))
-    populate(theirs, fen("theirs-o"), fen("theirs-d"))
+    populate(mine, fresh(), fresh())
+    populate(theirs, fresh(), fresh())
 
     store.registerDevice(theirs, DEVICE, DevicePlatform.JVM, afterReset = false, serverNow)
 

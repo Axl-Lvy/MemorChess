@@ -203,15 +203,13 @@ kotlin {
       implementation(libs.compose.ui.test)
       implementation(libs.kotest.assertions)
       implementation(libs.ktor.client.mock)
+      implementation(projects.testPositions)
     }
 
     sourceSets.all {
       languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
       languageSettings.optIn("kotlin.time.ExperimentalTime")
     }
-    sourceSets
-      .matching { it.name.contains("Test") }
-      .all { languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey") }
   }
 
   compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }

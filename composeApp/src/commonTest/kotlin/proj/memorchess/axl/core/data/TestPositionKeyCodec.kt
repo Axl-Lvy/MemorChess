@@ -42,7 +42,7 @@ class TestPositionKeyCodec {
         "rnbqkbnr/ppppppp1/8/6Pp/8/8/PPPPPP1P/RNBQKBNR w KQkq h6",
       )
 
-    for (fen in keys) assertPackedRoundTrip(PositionKey(fen))
+    for (fen in keys) assertPackedRoundTrip(PositionKey.parseOrNull(fen)!!)
   }
 
   @Test
@@ -51,13 +51,13 @@ class TestPositionKeyCodec {
 
     for (mask in 0 until 16) {
       val subset = rights.filterIndexed { i, _ -> mask and (1 shl i) != 0 }.ifEmpty { "-" }
-      assertPackedRoundTrip(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w $subset"))
+      assertPackedRoundTrip(PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R w $subset")!!)
     }
   }
 
   @Test
   fun twoKingsOnlyPacksToNineBytes() {
-    val key = PositionKey("8/8/4k3/8/8/4K3/8/8 b -")
+    val key = PositionKey.parseOrNull("8/8/4k3/8/8/4K3/8/8 b -")!!
 
     val encoded = PositionKeyCodec.encode(key)
 
@@ -67,16 +67,17 @@ class TestPositionKeyCodec {
 
   @Test
   fun oddAndEvenPieceCountsRoundTrip() {
-    assertPackedRoundTrip(PositionKey("8/8/4k3/8/8/4K3/4P3/8 w -"))
-    assertPackedRoundTrip(PositionKey("8/4p3/4k3/8/8/4K3/4P3/8 b -"))
+    assertPackedRoundTrip(PositionKey.parseOrNull("8/8/4k3/8/8/4K3/4P3/8 w -")!!)
+    assertPackedRoundTrip(PositionKey.parseOrNull("8/4p3/4k3/8/8/4K3/4P3/8 b -")!!)
   }
 
   @Test
   fun promotedQueensRoundTrip() {
-    assertPackedRoundTrip(PositionKey("4k3/8/8/8/8/8/8/QQQ1K3 w -"))
+    assertPackedRoundTrip(PositionKey.parseOrNull("4k3/8/8/8/8/8/8/QQQ1K3 w -")!!)
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun fallbackRoundTrips() {
     val keys =
       listOf(
@@ -97,6 +98,7 @@ class TestPositionKeyCodec {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun orderIsUnsignedBytewise() {
     val keys =
       listOf(

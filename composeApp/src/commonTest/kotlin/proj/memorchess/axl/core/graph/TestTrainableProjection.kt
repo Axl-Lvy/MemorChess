@@ -10,12 +10,14 @@ import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testNodeCache
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 
 /** Unit tests for [TrainableProjection]'s recompute and clear. */
 class TestTrainableProjection {
 
   private val start = PositionKey.START_POSITION
-  private val destination = PositionKey("after-e4 b K")
+  private val destination = AFTER_E4
 
   /** Trainable positions counted for `italian-game`. */
   private suspend fun trainableCount(database: DatabaseQueryManager): Int =
@@ -49,7 +51,7 @@ class TestTrainableProjection {
     taggedGraph(database)
     val projection = TrainableProjection(database, testNodeCache(database))
 
-    projection.recompute(PositionKey("never-persisted w K"))
+    projection.recompute(AFTER_D4_D5)
 
     trainableCount(database) shouldBe 1
   }

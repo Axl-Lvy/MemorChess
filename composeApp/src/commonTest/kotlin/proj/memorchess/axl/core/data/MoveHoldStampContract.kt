@@ -10,6 +10,8 @@ import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.testStamp
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 /**
  * How every [DatabaseQueryManager] stores a move's manual-hold stamp: absent, present, and the
@@ -21,8 +23,8 @@ abstract class MoveHoldStampContract {
   protected abstract suspend fun freshManager(): DatabaseQueryManager
 
   private val now = Instant.parse("2026-01-01T00:00:00Z")
-  private val origin = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-  private val destination = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq")
+  private val origin = START
+  private val destination = AFTER_E4
   private val eraseStamp = WriteStamp(DeviceId.ERASE_ORIGIN, DeviceSeq.ERASE)
 
   private fun move(holdStamp: WriteStamp?) =

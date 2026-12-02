@@ -16,6 +16,10 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 /** Room-backed coverage of the bounded scheduling queries, matching the in-memory reference. */
 class TestRoomSchedulingQueries {
@@ -37,6 +41,11 @@ class TestRoomSchedulingQueries {
     database.close()
   }
 
+  private val keyByName = mutableMapOf<String, PositionKey>()
+
+  /** A real position for each [name], stable within one test and unused by every other. */
+  private fun key(name: String): PositionKey = keyByName.getOrPut(name) { unused(1).single() }
+
   private suspend fun insert(
     keyName: String,
     phase: CardPhase,
@@ -54,8 +63,8 @@ class TestRoomSchedulingQueries {
       if (hasGoodOutgoing) {
         listOf(
           DataMove(
-            origin = PositionKey(keyName),
-            destination = PositionKey("$keyName-child"),
+            origin = key(keyName),
+            destination = key("$keyName-child"),
             move = "e4",
             isGood = true,
             holdStamp = null,
@@ -66,7 +75,7 @@ class TestRoomSchedulingQueries {
       }
     manager.insertNodes(
       DataNode(
-        positionKey = PositionKey(keyName),
+        positionKey = key(keyName),
         previousAndNextMoves = PreviousAndNextMoves(emptyList(), nextMoves),
         cardState =
           CardState(
@@ -102,7 +111,7 @@ class TestRoomSchedulingQueries {
       hasGoodOutgoing = false,
     )
     insert("new", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(50), depth = 0)
-    manager.nextDueReviewCard(dayEnd)?.positionKey shouldBe PositionKey("shallow")
+    manager.nextDueReviewCard(dayEnd)?.positionKey shouldBe key("shallow")
   }
 
   @Test
@@ -134,13 +143,13 @@ class TestRoomSchedulingQueries {
       depth = 0,
       createdAt = Instant.fromEpochSeconds(900),
     )
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("d0")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("d0")
     manager.deletePosition(
-      PositionKey("d0"),
+      key("d0"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("d1early")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("d1early")
   }
 
   @Test
@@ -169,14 +178,14 @@ class TestRoomSchedulingQueries {
     // Depth uses the real default, and createdAt is earliest, so the sentinel must win on depth.
     manager.insertNodes(
       DataNode(
-        positionKey = PositionKey("depthOmitted"),
+        positionKey = key("depthOmitted"),
         previousAndNextMoves =
           PreviousAndNextMoves(
             emptyList(),
             listOf(
               DataMove(
-                origin = PositionKey("depthOmitted"),
-                destination = PositionKey("depthOmitted-child"),
+                origin = key("depthOmitted"),
+                destination = key("depthOmitted-child"),
                 move = "e4",
                 isGood = true,
                 holdStamp = null,
@@ -200,31 +209,31 @@ class TestRoomSchedulingQueries {
       ),
     )
 
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depth0")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("depth0")
     manager.deletePosition(
-      PositionKey("depth0"),
+      key("depth0"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depth1")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("depth1")
     manager.deletePosition(
-      PositionKey("depth1"),
+      key("depth1"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depthLarge")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("depthLarge")
     manager.deletePosition(
-      PositionKey("depthLarge"),
+      key("depthLarge"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
-    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe PositionKey("depthOmitted")
+    manager.nextDueNewCard(dayEnd)?.positionKey shouldBe key("depthOmitted")
   }
 
   @Test
   fun nextReadyLearningCard_includesDueEqualToNow() = runTest {
     insert("atNow", CardPhase.LEARNING, dueDate = now)
-    manager.nextReadyLearningCard(now)?.positionKey shouldBe PositionKey("atNow")
+    manager.nextReadyLearningCard(now)?.positionKey shouldBe key("atNow")
   }
 
   @Test
@@ -232,14 +241,14 @@ class TestRoomSchedulingQueries {
     insert("late", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(900))
     insert("early", CardPhase.RELEARNING, dueDate = Instant.fromEpochSeconds(100))
     insert("future", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(5_000))
-    manager.nextReadyLearningCard(now)?.positionKey shouldBe PositionKey("early")
+    manager.nextReadyLearningCard(now)?.positionKey shouldBe key("early")
   }
 
   @Test
   fun nextPendingLearningCard_excludesDueEqualToNow() = runTest {
     insert("atNow", CardPhase.LEARNING, dueDate = now)
     insert("future", CardPhase.RELEARNING, dueDate = Instant.fromEpochSeconds(2_000))
-    manager.nextPendingLearningCard(now)?.positionKey shouldBe PositionKey("future")
+    manager.nextPendingLearningCard(now)?.positionKey shouldBe key("future")
   }
 
   @Test
@@ -305,11 +314,11 @@ class TestRoomSchedulingQueries {
     return visited
   }
 
-  /** Inserts [count] synthetic nodes whose keys sort deterministically, returns them ascending. */
+  /** Inserts [count] synthetic nodes, returns their keys in storage order. */
   private suspend fun seedPageable(count: Int): List<PositionKey> {
-    val keys = (0 until count).map { PositionKey("page${it.toString().padStart(3, '0')}") }
-    keys.forEach { insert(it.value, CardPhase.NEW, dueDate = Instant.fromEpochSeconds(0)) }
-    return keys.sortedBy { it.value }
+    val names = (0 until count).map { "page${it.toString().padStart(3, '0')}" }
+    names.forEach { insert(it, CardPhase.NEW, dueDate = Instant.fromEpochSeconds(0)) }
+    return names.map { key(it) }.sortedWith(PositionKeyCodec.ORDER)
   }
 
   @Test
@@ -355,9 +364,9 @@ class TestRoomSchedulingQueries {
   @Test
   fun getNodesPage_carriesEdgesLikeASingleRead() = runTest {
     // A two move line start -e4-> mid -e5-> end with the incident edges persisted.
-    val start = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-    val mid = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq")
-    val end = PositionKey("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq")
+    val start = START
+    val mid = AFTER_E4
+    val end = AFTER_E4_E5
     val e4 = DataMove(start, mid, "e4", isGood = true, holdStamp = null)
     val e5 = DataMove(mid, end, "e5", isGood = true, holdStamp = null)
     manager.insertNodes(
@@ -401,13 +410,13 @@ class TestRoomSchedulingQueries {
   fun getNodesPage_excludesSoftDeletedRows() = runTest {
     seedPageable(3)
     manager.deletePosition(
-      PositionKey("page001"),
+      key("page001"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
     val keys = pageAllKeys(limit = 1)
     keys.size shouldBe 2
-    (PositionKey("page001") in keys) shouldBe false
+    (key("page001") in keys) shouldBe false
   }
 
   @Test
@@ -422,21 +431,20 @@ class TestRoomSchedulingQueries {
     insert("learning", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(9_999))
     insert("dueReview", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(100))
     insert("notDue", CardPhase.REVIEW, dueDate = dayEnd)
-    val candidates =
-      listOf(PositionKey("learning"), PositionKey("dueReview"), PositionKey("notDue"))
-    manager.findEligibleAmong(candidates, dayEnd)?.positionKey shouldBe PositionKey("learning")
+    val candidates = listOf(key("learning"), key("dueReview"), key("notDue"))
+    manager.findEligibleAmong(candidates, dayEnd)?.positionKey shouldBe key("learning")
     manager.findEligibleAmong(emptyList(), dayEnd) shouldBe null
-    manager.findEligibleAmong(listOf(PositionKey("notDue")), dayEnd) shouldBe null
+    manager.findEligibleAmong(listOf(key("notDue")), dayEnd) shouldBe null
   }
 
   @Test
   fun nextDueNewCard_scopedToARepertoireExcludesAnUntaggedCard() = runTest {
     insert("tagged", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100))
     insert("untagged", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100))
-    manager.replaceTrainableRepertoires(PositionKey("tagged"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(key("tagged"), setOf("italian-game"), null)
 
     manager.nextDueNewCard(dayEnd, repertoireId = "italian-game")?.positionKey shouldBe
-      PositionKey("tagged")
+      key("tagged")
   }
 
   @Test
@@ -450,20 +458,20 @@ class TestRoomSchedulingQueries {
   fun findEligibleAmong_scopedToARepertoireExcludesAnUntaggedCandidate() = runTest {
     insert("tagged", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(100))
     insert("untagged", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(100))
-    manager.replaceTrainableRepertoires(PositionKey("tagged"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(key("tagged"), setOf("italian-game"), null)
 
     manager.findEligibleAmong(
-      listOf(PositionKey("untagged"), PositionKey("tagged")),
+      listOf(key("untagged"), key("tagged")),
       dayEnd,
       repertoireId = "italian-game",
-    ) shouldBe manager.findEligibleAmong(listOf(PositionKey("tagged")), dayEnd)
+    ) shouldBe manager.findEligibleAmong(listOf(key("tagged")), dayEnd)
   }
 
   @Test
   fun getScopedCounts_reportsOnlyTheGivenRepertoiresDueAndInSessionCards() = runTest {
     insert("tagged", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100))
     insert("untagged", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100))
-    manager.replaceTrainableRepertoires(PositionKey("tagged"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(key("tagged"), setOf("italian-game"), null)
 
     manager.getScopedCounts(dayStart, dayEnd, "italian-game") shouldBe
       ScopedSchedulingCounts(dueReviews = 0, dueNew = 1, inSession = 0, carriedOverInSession = 0)
@@ -492,7 +500,7 @@ class TestRoomSchedulingQueries {
   fun nextReadyLearningCard_withoutLastReviewedSinceReturnsEveryCard() = runTest {
     insertLearningCardsAroundToday()
 
-    manager.nextReadyLearningCard(now)?.positionKey shouldBe PositionKey("never")
+    manager.nextReadyLearningCard(now)?.positionKey shouldBe key("never")
   }
 
   @Test
@@ -500,7 +508,7 @@ class TestRoomSchedulingQueries {
     insertLearningCardsAroundToday()
 
     manager.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      PositionKey("atStart")
+      key("atStart")
     manager.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 
@@ -520,9 +528,9 @@ class TestRoomSchedulingQueries {
     )
     insert("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(1_500))
 
-    manager.nextPendingLearningCard(now)?.positionKey shouldBe PositionKey("never")
+    manager.nextPendingLearningCard(now)?.positionKey shouldBe key("never")
     manager.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      PositionKey("atStart")
+      key("atStart")
     manager.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 
@@ -560,8 +568,8 @@ class TestRoomSchedulingQueries {
   @Test
   fun getScopedCounts_carriedOverInSessionIsLimitedToTheRepertoire() = runTest {
     insertLearningCardsAroundToday()
-    manager.replaceTrainableRepertoires(PositionKey("before"), setOf("italian-game"), null)
-    manager.replaceTrainableRepertoires(PositionKey("atStart"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(key("before"), setOf("italian-game"), null)
+    manager.replaceTrainableRepertoires(key("atStart"), setOf("italian-game"), null)
 
     manager.getScopedCounts(today, todayEnd, "italian-game") shouldBe
       ScopedSchedulingCounts(dueReviews = 0, dueNew = 0, inSession = 2, carriedOverInSession = 1)

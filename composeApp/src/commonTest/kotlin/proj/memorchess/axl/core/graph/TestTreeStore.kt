@@ -31,15 +31,22 @@ import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.test_util.wideRepertoireMoves
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_NF6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
 
 /** Projection columns, the repertoire registry, edge tagging and trainable-row maintenance. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestTreeStore {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
-  private val posC = PositionKey("posC b K")
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
+  private val posC = AFTER_E4_E5_NF3
 
   private val t1 = Instant.parse("2026-01-01T00:00:00Z")
   private val t2 = Instant.parse("2026-01-02T00:00:00Z")
@@ -214,9 +221,9 @@ class TestTreeStore {
   fun aMoveAddedDuringANeighborWarmSurvivesTheWarm() = runTest {
     // The warm of `to` is triggered from `child` rather than from `from`: resolving `from` would
     // need from -> to to already exist and make the assertion vacuous.
-    val from = PositionKey("from w K")
-    val to = PositionKey("to b K")
-    val child = PositionKey("child w K")
+    val from = AFTER_D4_D5
+    val to = AFTER_D4
+    val child = AFTER_D4_NF6
     val existing =
       DataMove(origin = to, destination = child, move = "e5", isGood = true, holdStamp = null)
     val backing = InMemoryDatabaseQueryManager()
@@ -263,7 +270,7 @@ class TestTreeStore {
   @Test
   fun aMissFansOutPrefetchAndAHitDoesNot() = runTest {
     // Both values of Resolution.hit propagated through the facade.
-    val child = PositionKey("child b K")
+    val child = AFTER_C4
     val edge =
       DataMove(origin = start, destination = child, move = "e4", isGood = true, holdStamp = null)
     val backing = InMemoryDatabaseQueryManager()
@@ -322,16 +329,18 @@ class TestTreeStore {
     store.addMoves(
       moves.map {
         MoveInsertion(
-          from = PositionKey(it.from),
+          from = PositionKey.parseOrNull(it.from)!!,
           move = it.move,
-          to = PositionKey(it.to),
+          to = PositionKey.parseOrNull(it.to)!!,
           isGood = true,
           fromDepth = depths.getValue(it.from),
         )
       },
     )
 
-    depths.mapValues { (key, _) -> database.getPosition(PositionKey(key))?.depth } shouldBe depths
+    depths.mapValues { (key, _) ->
+      database.getPosition(PositionKey.parseOrNull(key)!!)?.depth
+    } shouldBe depths
   }
 
   @Test

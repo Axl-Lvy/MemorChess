@@ -13,6 +13,7 @@ import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.repertoireMovesOf
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.after
 
 private val rootKey = GameEngine().toPositionKey()
 
@@ -28,10 +29,6 @@ class TestRepertoireMoveExporter {
 
   private fun exporter(fixture: Fixture) = RepertoireMoveExporter(fixture.tree, fixture.tagStore)
 
-  /** A throwaway position key distinct per move sequence, not a real replayed FEN. */
-  private fun after(from: PositionKey, vararg moves: String): PositionKey =
-    PositionKey("${from.value}|${moves.joinToString("|")}")
-
   private fun move(from: PositionKey, san: String, to: PositionKey, isGood: Boolean = true) =
     RepertoireMove(from.value, san, to.value, isGood)
 
@@ -45,8 +42,8 @@ class TestRepertoireMoveExporter {
   @Test
   fun exportsASingleTaggedLine() = runTest {
     val fixture = store()
-    val afterE4 = after(rootKey, "e4")
-    val afterE4E5 = after(rootKey, "e4", "e5")
+    val afterE4 = after("e4")
+    val afterE4E5 = after("e4", "e5")
     fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
     fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
@@ -62,8 +59,8 @@ class TestRepertoireMoveExporter {
   @Test
   fun exportCarriesEachMoveMarking() = runTest {
     val fixture = store()
-    val afterE4 = after(rootKey, "e4")
-    val afterE4E5 = after(rootKey, "e4", "e5")
+    val afterE4 = after("e4")
+    val afterE4E5 = after("e4", "e5")
     fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
     fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = false, fromDepth = 1)
@@ -78,9 +75,9 @@ class TestRepertoireMoveExporter {
   @Test
   fun exportsBranchingVariations() = runTest {
     val fixture = store()
-    val afterE4 = after(rootKey, "e4")
-    val afterE4E5 = after(rootKey, "e4", "e5")
-    val afterE4C5 = after(rootKey, "e4", "c5")
+    val afterE4 = after("e4")
+    val afterE4E5 = after("e4", "e5")
+    val afterE4C5 = after("e4", "c5")
     fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
     fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
@@ -97,8 +94,8 @@ class TestRepertoireMoveExporter {
   fun includesAnUntaggedConnectiveEdgeOnTheWayToATaggedOne() = runTest {
     // e4 is common theory, played but never tagged; e4 e5 is the tagged repertoire line.
     val fixture = store()
-    val afterE4 = after(rootKey, "e4")
-    val afterE4E5 = after(rootKey, "e4", "e5")
+    val afterE4 = after("e4")
+    val afterE4E5 = after("e4", "e5")
     fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
@@ -112,9 +109,9 @@ class TestRepertoireMoveExporter {
   @Test
   fun excludesASoftDeletedEdgeEvenWhenItWasTagged() = runTest {
     val fixture = store()
-    val afterE4 = after(rootKey, "e4")
-    val afterE4E5 = after(rootKey, "e4", "e5")
-    val afterE4C5 = after(rootKey, "e4", "c5")
+    val afterE4 = after("e4")
+    val afterE4E5 = after("e4", "e5")
+    val afterE4C5 = after("e4", "c5")
     fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
     fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
@@ -133,11 +130,11 @@ class TestRepertoireMoveExporter {
     // italian-game and sicilian share 1. e4; the sicilian continues 1... c5 2. Nf3 d6.
     val database = CountingDatabaseQueryManager(InMemoryDatabaseQueryManager())
     val writer = Fixture(testTreeStore(database), testRepertoireTagStore(database))
-    val afterE4 = after(rootKey, "e4")
-    val afterE5 = after(rootKey, "e4", "e5")
-    val afterC5 = after(rootKey, "e4", "c5")
-    val afterNf3 = after(rootKey, "e4", "c5", "Nf3")
-    val afterD6 = after(rootKey, "e4", "c5", "Nf3", "d6")
+    val afterE4 = after("e4")
+    val afterE5 = after("e4", "e5")
+    val afterC5 = after("e4", "c5")
+    val afterNf3 = after("e4", "c5", "Nf3")
+    val afterD6 = after("e4", "c5", "Nf3", "d6")
     writer.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
     writer.tagStore.tag(rootKey, afterE4, "italian-game")
     writer.tree.addMove(afterE4, "e5", afterE5, isGood = true, fromDepth = 1)
@@ -162,12 +159,12 @@ class TestRepertoireMoveExporter {
 
   @Test
   fun exportsEveryMoveOrderThatTransposesIntoATaggedEdge() = runTest {
-    // 1. d4 c4 and 1. c4 d4 reach the same position; only the e6 reply after it is tagged.
+    // Two move orders reach the same position; only the e6 reply after it is tagged.
     val fixture = store()
-    val afterD4 = after(rootKey, "d4")
-    val afterC4 = after(rootKey, "c4")
-    val converged = after(rootKey, "d4", "c4")
-    val afterE6 = after(rootKey, "d4", "c4", "e6")
+    val afterD4 = after("d4")
+    val afterC4 = after("c4")
+    val converged = after("d4", "Nf6", "c4")
+    val afterE6 = after("d4", "Nf6", "c4", "e6")
     fixture.tree.addMove(rootKey, "d4", afterD4, isGood = true, fromDepth = 0)
     fixture.tree.addMove(rootKey, "c4", afterC4, isGood = true, fromDepth = 0)
     fixture.tree.addMove(afterD4, "c4", converged, isGood = true, fromDepth = 1)
@@ -196,8 +193,8 @@ class TestRepertoireMoveExporter {
   @Test
   fun exportsATaggedMoveBackToAPositionAlreadyOnTheLine() = runTest {
     val fixture = store()
-    val afterNf3 = after(rootKey, "Nf3")
-    val afterNf6 = after(rootKey, "Nf3", "Nf6")
+    val afterNf3 = after("Nf3")
+    val afterNf6 = after("Nf3", "Nf6")
     fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterNf3, "reti")
     fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = true, fromDepth = 1)
@@ -215,12 +212,12 @@ class TestRepertoireMoveExporter {
     // 1. Nf3 Nf6 2. d4 is saved and its last move tagged; 1. d4 Nf6 2. Nf3 is only explored, never
     // saved, yet transposes into the origin of the tagged move.
     val fixture = store()
-    val afterNf3 = after(rootKey, "Nf3")
-    val afterNf6 = after(rootKey, "Nf3", "Nf6")
-    val afterD4 = after(rootKey, "Nf3", "Nf6", "d4")
-    val afterD5 = after(rootKey, "Nf3", "Nf6", "d4", "d5")
-    val exploredD4 = after(rootKey, "d4")
-    val exploredNf6 = after(rootKey, "d4", "Nf6")
+    val afterNf3 = after("Nf3")
+    val afterNf6 = after("Nf3", "Nf6")
+    val afterD4 = after("Nf3", "Nf6", "d4")
+    val afterD5 = after("Nf3", "Nf6", "d4", "d5")
+    val exploredD4 = after("d4")
+    val exploredNf6 = after("d4", "Nf6")
     fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
     fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = false, fromDepth = 1)
     fixture.tree.addMove(afterNf6, "d4", afterD4, isGood = true, fromDepth = 2)
@@ -239,9 +236,9 @@ class TestRepertoireMoveExporter {
   fun dropsAnUntaggedMoveBackToAPositionAlreadyOnTheLine() = runTest {
     // Ng1 leads back to afterNf3, a position already on the line: a move cycle.
     val fixture = store()
-    val afterNf3 = after(rootKey, "Nf3")
-    val afterNf6 = after(rootKey, "Nf3", "Nf6")
-    val afterD4 = after(rootKey, "Nf3", "Nf6", "d4")
+    val afterNf3 = after("Nf3")
+    val afterNf6 = after("Nf3", "Nf6")
+    val afterD4 = after("Nf3", "Nf6", "d4")
     fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
     fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = true, fromDepth = 1)
     fixture.tree.addMove(afterNf6, "Ng1", afterNf3, isGood = true, fromDepth = 2)

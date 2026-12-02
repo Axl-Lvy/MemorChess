@@ -7,12 +7,15 @@ import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestSyncRowMappers {
 
@@ -22,7 +25,7 @@ class TestSyncRowMappers {
   fun dataNodeRoundTripsThroughNodeSyncRow() {
     val node =
       DataNode(
-        positionKey = PositionKey("start"),
+        positionKey = START,
         previousAndNextMoves = PreviousAndNextMoves(),
         cardState =
           CardState(
@@ -64,7 +67,7 @@ class TestSyncRowMappers {
     roundTripped.deviceSeq shouldBe node.deviceSeq
     roundTripped.updatedAt shouldBe node.updatedAt
     roundTripped.cardState shouldBe node.cardState
-    row.positionKey shouldBe PositionKey("start")
+    row.positionKey shouldBe START
     row.phase shouldBe "REVIEW"
   }
 
@@ -72,8 +75,8 @@ class TestSyncRowMappers {
   fun dataMoveRoundTripsThroughEdgeSyncRow() {
     val move =
       DataMove(
-        origin = PositionKey("a"),
-        destination = PositionKey("b"),
+        origin = AFTER_E4,
+        destination = AFTER_E4_E5,
         move = "e4",
         isGood = true,
         ownIsGood = true,
@@ -89,15 +92,15 @@ class TestSyncRowMappers {
     roundTripped shouldBe move
     roundTripped.holdStamp shouldBe move.holdStamp
     roundTripped.updatedAt shouldBe move.updatedAt
-    row.origin shouldBe PositionKey("a")
+    row.origin shouldBe AFTER_E4
   }
 
   @Test
   fun aMoveNeverHeldManuallyHasNoEdgeSyncRow() {
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         holdStamp = null,
@@ -110,8 +113,8 @@ class TestSyncRowMappers {
   fun aMoveWithAHoldStampMapsItsStamp() {
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = true,
@@ -128,8 +131,8 @@ class TestSyncRowMappers {
   fun aPulledEdgeRowRebuildsTheHoldStamp() {
     val row =
       EdgeSyncRow(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         isDeleted = false,
@@ -145,8 +148,8 @@ class TestSyncRowMappers {
   fun anEdgeSyncRowCarriesTheOwnMarkingNotTheEffectiveOne() {
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = false,
@@ -163,8 +166,8 @@ class TestSyncRowMappers {
   fun aMoveWhoseManualHoldWasRemovedMapsToATombstone() {
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = null,
@@ -178,8 +181,8 @@ class TestSyncRowMappers {
   fun aPulledManualHoldBecomesTheOwnMarking() {
     val row =
       EdgeSyncRow(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = false,
         isDeleted = false,
@@ -196,8 +199,8 @@ class TestSyncRowMappers {
   fun tagMoveAndMarkingSurviveBothDirections() {
     val tag =
       DataEdgeRepertoireTag(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         repertoireId = "london",
         move = "d4",
         isGood = true,
@@ -229,7 +232,7 @@ class TestSyncRowMappers {
   fun unrecognizedPhaseFallsBackToNew() {
     val row =
       NodeSyncRow(
-        positionKey = PositionKey("x"),
+        positionKey = AFTER_D4,
         dueDate = now,
         lastReview = null,
         firstReview = null,
