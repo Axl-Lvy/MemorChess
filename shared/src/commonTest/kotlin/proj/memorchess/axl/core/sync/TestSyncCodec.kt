@@ -5,13 +5,16 @@ import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 internal class TestSyncCodec {
 
   private val node =
     NodeSyncRow(
-      positionKey = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"),
+      positionKey = START,
       dueDate = Instant.parse("2026-09-03T10:15:30Z"),
       lastReview = Instant.fromEpochMilliseconds(0),
       firstReview = null,
@@ -29,8 +32,8 @@ internal class TestSyncCodec {
 
   private val edge =
     EdgeSyncRow(
-      origin = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"),
-      destination = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq"),
+      origin = START,
+      destination = AFTER_E4,
       move = "e4",
       isGood = true,
       isDeleted = false,
@@ -63,8 +66,8 @@ internal class TestSyncCodec {
 
   private val tag =
     EdgeRepertoireTagSyncRow(
-      origin = PositionKey("startpos"),
-      destination = PositionKey("posA"),
+      origin = START,
+      destination = AFTER_E4,
       repertoireId = "italian-game",
       move = "Nf3",
       isGood = false,
@@ -111,6 +114,7 @@ internal class TestSyncCodec {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun aNodeWithAFullFenReportsIt() {
     val fullFen = PositionKey("${node.positionKey.value} - 0 1")
 
@@ -118,13 +122,15 @@ internal class TestSyncCodec {
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun anEdgeWithAnInvalidDestinationReportsIt() {
     edge.copy(destination = PositionKey("posA")).nonCanonicalKey() shouldBe PositionKey("posA")
   }
 
   @Test
+  @OptIn(UncheckedPositionKey::class)
   fun aTagWithAnInvalidOriginReportsIt() {
-    tag.nonCanonicalKey() shouldBe PositionKey("startpos")
+    tag.copy(origin = PositionKey("startpos")).nonCanonicalKey() shouldBe PositionKey("startpos")
   }
 
   @Test

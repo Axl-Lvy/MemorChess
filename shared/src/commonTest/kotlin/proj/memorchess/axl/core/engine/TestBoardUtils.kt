@@ -54,7 +54,7 @@ class TestBoardUtils {
   @Test
   fun destinationSquareOnARealCastleConfirmsChessCoreUsesTheLetterOForCastling() {
     // chess-core writes castling with the letter 'O', not the digit '0'.
-    val engine = GameEngine(PositionKey("4k3/8/8/8/8/8/8/R3K2R w KQ"))
+    val engine = GameEngine(PositionKey.parseOrNull("4k3/8/8/8/8/8/8/R3K2R w KQ")!!)
     val san = engine.playCoordinateMove(Pair(0, 4), Pair(0, 6))
 
     assertEquals(BoardLocation(0, 6), BoardUtils.destinationSquare(san, mover = Player.WHITE))

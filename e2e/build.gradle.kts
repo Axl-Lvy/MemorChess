@@ -7,7 +7,6 @@ plugins {
 
 kotlin {
   compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
-  sourceSets["test"].languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey")
 }
 
 java {

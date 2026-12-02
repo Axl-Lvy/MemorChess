@@ -97,8 +97,8 @@ class TestGameEngine {
 
   @Test
   fun originSquareOfACastleIsTheKingSquareForBothColours() {
-    val white = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq"))
-    val black = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R b KQkq"))
+    val white = GameEngine(PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R w KQkq")!!)
+    val black = GameEngine(PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R b KQkq")!!)
 
     white.originSquare("O-O") shouldBe BoardLocation(0, 4)
     white.originSquare("O-O-O") shouldBe BoardLocation(0, 4)
@@ -108,7 +108,7 @@ class TestGameEngine {
 
   @Test
   fun originSquareOfAPromotionIsThePawnSquare() {
-    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("8/4P3/8/8/8/8/k7/4K3 w -")!!)
 
     engine.originSquare("e8=Q") shouldBe BoardLocation(6, 4)
     engine.originSquare("e8=N") shouldBe BoardLocation(6, 4)
@@ -116,7 +116,7 @@ class TestGameEngine {
 
   @Test
   fun originSquareIgnoresCheckMarkers() {
-    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("8/4P3/8/8/8/8/k7/4K3 w -")!!)
 
     engine.originSquare("e8=Q+") shouldBe BoardLocation(6, 4)
   }
@@ -139,7 +139,7 @@ class TestGameEngine {
   @Test
   fun lastMoveIsNullOnAFreshEngine() {
     GameEngine().lastMove shouldBe null
-    GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -")).lastMove shouldBe null
+    GameEngine(PositionKey.parseOrNull("8/4P3/8/8/8/8/k7/4K3 w -")!!).lastMove shouldBe null
   }
 
   @Test
@@ -162,7 +162,7 @@ class TestGameEngine {
 
   @Test
   fun lastMoveAfterAPromotionIsThePawnSquareAndTheLastRankSquare() {
-    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("8/4P3/8/8/8/8/k7/4K3 w -")!!)
 
     engine.playCoordinateMoveWithPromotion(Pair(6, 4), Pair(7, 4), PieceKind.QUEEN)
 
@@ -171,7 +171,7 @@ class TestGameEngine {
 
   @Test
   fun lastMoveAfterACastleIsTheKingMove() {
-    val engine = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq"))
+    val engine = GameEngine(PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R w KQkq")!!)
 
     engine.playSanMove("O-O")
 
@@ -180,7 +180,7 @@ class TestGameEngine {
 
   @Test
   fun lastMoveAfterEnPassantEndsOnTheSkippedSquare() {
-    val engine = GameEngine(PositionKey("4k3/8/8/3pP3/8/8/8/4K3 w - d6"))
+    val engine = GameEngine(PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")!!)
 
     engine.playSanMove("exd6")
 
@@ -251,7 +251,7 @@ class TestGameEngine {
 
   @Test
   fun legalDestinationsIncludeACapture() {
-    val engine = GameEngine(PositionKey("4k3/8/8/3p4/4P3/8/8/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("4k3/8/8/3p4/4P3/8/8/4K3 w -")!!)
 
     engine.legalDestinations(BoardLocation(3, 4)) shouldBe
       setOf(BoardLocation(4, 4), BoardLocation(4, 3))
@@ -259,7 +259,7 @@ class TestGameEngine {
 
   @Test
   fun legalDestinationsIncludeTheEnPassantSquare() {
-    val engine = GameEngine(PositionKey("4k3/8/8/3pP3/8/8/8/4K3 w - d6"))
+    val engine = GameEngine(PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")!!)
 
     engine.legalDestinations(BoardLocation(4, 4)) shouldBe
       setOf(BoardLocation(5, 4), BoardLocation(5, 3))
@@ -267,7 +267,7 @@ class TestGameEngine {
 
   @Test
   fun legalDestinationsOfAKingIncludeTheCastlingSquares() {
-    val engine = GameEngine(PositionKey("r3k2r/8/8/8/8/8/8/R3K2R w KQkq"))
+    val engine = GameEngine(PositionKey.parseOrNull("r3k2r/8/8/8/8/8/8/R3K2R w KQkq")!!)
 
     engine.legalDestinations(BoardLocation(0, 4)) shouldBe
       setOf(
@@ -283,14 +283,14 @@ class TestGameEngine {
 
   @Test
   fun legalDestinationsOfAPromotingPawnCountEachSquareOnce() {
-    val engine = GameEngine(PositionKey("8/4P3/8/8/8/8/k7/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("8/4P3/8/8/8/8/k7/4K3 w -")!!)
 
     engine.legalDestinations(BoardLocation(6, 4)) shouldBe setOf(BoardLocation(7, 4))
   }
 
   @Test
   fun legalDestinationsOfAPinnedPieceStayOnThePinLine() {
-    val engine = GameEngine(PositionKey("4r1k1/8/8/8/8/8/4R3/4K3 w -"))
+    val engine = GameEngine(PositionKey.parseOrNull("4r1k1/8/8/8/8/8/4R3/4K3 w -")!!)
 
     engine.legalDestinations(BoardLocation(1, 4)) shouldBe
       setOf(

@@ -18,6 +18,7 @@ import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStorePosition {
 
@@ -42,9 +43,9 @@ internal class TestSyncStorePosition {
       deviceSeq = DeviceSeq(1),
     )
 
-  private fun node(suffix: String) =
+  private fun node() =
     NodeSyncRow(
-      positionKey = PositionKey("fen-${System.nanoTime()}-$suffix"),
+      positionKey = unused(1).single(),
       dueDate = now,
       lastReview = null,
       firstReview = null,

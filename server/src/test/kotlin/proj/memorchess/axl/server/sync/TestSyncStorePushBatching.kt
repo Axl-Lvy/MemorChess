@@ -20,6 +20,7 @@ import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.CountingDataSource
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStorePushBatching {
 
@@ -33,7 +34,11 @@ internal class TestSyncStorePushBatching {
     return user
   }
 
-  private fun fen(prefix: String, i: Int) = "fen-$prefix-$i"
+  // A prefix names the same keys on every call, so a repeated request updates the same rows.
+  private val keysByPrefix = mutableMapOf<String, List<PositionKey>>()
+
+  private fun fen(prefix: String, i: Int): PositionKey =
+    keysByPrefix.getOrPut(prefix) { unused(KEYS_PER_PREFIX) }[i - 1]
 
   private fun requestOf(
     prefix: String,
@@ -47,7 +52,7 @@ internal class TestSyncStorePushBatching {
       nodes =
         (1..count).map {
           NodeSyncRow(
-            positionKey = PositionKey(fen(prefix, it)),
+            positionKey = fen(prefix, it),
             dueDate = at,
             lastReview = null,
             firstReview = null,
@@ -66,8 +71,8 @@ internal class TestSyncStorePushBatching {
       edges =
         (1..count).map {
           EdgeSyncRow(
-            origin = PositionKey(fen(prefix, it)),
-            destination = PositionKey(fen(prefix, it + count)),
+            origin = fen(prefix, it),
+            destination = fen(prefix, it + count),
             move = "e4",
             isGood = true,
             isDeleted = false,
@@ -104,8 +109,8 @@ internal class TestSyncStorePushBatching {
         else
           (1..count).map {
             EdgeRepertoireTagSyncRow(
-              origin = PositionKey(fen(prefix, it)),
-              destination = PositionKey(fen(prefix, it + count)),
+              origin = fen(prefix, it),
+              destination = fen(prefix, it + count),
               repertoireId = "$prefix-rep-${it % REPERTOIRES + 1}",
               move = "e4",
               isDeleted = false,
@@ -200,6 +205,7 @@ internal class TestSyncStorePushBatching {
 
     /** Kept under the per user repertoire cap, unlike the other resources. */
     const val REPERTOIRES = 100
+    const val KEYS_PER_PREFIX = 800
 
     /** Far below what a per-row loop needs, loose enough to survive refactors. */
     const val STATEMENT_BUDGET = 60
