@@ -14,7 +14,7 @@ import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
 import proj.memorchess.axl.server.db.resolveEdgeIds
-import proj.memorchess.axl.server.sync.storedKey
+import proj.memorchess.axl.server.db.storedKey
 
 /** Largest number of non removed repertoires one author may own at once. */
 internal const val MAX_REPERTOIRES_PER_USER: Int = 20
@@ -431,7 +431,7 @@ private fun Connection.insertVersion(row: RepertoireRow) {
 
 /** Interns [moves] into `move_edge` and records each one, with its marking, as part of [row]. */
 private fun Connection.insertMoves(row: RepertoireRow, moves: List<RepertoireMove>) {
-  val edgeIds = resolveEdgeIds(moves.map { EdgeIdentity(it.from.toFen(), it.to.toFen(), it.move) })
+  val edgeIds = resolveEdgeIds(moves.map { EdgeIdentity(it.from, it.to, it.move) })
   prepareStatement(
       "INSERT INTO repertoire_edge (repertoire_id, version, edge_id, move, is_good) " +
         "VALUES (?, ?, ?, ?, ?)",
@@ -440,7 +440,7 @@ private fun Connection.insertMoves(row: RepertoireRow, moves: List<RepertoireMov
       for (move in moves) {
         statement.setString(1, row.id)
         statement.setInt(2, row.version)
-        statement.setLong(3, edgeIds.getValue(EdgeIdentity(move.from.toFen(), move.to.toFen(), move.move)))
+        statement.setLong(3, edgeIds.getValue(EdgeIdentity(move.from, move.to, move.move)))
         statement.setString(4, move.move)
         statement.setBoolean(5, move.isGood)
         statement.addBatch()
@@ -477,9 +477,9 @@ private fun Connection.movesOf(id: String, version: Int): List<RepertoireMove> =
           while (rows.next()) {
             add(
               RepertoireMove(
-                storedKey(rows.getString(1)),
+                storedKey(rows.getBytes(1)),
                 rows.getString(2),
-                storedKey(rows.getString(3)),
+                storedKey(rows.getBytes(3)),
                 rows.getBoolean(4),
               ),
             )

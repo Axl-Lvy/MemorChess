@@ -6,11 +6,13 @@ import io.kotest.matchers.shouldBe
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.Test
+import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestIdResolver {
 
-  private fun key(): String = unused(1).single().toFen()
+  private fun key(): PositionKey = unused(1).single()
 
   @Test
   fun anEmptyBatchTouchesNothing() {
@@ -36,6 +38,15 @@ internal class TestIdResolver {
     PostgresTestDb.dataSource().connection.use { connection ->
       val first = connection.resolvePositionIds(listOf(k)).getValue(k)
       val second = connection.resolvePositionIds(listOf(k)).getValue(k)
+      second shouldBe first
+    }
+  }
+
+  @Test
+  fun resolvesTheSameIdForTheSameKey() {
+    PostgresTestDb.dataSource().connection.use { connection ->
+      val first = connection.resolvePositionIds(listOf(AFTER_E4)).getValue(AFTER_E4)
+      val second = connection.resolvePositionIds(listOf(AFTER_E4)).getValue(AFTER_E4)
       second shouldBe first
     }
   }

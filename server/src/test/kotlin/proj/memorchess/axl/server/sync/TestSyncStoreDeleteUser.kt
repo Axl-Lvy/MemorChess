@@ -143,7 +143,7 @@ internal class TestSyncStoreDeleteUser {
     val idBefore =
       PostgresTestDb.dataSource()
         .connection
-        .use { it.resolvePositionIds(listOf(origin.toFen())) }[origin.toFen()]
+        .use { it.resolvePositionIds(listOf(origin)) }[origin]
 
     store.deleteUser(user)
 
@@ -151,7 +151,7 @@ internal class TestSyncStoreDeleteUser {
     val idAfter =
       PostgresTestDb.dataSource()
         .connection
-        .use { it.resolvePositionIds(listOf(origin.toFen())) }[origin.toFen()]
+        .use { it.resolvePositionIds(listOf(origin)) }[origin]
     idAfter shouldBe idBefore
   }
 

@@ -17,6 +17,7 @@ import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.db.resolveEdgeIds
+import proj.memorchess.axl.core.data.PositionKey
 
 internal class TestRepertoireStore {
 
@@ -46,7 +47,7 @@ internal class TestRepertoireStore {
   private fun moves(vararg sans: String = arrayOf("e4")) = line(*sans)
 
   /** How many `move_edge` rows play [move] from [from]. */
-  private fun edgeRows(from: String, move: String): Int =
+  private fun edgeRows(from: PositionKey, move: String): Int =
     PostgresTestDb.dataSource().connection.use { connection ->
       connection
         .prepareStatement(
@@ -54,7 +55,7 @@ internal class TestRepertoireStore {
             "WHERE p.position_key = ? AND e.move = ?",
         )
         .use { statement ->
-          statement.setString(1, from)
+          statement.setBytes(1, from.toBytes())
           statement.setString(2, move)
           statement.executeQuery().use { rows ->
             rows.next()
@@ -349,7 +350,7 @@ internal class TestRepertoireStore {
 
       store.publish(author2, newId(), "T", "D", RepertoireColor.WHITE, moves("e4", "c5"), now)
 
-      edgeRows(e4.from.toFen(), e4.move) shouldBe 1
+      edgeRows(e4.from, e4.move) shouldBe 1
     }
 
   @Test
@@ -359,7 +360,7 @@ internal class TestRepertoireStore {
       val id = newId()
       val nf3 = moves("Nf3").single()
       PostgresTestDb.dataSource().connection.use { connection ->
-        connection.resolveEdgeIds(listOf(EdgeIdentity(nf3.from.toFen(), nf3.to.toFen(), "Ngf3")))
+        connection.resolveEdgeIds(listOf(EdgeIdentity(nf3.from, nf3.to, "Ngf3")))
       }
 
       store.publish(author1, id, "T", "D", RepertoireColor.WHITE, listOf(nf3), now)

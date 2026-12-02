@@ -8,7 +8,7 @@ CREATE SEQUENCE IF NOT EXISTS sync_revision AS bigint;
 -- a counter, and the rows are far too small to reclaim.
 CREATE TABLE IF NOT EXISTS position (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  position_key text NOT NULL UNIQUE
+  position_key bytea NOT NULL UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS move_edge (

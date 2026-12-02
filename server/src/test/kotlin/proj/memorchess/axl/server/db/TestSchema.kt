@@ -3,6 +3,7 @@ package proj.memorchess.axl.server.db
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSchema {
 
@@ -52,16 +53,16 @@ internal class TestSchema {
 
   @Test
   fun aDuplicatePositionKeyIsRejected() {
-    val key = "dup-${System.nanoTime()}"
+    val key = unused(1).single().toBytes()
     PostgresTestDb.dataSource().connection.use { connection ->
       connection.prepareStatement("INSERT INTO position (position_key) VALUES (?)").use {
-        it.setString(1, key)
+        it.setBytes(1, key)
         it.executeUpdate() shouldBe 1
       }
       connection
         .prepareStatement("INSERT INTO position (position_key) VALUES (?) ON CONFLICT DO NOTHING")
         .use {
-          it.setString(1, key)
+          it.setBytes(1, key)
           it.executeUpdate() shouldBe 0
         }
     }
