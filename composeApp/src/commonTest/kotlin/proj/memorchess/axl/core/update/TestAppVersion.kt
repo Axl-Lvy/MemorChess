@@ -46,6 +46,16 @@ class TestAppVersion {
   }
 
   @Test
+  fun rejectsOverflowInMajor() {
+    AppVersion.parse("99999999999.1.2") shouldBe null
+  }
+
+  @Test
+  fun rejectsOverflowInMinor() {
+    AppVersion.parse("0.99999999999.2") shouldBe null
+  }
+
+  @Test
   fun comparesNumerically() {
     (AppVersion.parse("0.1.10")!! > AppVersion.parse("0.1.9")!!) shouldBe true
     (AppVersion.parse("0.2.0")!! > AppVersion.parse("0.1.99")!!) shouldBe true
