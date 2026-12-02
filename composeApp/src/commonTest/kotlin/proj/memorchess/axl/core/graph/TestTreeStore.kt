@@ -329,18 +329,16 @@ class TestTreeStore {
     store.addMoves(
       moves.map {
         MoveInsertion(
-          from = PositionKey.parseOrNull(it.from)!!,
+          from = it.from,
           move = it.move,
-          to = PositionKey.parseOrNull(it.to)!!,
+          to = it.to,
           isGood = true,
           fromDepth = depths.getValue(it.from),
         )
       },
     )
 
-    depths.mapValues { (key, _) ->
-      database.getPosition(PositionKey.parseOrNull(key)!!)?.depth
-    } shouldBe depths
+    depths.mapValues { (key, _) -> database.getPosition(key)?.depth } shouldBe depths
   }
 
   @Test

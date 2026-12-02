@@ -11,6 +11,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
@@ -46,7 +47,7 @@ internal class TestRepertoireStore {
   private fun moves(vararg sans: String = arrayOf("e4")) = line(*sans)
 
   /** How many `move_edge` rows play [move] from [from]. */
-  private fun edgeRows(from: String, move: String): Int =
+  private fun edgeRows(from: PositionKey, move: String): Int =
     PostgresTestDb.dataSource().connection.use { connection ->
       connection
         .prepareStatement(
@@ -54,7 +55,7 @@ internal class TestRepertoireStore {
             "WHERE p.position_key = ? AND e.move = ?",
         )
         .use { statement ->
-          statement.setString(1, from)
+          statement.setBytes(1, from.toBytes())
           statement.setString(2, move)
           statement.executeQuery().use { rows ->
             rows.next()

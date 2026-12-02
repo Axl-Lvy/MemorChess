@@ -46,13 +46,13 @@ class TestRepertoireCatalogClient {
 
   private val e4 =
     GameEngine().let { engine ->
-      val from = engine.toPositionKey().toFen()
+      val from = engine.toPositionKey()
       engine.playSanMove("e4")
-      RepertoireMove(from, "e4", engine.toPositionKey().toFen(), isGood = true)
+      RepertoireMove(from, "e4", engine.toPositionKey(), isGood = true)
     }
 
   private val validMoves =
-    """{"moves":[{"from":"${e4.from}","move":"e4","to":"${e4.to}","isGood":true}]}"""
+    """{"moves":[{"from":"${e4.from.toBase64()}","move":"e4","to":"${e4.to.toBase64()}","isGood":true}]}"""
 
   private fun clientRespondingWith(
     content: String,

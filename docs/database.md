@@ -176,7 +176,7 @@ erDiagram
 
     position {
         bigint id PK
-        text position_key UK
+        bytea position_key UK
     }
     move_edge {
         bigint id PK
@@ -219,7 +219,7 @@ erDiagram
 
 The tables fall into three groups.
 
-- **Shared graph.** `position` and `move_edge` store each position and each move once for all users. `position_key` is the cropped FEN text, not the client's packed bytes. These tables only grow. Deleting a user's row never deletes the shared position or edge.
+- **Shared graph.** `position` and `move_edge` store each position and each move once for all users. `position_key` holds the same packed bytes as the client stores, `PositionKey.toBytes()`. A row the server reads back goes through `PositionKey.fromBytesOrNull`. Batch queries bind keys as `bytea[]` arrays, and a batch locks positions in `PositionKey.ORDER`, so concurrent pushes cannot deadlock. These tables only grow. Deleting a user's row never deletes the shared position or edge.
 - **Per-user sync rows.** `user_node`, `user_edge`, `user_setting`, `user_repertoire` and `user_edge_repertoire_tag` hold what is personal to one user. `user_node`, `user_edge` and `user_edge_repertoire_tag` point at the shared graph by id. A server tag has no `move` column, because `move_edge` already holds the move. It has no foreign key to `user_repertoire` either. Each row carries `is_deleted`, `deleted_at`, `updated_at`, `origin_device`, `device_seq` and `revision`. `revision` comes from one global sequence, `sync_revision`, and an index on `(user_id, revision)` serves the pull query "everything for this user above this revision".
 - **Catalog.** `repertoire_version` holds one row per published version of a repertoire. `repertoire_edge` holds that version's moves with the author's marking. `repertoire_install_count` counts installs per repertoire id.
 

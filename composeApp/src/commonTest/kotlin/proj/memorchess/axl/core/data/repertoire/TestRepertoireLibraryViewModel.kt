@@ -18,6 +18,8 @@ import proj.memorchess.axl.core.pgn.PgnImportSummary
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestRepertoireLibraryViewModel : TestWithKoin() {
@@ -893,7 +895,7 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
 
   @Test
   fun requestPreviewForwardsTheDownloadedMoves() = test {
-    val downloaded = listOf(RepertoireMove(from = "a", move = "e4", to = "b", isGood = true))
+    val downloaded = listOf(RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true))
     var previewed: List<RepertoireMove>? = null
     val viewModel =
       buildViewModel(

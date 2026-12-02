@@ -14,6 +14,7 @@ import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
 import proj.memorchess.axl.server.db.resolveEdgeIds
+import proj.memorchess.axl.server.db.storedKey
 
 /** Largest number of non removed repertoires one author may own at once. */
 internal const val MAX_REPERTOIRES_PER_USER: Int = 20
@@ -476,9 +477,9 @@ private fun Connection.movesOf(id: String, version: Int): List<RepertoireMove> =
           while (rows.next()) {
             add(
               RepertoireMove(
-                rows.getString(1),
+                storedKey(rows.getBytes(1)),
                 rows.getString(2),
-                rows.getString(3),
+                storedKey(rows.getBytes(3)),
                 rows.getBoolean(4),
               ),
             )

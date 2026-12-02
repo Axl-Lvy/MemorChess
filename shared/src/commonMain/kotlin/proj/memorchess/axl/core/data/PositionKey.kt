@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.data
 
+import kotlin.io.encoding.Base64
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -31,6 +32,9 @@ internal constructor(
   /** The packed bytes: an 8 byte occupancy bitboard, then one nibble per piece. */
   fun toBytes(): ByteArray = PackedPosition.toBytes(this)
 
+  /** The [toBytes] bytes in base64url, without padding. */
+  fun toBase64(): String = BASE64.encode(toBytes())
+
   override fun toString(): String = toFen()
 
   override fun equals(other: Any?): Boolean =
@@ -50,6 +54,17 @@ internal constructor(
     /** The key [bytes] hold, as [toBytes] writes them, or `null` when they are not a valid key. */
     fun fromBytesOrNull(bytes: ByteArray): PositionKey? = PackedPosition.fromBytes(bytes)
 
+    /** The key [text] holds, as [toBase64] writes it, or `null` when it is not a valid key. */
+    fun fromBase64OrNull(text: String): PositionKey? {
+      val bytes =
+        try {
+          BASE64.decode(text)
+        } catch (e: IllegalArgumentException) {
+          return null
+        }
+      return fromBytesOrNull(bytes)
+    }
+
     /** Ascending order of [toBytes], compared unsigned. */
     val ORDER: Comparator<PositionKey> = Comparator { a, b ->
       val occupancy = a.occupancy.toULong().compareTo(b.occupancy.toULong())
@@ -64,23 +79,24 @@ internal constructor(
   }
 }
 
-/** Thrown when decoding text that is not the canonical FEN of a position key. */
+/** Thrown when decoding text that is not the base64url bytes of a position key. */
 class InvalidPositionKeyException(text: String) :
   SerializationException("'$text' is not a valid position key")
 
-/** Encodes a [PositionKey] as its cropped FEN, and decodes only that exact form. */
+/** Encodes a [PositionKey] as [PositionKey.toBase64]. */
 internal object PositionKeySerializer : KSerializer<PositionKey> {
 
   override val descriptor: SerialDescriptor =
     PrimitiveSerialDescriptor("proj.memorchess.axl.core.data.PositionKey", PrimitiveKind.STRING)
 
   override fun serialize(encoder: Encoder, value: PositionKey) {
-    encoder.encodeString(value.toFen())
+    encoder.encodeString(value.toBase64())
   }
 
   override fun deserialize(decoder: Decoder): PositionKey {
     val text = decoder.decodeString()
-    return PositionKey.parseOrNull(text)?.takeIf { it.toFen() == text }
-      ?: throw InvalidPositionKeyException(text)
+    return PositionKey.fromBase64OrNull(text) ?: throw InvalidPositionKeyException(text)
   }
 }
+
+private val BASE64 = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)

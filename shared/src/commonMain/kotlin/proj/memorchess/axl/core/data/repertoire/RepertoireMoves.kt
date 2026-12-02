@@ -1,18 +1,23 @@
 package proj.memorchess.axl.core.data.repertoire
 
 import kotlinx.serialization.Serializable
-import proj.memorchess.axl.core.engine.GameEngine
+import proj.memorchess.axl.core.data.PositionKey
 
 /**
  * One move of a published repertoire.
  *
- * @property from `PositionKey` value of the position the move is played from.
+ * @property from Position the move is played from.
  * @property move The move in canonical standard algebraic notation, without check markers.
- * @property to `PositionKey` value of the position the move leads to.
+ * @property to Position the move leads to.
  * @property isGood The author's marking: `true` for a move to drill, `false` for an opponent reply.
  */
 @Serializable
-data class RepertoireMove(val from: String, val move: String, val to: String, val isGood: Boolean)
+data class RepertoireMove(
+  val from: PositionKey,
+  val move: String,
+  val to: PositionKey,
+  val isGood: Boolean,
+)
 
 /** Body of `GET /v1/repertoires/{id}/versions/{version}/moves`. */
 @Serializable data class RepertoireMoveList(val moves: List<RepertoireMove>)
@@ -35,10 +40,10 @@ data class PublishRepertoireRequest(
  * Shortest ply distance from the starting position to every position these moves reach, the start
  * itself at `0`. Positions no chain of these moves connects to the start are absent.
  */
-fun List<RepertoireMove>.depthsFromStart(): Map<String, Int> {
+fun List<RepertoireMove>.depthsFromStart(): Map<PositionKey, Int> {
   if (isEmpty()) return emptyMap()
   val outgoing = groupBy { it.from }
-  val start = GameEngine().toPositionKey().toFen()
+  val start = PositionKey.START_POSITION
   val depths = mutableMapOf(start to 0)
   val pending = ArrayDeque(listOf(start))
   while (pending.isNotEmpty()) {

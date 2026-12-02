@@ -1,6 +1,5 @@
 package proj.memorchess.axl.server.repertoire
 
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.engine.GameEngine
@@ -54,9 +53,7 @@ internal object RepertoireMovesValidator {
 
   /** Describes why [move] is not legal, canonical and landing on its destination, or `null`. */
   private fun problemOf(move: RepertoireMove): String? {
-    val from = PositionKey.parseOrNull(move.from) ?: return "'${move.from}' is not a valid position"
-    if (from.toFen() != move.from) return "'${move.from}' is not a canonical position key"
-    val engine = GameEngine(from)
+    val engine = GameEngine(move.from)
     val canonical =
       try {
         engine.playSanMove(move.move)
@@ -67,7 +64,7 @@ internal object RepertoireMovesValidator {
       }
     return when {
       canonical != move.move -> "'${move.move}' must be written '$canonical'"
-      engine.toPositionKey().toFen() != move.to -> "'${move.move}' does not lead to '${move.to}'"
+      engine.toPositionKey() != move.to -> "'${move.move}' does not lead to '${move.to}'"
       else -> null
     }
   }

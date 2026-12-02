@@ -206,6 +206,18 @@ class TestPositionKey {
   }
 
   @Test
+  fun startPositionBase64IsTheDocumentedWireForm() {
+    PositionKey.START_POSITION.toBase64() shouldBe "__8AAAAA__8thErSAAAAABERERE-lVvj"
+  }
+
+  @Test
+  fun everyPositionRoundTripsThroughBase64() {
+    for (key in TestPositions.distinct(500)) {
+      PositionKey.fromBase64OrNull(key.toBase64()) shouldBe key
+    }
+  }
+
+  @Test
   fun toStringIsTheFen() {
     TestPositions.AFTER_E4.toString() shouldBe TestPositions.AFTER_E4.toFen()
   }

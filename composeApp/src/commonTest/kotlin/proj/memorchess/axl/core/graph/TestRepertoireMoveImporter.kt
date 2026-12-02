@@ -8,7 +8,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataNode
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.engine.GameEngine
@@ -35,23 +34,18 @@ class TestRepertoireMoveImporter {
   private fun line(vararg sans: String): List<RepertoireMove> {
     val engine = GameEngine()
     return sans.mapIndexed { ply, san ->
-      val from = engine.toPositionKey().toFen()
+      val from = engine.toPositionKey()
       val played = engine.playSanMove(san)
-      RepertoireMove(from, played, engine.toPositionKey().toFen(), isGood = ply % 2 == 0)
+      RepertoireMove(from, played, engine.toPositionKey(), isGood = ply % 2 == 0)
     }
   }
 
   private suspend fun isGoodOf(move: RepertoireMove): Boolean? =
-    database
-      .getPosition(PositionKey.parseOrNull(move.from)!!)
-      ?.previousAndNextMoves
-      ?.nextMoves
-      ?.get(move.move)
-      ?.isGood
+    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.isGood
 
   private suspend fun isLive(move: RepertoireMove): Boolean =
     database
-      .getPositionIncludingDeleted(PositionKey.parseOrNull(move.from)!!)
+      .getPositionIncludingDeleted(move.from)
       ?.previousAndNextMoves
       ?.nextMoves
       ?.get(move.move)
@@ -93,9 +87,9 @@ class TestRepertoireMoveImporter {
   fun importKeepsAnOwnMarking() = runTest {
     val e4 = line("e4").single()
     store.addMove(
-      PositionKey.parseOrNull(e4.from)!!,
+      e4.from,
       e4.move,
-      PositionKey.parseOrNull(e4.to)!!,
+      e4.to,
       isGood = false,
       fromDepth = 0,
     )
@@ -113,12 +107,7 @@ class TestRepertoireMoveImporter {
     importer.import(listOf(e4), repertoireId = "a")
 
     assertNull(
-      database
-        .getPosition(PositionKey.parseOrNull(e4.from)!!)!!
-        .previousAndNextMoves
-        .nextMoves
-        .getValue("e4")
-        .ownIsGood,
+      database.getPosition(e4.from)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
     )
   }
 
@@ -132,8 +121,7 @@ class TestRepertoireMoveImporter {
     moves.forEach {
       assertEquals(
         true,
-        "italian" in
-          tagStore.tagsFor(PositionKey.parseOrNull(it.from)!!, PositionKey.parseOrNull(it.to)!!),
+        "italian" in tagStore.tagsFor(it.from, it.to),
       )
     }
   }
@@ -156,29 +144,6 @@ class TestRepertoireMoveImporter {
     }
 
     assertNull(isGoodOf(line("e4").single()))
-  }
-
-  @Test
-  fun importRejectsAFullFenDestinationWithoutWriting() = runTest {
-    val e4 = line("e4").single()
-    val fullFen = e4.copy(to = "${e4.to} e3 0 1")
-
-    assertFailsWith<PgnImportException> {
-      importer.import(line("d4") + fullFen, repertoireId = "a")
-    }
-
-    assertNull(isGoodOf(line("d4").single()))
-  }
-
-  @Test
-  fun importRejectsAMalformedPositionKeyWithoutWriting() = runTest {
-    val garbage = line("e4").single().copy(from = "not a fen")
-
-    assertFailsWith<PgnImportException> {
-      importer.import(line("d4") + garbage, repertoireId = "a")
-    }
-
-    assertNull(isGoodOf(line("d4").single()))
   }
 
   @Test
@@ -257,9 +222,7 @@ class TestRepertoireMoveImporter {
 
     val depths = moves.depthsFromStart()
     depths.size shouldBeGreaterThan OpeningTree.MAX_CACHE_NODES
-    depths.mapValues { (key, _) ->
-      database.getPosition(PositionKey.parseOrNull(key)!!)?.depth
-    } shouldBe depths
+    depths.mapValues { (key, _) -> database.getPosition(key)?.depth } shouldBe depths
   }
 
   @Test
@@ -268,7 +231,7 @@ class TestRepertoireMoveImporter {
     val reviewed = CardStateFactory.new().copy(phase = CardPhase.REVIEW, reps = 3)
     database.insertNodes(
       DataNode(
-        PositionKey.parseOrNull(e4.to)!!,
+        e4.to,
         PreviousAndNextMoves(),
         reviewed,
         depth = 1,
@@ -280,6 +243,6 @@ class TestRepertoireMoveImporter {
 
     coldImporter.import(listOf(e4), repertoireId = "a")
 
-    database.getPosition(PositionKey.parseOrNull(e4.to)!!)?.cardState shouldBe reviewed
+    database.getPosition(e4.to)?.cardState shouldBe reviewed
   }
 }
