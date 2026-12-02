@@ -53,25 +53,30 @@ object TestPositions {
 
   /** [count] distinct positions, the same list on every call. */
   fun distinct(count: Int): List<PositionKey> {
-    require(count <= UNUSED_START) { "distinct serves at most $UNUSED_START positions" }
-    return walk.take(count)
+    require(count <= DISTINCT_LIMIT) { "distinct serves at most $DISTINCT_LIMIT positions" }
+    return distinctWalk.take(count)
   }
 
-  /** [count] positions that no earlier call in this process returned. */
+  /**
+   * [count] positions that no earlier call in this process returned. Each has at most five pawns on
+   * each side's starting rank, so none equals a [distinct] or named position.
+   */
   fun unused(count: Int): List<PositionKey> {
-    val start = UNUSED_START + unusedCursor.fetchAndAdd(count)
-    return walk.take(start + count).drop(start)
+    val start = unusedCursor.fetchAndAdd(count)
+    return unusedWalk.take(start + count).drop(start)
   }
 
-  private const val UNUSED_START = 5_000
+  // Every position within three plies of the start keeps six pawns on each starting rank.
+  private const val DISTINCT_LIMIT = 5_000
+  private val distinctWalk = BreadthFirstWalk(START)
+  private val unusedWalk = BreadthFirstWalk(after("a3", "a6", "b3", "b6", "c3", "c6"))
   private val unusedCursor = AtomicInt(0)
-  private val walk = BreadthFirstWalk()
 }
 
-/** Positions in breadth-first order from the start, computed on demand. */
-private class BreadthFirstWalk {
-  private val seen = LinkedHashSet<PositionKey>().apply { add(PositionKey.START_POSITION) }
-  private val order = mutableListOf(PositionKey.START_POSITION)
+/** Positions in breadth-first order from [root], computed on demand. */
+private class BreadthFirstWalk(root: PositionKey) {
+  private val seen = LinkedHashSet<PositionKey>().apply { add(root) }
+  private val order = mutableListOf(root)
   private var expanded = 0
   private val busy = AtomicInt(0)
 
