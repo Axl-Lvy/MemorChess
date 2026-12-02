@@ -18,7 +18,7 @@ data class NodeWithMoves(
   /** Converts to a [DataNode], keeping soft deleted moves only when [includeDeletedMoves]. */
   fun toStoredNode(includeDeletedMoves: Boolean = false): DataNode {
     return DataNode(
-      PositionKeyCodec.decode(node.positionKey),
+      node.positionKey.toPositionKey(),
       PreviousAndNextMoves(
         previousMoves.filter { includeDeletedMoves || !it.isDeleted }.map { it.toStoredMove() },
         nextMoves.filter { includeDeletedMoves || !it.isDeleted }.map { it.toStoredMove() },
@@ -49,7 +49,7 @@ data class NodeWithMoves(
       val card = dataNode.cardState
       return NodeWithMoves(
         NodeEntity(
-          positionKey = PositionKeyCodec.encode(dataNode.positionKey),
+          positionKey = dataNode.positionKey.toBytes(),
           dueDate = card.dueDate,
           lastReview = card.lastReview,
           firstReview = card.firstReview,

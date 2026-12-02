@@ -8,7 +8,7 @@ import proj.memorchess.axl.core.engine.GameEngine
 
 class TestRepertoireMovesValidator {
 
-  private val start = GameEngine().toPositionKey().value
+  private val start = GameEngine().toPositionKey()
 
   private fun validate(moves: List<RepertoireMove>, maxMoves: Int = 100, maxPlyDepth: Int = 200) =
     RepertoireMovesValidator.validate(moves, maxMoves, maxPlyDepth)
@@ -62,13 +62,6 @@ class TestRepertoireMovesValidator {
     val other = e4.copy(to = line("d4").single().to)
 
     validate(listOf(e4, other)).shouldBeInstanceOf<MoveListValidation.Rejected>()
-  }
-
-  @Test
-  fun `rejects a non parseable from key`() {
-    val moves = listOf(RepertoireMove("not a fen", "e4", start, isGood = true))
-
-    validate(moves).shouldBeInstanceOf<MoveListValidation.Rejected>()
   }
 
   @Test

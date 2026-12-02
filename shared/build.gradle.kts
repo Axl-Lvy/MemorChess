@@ -40,6 +40,7 @@ kotlin {
     commonTest.dependencies {
       implementation(libs.kotlin.test)
       implementation(libs.kotest.assertions)
+      implementation(projects.testPositions)
     }
 
     sourceSets.all { languageSettings.optIn("kotlin.time.ExperimentalTime") }

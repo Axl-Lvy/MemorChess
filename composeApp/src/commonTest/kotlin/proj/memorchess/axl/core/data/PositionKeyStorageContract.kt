@@ -12,10 +12,11 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions
 
 /**
- * Storage behavior every disk backed [DatabaseQueryManager] owes for real position keys (stored
- * packed) and malformed ones (stored escaped). Each backend runs it through a subclass.
+ * Storage behavior every disk backed [DatabaseQueryManager] owes for position keys. Each backend
+ * runs it through a subclass.
  */
 abstract class PositionKeyStorageContract {
 
@@ -36,7 +37,9 @@ abstract class PositionKeyStorageContract {
       }
   }
 
-  private val malformedKeys = listOf("not a fen", "zz", "a b c d e").map(::PositionKey)
+  /** Real keys off [line], each with a castling, promotion or king move state. */
+  private val otherKeys =
+    listOf(TestPositions.CASTLED, TestPositions.PROMOTED, TestPositions.KING_MOVED)
 
   private fun node(key: PositionKey, previous: List<DataMove>, next: List<DataMove>) =
     DataNode(
@@ -67,11 +70,11 @@ abstract class PositionKeyStorageContract {
     }
   }
 
-  private fun malformedNodes() = malformedKeys.map { node(it, emptyList(), emptyList()) }
+  private fun otherNodes() = otherKeys.map { node(it, emptyList(), emptyList()) }
 
   private suspend fun DatabaseQueryManager.drainPages(limit: Int): List<DataNode> {
     val nodes = mutableListOf<DataNode>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = getNodesPage(cursor, limit)
       nodes += page.nodes
@@ -87,7 +90,7 @@ abstract class PositionKeyStorageContract {
 
     db.insertNodes(*nodes.toTypedArray())
 
-    lineKeys.last().value.endsWith(" f6") shouldBe true
+    lineKeys.last().toFen().endsWith(" f6") shouldBe true
     for (node in nodes) db.getPosition(node.positionKey) shouldBe node
   }
 
@@ -113,35 +116,20 @@ abstract class PositionKeyStorageContract {
   }
 
   @Test
-  fun malformedRemoteKeyRoundTrips() = runTest {
-    val db = freshManager()
-    val malformed = malformedKeys.first()
-    val start = lineKeys.first()
-    val move = DataMove(malformed, start, "e4", isGood = true, updatedAt = now, holdStamp = null)
-
-    db.applyRemoteNode(node(malformed, emptyList(), emptyList()))
-    db.applyRemoteNode(node(start, emptyList(), emptyList()))
-    db.applyRemoteMove(move)
-
-    db.getPosition(malformed) shouldBe node(malformed, emptyList(), listOf(move))
-    db.getPosition(start) shouldBe node(start, listOf(move), emptyList())
-  }
-
-  @Test
   fun pagingCrossesBoundaryInEncodedOrder() = runTest {
     val db = freshManager()
-    val nodes = lineNodes() + malformedNodes()
+    val nodes = lineNodes() + otherNodes()
     db.insertNodes(*nodes.toTypedArray())
 
     val paged = db.drainPages(limit = 3).map { it.positionKey }
 
-    paged shouldBe nodes.map { it.positionKey }.sortedWith(PositionKeyCodec.ORDER)
+    paged shouldBe nodes.map { it.positionKey }.sortedWith(PositionKey.ORDER)
   }
 
   @Test
   fun streamedExportMatchesEagerSerialize() = runTest {
     val db = freshManager()
-    val nodes = lineNodes() + malformedNodes()
+    val nodes = lineNodes() + otherNodes()
     db.insertNodes(*nodes.toTypedArray())
 
     val streamed = GraphSerializer.serializeStreaming(3) { c, l -> db.getNodesPage(c, l) }
@@ -179,18 +167,18 @@ abstract class PositionKeyStorageContract {
         DirtyKey.EdgeKey(lineKeys[3], lineKeys[4])
   }
 
-  /** One key of every kind; positions mix real keys and malformed ones. */
+  /** One key of every kind. */
   private fun everyKind(): List<DirtyKey> =
     listOf(
-      DirtyKey.TagKey(lineKeys[1], malformedKeys[0], "rep"),
-      DirtyKey.NodeKey(malformedKeys[1]),
+      DirtyKey.TagKey(lineKeys[1], otherKeys[0], "rep"),
+      DirtyKey.NodeKey(otherKeys[1]),
       DirtyKey.EdgeKey(lineKeys[0], lineKeys[1]),
       DirtyKey.SettingKey("appTheme"),
       DirtyKey.RepertoireKey("rep"),
     )
 
   @Test
-  fun outboxRoundTripsEveryKindWithMalformedKeys() = runTest {
+  fun outboxRoundTripsEveryKind() = runTest {
     val db = freshManager()
     val keys = everyKind()
 
@@ -234,7 +222,7 @@ abstract class PositionKeyStorageContract {
   }
 
   @Test
-  fun clearDirtyRemovesEveryKindWithMalformedKeys() = runTest {
+  fun clearDirtyRemovesEveryKind() = runTest {
     val db = freshManager()
     everyKind().forEach { db.markDirty(it, DeviceSeq(1L)) }
 

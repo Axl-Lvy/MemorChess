@@ -19,6 +19,7 @@ import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.drainAllNodes
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 class TestInMemoryDatabaseQueryManager {
 
@@ -200,6 +201,11 @@ class TestInMemoryDatabaseQueryManager {
   private val dayStart = Instant.fromEpochSeconds(0)
   private val dayEnd = Instant.fromEpochSeconds(10_000)
 
+  private val keyByName = mutableMapOf<String, PositionKey>()
+
+  /** A real position for each [name], stable within one test and unused by every other. */
+  private fun key(name: String): PositionKey = keyByName.getOrPut(name) { unused(1).single() }
+
   /** Builds a scheduling node with explicit projection columns and an isolated synthetic key. */
   private fun schedNode(
     keyName: String,
@@ -213,7 +219,7 @@ class TestInMemoryDatabaseQueryManager {
     isDeleted: Boolean = false,
   ): DataNode =
     DataNode(
-      positionKey = PositionKey(keyName),
+      positionKey = key(keyName),
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState =
         CardState(
@@ -252,7 +258,7 @@ class TestInMemoryDatabaseQueryManager {
       // Wrong phase.
       schedNode("new", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(50), depth = 0),
     )
-    assertEquals(PositionKey("shallow"), database.nextDueReviewCard(dayEnd)?.positionKey)
+    assertEquals(key("shallow"), database.nextDueReviewCard(dayEnd)?.positionKey)
   }
 
   @Test
@@ -290,21 +296,21 @@ class TestInMemoryDatabaseQueryManager {
       ),
     )
     // Shallowest wins regardless of createdAt.
-    assertEquals(PositionKey("d0"), database.nextDueNewCard(dayEnd)?.positionKey)
+    assertEquals(key("d0"), database.nextDueNewCard(dayEnd)?.positionKey)
     // Among the depth-1 ties, the earlier createdAt wins once d0 is removed.
     database.deletePosition(
-      PositionKey("d0"),
+      key("d0"),
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
     )
-    assertEquals(PositionKey("d1early"), database.nextDueNewCard(dayEnd)?.positionKey)
+    assertEquals(key("d1early"), database.nextDueNewCard(dayEnd)?.positionKey)
   }
 
   @Test
   fun nextReadyLearningCard_includesDueEqualToNow() = runTest {
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(schedNode("atNow", CardPhase.LEARNING, dueDate = now))
-    assertEquals(PositionKey("atNow"), database.nextReadyLearningCard(now)?.positionKey)
+    assertEquals(key("atNow"), database.nextReadyLearningCard(now)?.positionKey)
   }
 
   @Test
@@ -316,7 +322,7 @@ class TestInMemoryDatabaseQueryManager {
       // Pending (due in the future) must not be picked as ready.
       schedNode("future", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(5_000)),
     )
-    assertEquals(PositionKey("early"), database.nextReadyLearningCard(now)?.positionKey)
+    assertEquals(key("early"), database.nextReadyLearningCard(now)?.positionKey)
   }
 
   @Test
@@ -327,7 +333,7 @@ class TestInMemoryDatabaseQueryManager {
       schedNode("future", CardPhase.RELEARNING, dueDate = Instant.fromEpochSeconds(2_000)),
     )
     // Strictly greater than now: the card due exactly at now is ready, not pending.
-    assertEquals(PositionKey("future"), database.nextPendingLearningCard(now)?.positionKey)
+    assertEquals(key("future"), database.nextPendingLearningCard(now)?.positionKey)
   }
 
   @Test
@@ -403,14 +409,13 @@ class TestInMemoryDatabaseQueryManager {
       // In set but not due and not in session: ineligible.
       schedNode("notDue", CardPhase.REVIEW, dueDate = dayEnd),
     )
-    val candidates =
-      listOf(PositionKey("learning"), PositionKey("dueReview"), PositionKey("notDue"))
+    val candidates = listOf(key("learning"), key("dueReview"), key("notDue"))
     val result = database.findEligibleAmong(candidates, dayEnd)
-    assertEquals(PositionKey("learning"), result?.positionKey)
+    assertEquals(key("learning"), result?.positionKey)
     // Empty candidate set yields null.
     assertNull(database.findEligibleAmong(emptyList(), dayEnd))
     // None eligible yields null.
-    assertNull(database.findEligibleAmong(listOf(PositionKey("notDue")), dayEnd))
+    assertNull(database.findEligibleAmong(listOf(key("notDue")), dayEnd))
   }
 
   /** Builds a node with the given outgoing edges; depth is irrelevant to the descendant count. */
@@ -587,7 +592,7 @@ class TestInMemoryDatabaseQueryManager {
   /** Drains the whole store one page of [limit] at a time, returning the visited keys in order. */
   private suspend fun DatabaseQueryManager.pageAllKeys(limit: Int): List<PositionKey> {
     val visited = mutableListOf<PositionKey>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     while (true) {
       val page = getNodesPage(cursor, limit)
       visited += page.nodes.map { it.positionKey }
@@ -596,11 +601,11 @@ class TestInMemoryDatabaseQueryManager {
     return visited
   }
 
-  /** Inserts [count] synthetic nodes whose keys sort deterministically, returns them ascending. */
+  /** Inserts [count] synthetic nodes, returns their keys in storage order. */
   private suspend fun InMemoryDatabaseQueryManager.seedPageable(count: Int): List<PositionKey> {
-    val keys = (0 until count).map { PositionKey("page${it.toString().padStart(3, '0')}") }
+    val keys = (0 until count).map { key("page${it.toString().padStart(3, '0')}") }
     insertNodes(*keys.map { countNode(it, previous = listOf(), next = listOf()) }.toTypedArray())
-    return keys.sortedBy { it.value }
+    return keys.sortedWith(PositionKey.ORDER)
   }
 
   @Test
@@ -622,7 +627,7 @@ class TestInMemoryDatabaseQueryManager {
     // empty and terminates with a null cursor.
     assertEquals(2, first.nodes.size)
     assertEquals(
-      database.getPosition(first.nodes.last().positionKey)!!.positionKey.value,
+      database.getPosition(first.nodes.last().positionKey)!!.positionKey,
       first.nextCursor,
     )
     val second = database.getNodesPage(cursor = first.nextCursor, limit = 2)
@@ -685,7 +690,7 @@ class TestInMemoryDatabaseQueryManager {
   /** Drains the whole store one page of [limit] at a time, returning the visited nodes in order. */
   private suspend fun DatabaseQueryManager.pageAll(limit: Int): List<DataNode> {
     val visited = mutableListOf<DataNode>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     while (true) {
       val page = getNodesPage(cursor, limit)
       visited += page.nodes
@@ -697,7 +702,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun pruneImpactIsCappedAtTheRequestedBound() = runTest {
     // A linear chain of 10 nodes: key_0 -> key_1 -> ... -> key_9.
-    val keys = (0 until 10).map { PositionKey("chain$it x K") }
+    val keys = (0 until 10).map { key("chain$it x K") }
     val moves =
       (0 until 9).map { DataMove(keys[it], keys[it + 1], "m$it", isGood = true, holdStamp = null) }
     val database = InMemoryDatabaseQueryManager()
@@ -1140,7 +1145,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun nextDueNewCardExcludesACardOutsideTheGivenRepertoire() = runTest {
     val database = InMemoryDatabaseQueryManager()
-    val taggedPosition = PositionKey("posA b K")
+    val taggedPosition = key("posA b K")
     database.insertNodes(
       schedNode("posA b K", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100)),
       schedNode("posB w K", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100)),
@@ -1168,7 +1173,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun getScopedCountsReportsOnlyTheGivenRepertoiresDueAndInSessionCards() = runTest {
     val database = InMemoryDatabaseQueryManager()
-    val taggedPosition = PositionKey("posA b K")
+    val taggedPosition = key("posA b K")
     database.insertNodes(
       schedNode("posA b K", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100)),
       schedNode("posB w K", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(100)),
@@ -1208,7 +1213,7 @@ class TestInMemoryDatabaseQueryManager {
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(*learningCardsAroundToday())
 
-    assertEquals(PositionKey("never"), database.nextReadyLearningCard(now)?.positionKey)
+    assertEquals(key("never"), database.nextReadyLearningCard(now)?.positionKey)
   }
 
   @Test
@@ -1217,7 +1222,7 @@ class TestInMemoryDatabaseQueryManager {
     database.insertNodes(*learningCardsAroundToday())
 
     assertEquals(
-      PositionKey("atStart"),
+      key("atStart"),
       database.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey,
     )
     assertNull(database.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds))
@@ -1242,9 +1247,9 @@ class TestInMemoryDatabaseQueryManager {
       schedNode("never", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(1_500)),
     )
 
-    assertEquals(PositionKey("never"), database.nextPendingLearningCard(now)?.positionKey)
+    assertEquals(key("never"), database.nextPendingLearningCard(now)?.positionKey)
     assertEquals(
-      PositionKey("atStart"),
+      key("atStart"),
       database.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey,
     )
     assertNull(database.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds))
@@ -1288,8 +1293,8 @@ class TestInMemoryDatabaseQueryManager {
   fun getScopedCounts_carriedOverInSessionIsLimitedToTheRepertoire() = runTest {
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(*learningCardsAroundToday())
-    database.replaceTrainableRepertoires(PositionKey("before"), setOf("italian-game"), null)
-    database.replaceTrainableRepertoires(PositionKey("atStart"), setOf("italian-game"), null)
+    database.replaceTrainableRepertoires(key("before"), setOf("italian-game"), null)
+    database.replaceTrainableRepertoires(key("atStart"), setOf("italian-game"), null)
 
     assertEquals(
       ScopedSchedulingCounts(dueReviews = 0, dueNew = 0, inSession = 2, carriedOverInSession = 1),

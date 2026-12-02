@@ -11,10 +11,12 @@ import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.config.PUBLISHED_REPERTOIRES_SETTING
 import proj.memorchess.axl.core.graph.RepertoireExportResult
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestRepertoirePublishViewModel : TestWithKoin() {
 
-  private val e4 = RepertoireMove(from = "start", move = "e4", to = "after-e4", isGood = true)
+  private val e4 = RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true)
 
   override suspend fun setUp() {
     PUBLISHED_REPERTOIRES_SETTING.reset()

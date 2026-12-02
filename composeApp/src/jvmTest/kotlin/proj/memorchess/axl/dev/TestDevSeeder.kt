@@ -17,6 +17,7 @@ import kotlinx.datetime.toInstant
 import org.koin.core.component.get
 import proj.memorchess.axl.core.data.DailyActivityStore
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.RepertoireTagStore
 import proj.memorchess.axl.core.graph.TreeStore
@@ -58,7 +59,7 @@ class TestDevSeeder : TestWithKoin() {
   private suspend fun seededCardStates(): List<CardState> {
     val database = get<DatabaseQueryManager>()
     val states = mutableListOf<CardState>()
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = database.getNodesPage(cursor, 500)
       states += page.nodes.filter { it.hasGoodOutgoing }.map { it.cardState }
@@ -98,7 +99,7 @@ class TestDevSeeder : TestWithKoin() {
 
     val database = get<DatabaseQueryManager>()
     var cards = 0
-    var cursor: String? = null
+    var cursor: PositionKey? = null
     do {
       val page = database.getNodesPage(cursor, 500)
       cards += page.nodes.count { it.hasGoodOutgoing }

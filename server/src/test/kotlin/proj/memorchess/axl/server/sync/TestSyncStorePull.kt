@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -16,6 +17,7 @@ import proj.memorchess.axl.core.sync.SettingSyncRow
 import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStorePull {
 
@@ -40,7 +42,7 @@ internal class TestSyncStorePull {
       deviceSeq = DeviceSeq(seq),
     )
 
-  private fun node(key: String) =
+  private fun node(key: PositionKey) =
     NodeSyncRow(
       positionKey = key,
       dueDate = serverNow,
@@ -58,7 +60,7 @@ internal class TestSyncStorePull {
       deviceSeq = DeviceSeq(1),
     )
 
-  private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun fresh(): PositionKey = unused(1).single()
 
   private suspend fun pushSettings(user: UserId, vararg rows: SettingSyncRow) =
     store.push(
@@ -193,7 +195,7 @@ internal class TestSyncStorePull {
   @Test
   fun allThreeResourcesComeBackInOnePage() = runTest {
     val user = registeredUser()
-    val key = fen("mixed")
+    val key = fresh()
     store.push(
       user,
       DEVICE,
@@ -220,13 +222,13 @@ internal class TestSyncStorePull {
     store.push(
       user,
       DEVICE,
-      SyncPushRequest(listOf(node(fen("n1"))), emptyList(), emptyList(), device = DEVICE),
+      SyncPushRequest(listOf(node(fresh())), emptyList(), emptyList(), device = DEVICE),
       serverNow,
     )
     store.push(
       user,
       DEVICE,
-      SyncPushRequest(listOf(node(fen("n2"))), emptyList(), emptyList(), device = DEVICE),
+      SyncPushRequest(listOf(node(fresh())), emptyList(), emptyList(), device = DEVICE),
       serverNow,
     )
 

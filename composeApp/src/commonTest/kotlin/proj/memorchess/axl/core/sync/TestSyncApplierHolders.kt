@@ -14,15 +14,18 @@ import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3_NC6
 
 /** How [SyncApplier] derives a move's effective marking and existence from holds and tags. */
 class TestSyncApplierHolders {
 
   private val now = Instant.parse("2026-01-01T00:00:00Z")
-  private val origin = "origin w K"
-  private val destination = "destination b K"
+  private val origin = AFTER_E4_E5
+  private val destination = AFTER_E4_E5_NF3
 
-  private fun node(key: String, deleted: Boolean = false, seq: Long = 1L) =
+  private fun node(key: PositionKey, deleted: Boolean = false, seq: Long = 1L) =
     NodeSyncRow(
       positionKey = key,
       dueDate = now,
@@ -79,7 +82,7 @@ class TestSyncApplierHolders {
   }
 
   private suspend fun InMemoryDatabaseQueryManager.move(): DataMove? =
-    getPositionIncludingDeleted(PositionKey(origin))?.previousAndNextMoves?.nextMoves?.get("Ng3")
+    getPositionIncludingDeleted(origin)?.previousAndNextMoves?.nextMoves?.get("Ng3")
 
   @Test
   fun aPulledTagCreatesAMoveTheDeviceHasNeverSeen() = runTest {
@@ -111,8 +114,7 @@ class TestSyncApplierHolders {
     val outcome = applier.applyTag(tag("a", isGood = true))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.getTags(PositionKey(origin), PositionKey(destination)).single().repertoireId shouldBe
-      "a"
+    database.getTags(origin, destination).single().repertoireId shouldBe "a"
     database.move() shouldBe null
   }
 
@@ -160,7 +162,7 @@ class TestSyncApplierHolders {
     val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
     store.install(
       "a",
-      listOf(InstalledMove(PositionKey(origin), "Ng3", PositionKey(destination), true, 0)),
+      listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
     )
 
     val outcome = applier.applyMove(edge(isGood = false))
@@ -177,7 +179,7 @@ class TestSyncApplierHolders {
     val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
     store.install(
       "a",
-      listOf(InstalledMove(PositionKey(origin), "Ng3", PositionKey(destination), true, 0)),
+      listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
     )
     database.move()!!.holdStamp shouldBe null
 
@@ -209,7 +211,7 @@ class TestSyncApplierHolders {
     applier.applyNode(node(origin))
 
     database.move()!!.isGood shouldBe true
-    database.getPosition(PositionKey(origin))!!.hasGoodOutgoing shouldBe true
+    database.getPosition(origin)!!.hasGoodOutgoing shouldBe true
   }
 
   @Test
@@ -220,7 +222,7 @@ class TestSyncApplierHolders {
     applier.applyTag(tag("a", isGood = true))
 
     database.move()!!.isDeleted shouldBe false
-    val revived = database.getPosition(PositionKey(destination))!!
+    val revived = database.getPosition(destination)!!
     revived.cardState.reps shouldBe 0
   }
 
@@ -231,8 +233,8 @@ class TestSyncApplierHolders {
 
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
 
-    database.getPosition(PositionKey(destination)) shouldBe null
-    database.getPosition(PositionKey(origin)) shouldBe null
+    database.getPosition(destination) shouldBe null
+    database.getPosition(origin) shouldBe null
   }
 
   @Test
@@ -242,8 +244,8 @@ class TestSyncApplierHolders {
 
     applier.applyMove(edge(isGood = true, deleted = true, seq = 2L))
 
-    database.getPosition(PositionKey(destination)) shouldBe null
-    database.getPosition(PositionKey(origin)) shouldBe null
+    database.getPosition(destination) shouldBe null
+    database.getPosition(origin) shouldBe null
   }
 
   @Test
@@ -254,33 +256,35 @@ class TestSyncApplierHolders {
 
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
 
-    database.getPosition(PositionKey(destination)) shouldBe null
+    database.getPosition(destination) shouldBe null
   }
 
   @Test
   fun aPositionWithAnotherLiveMoveIsNotPruned() = runTest {
     val (database, applier) = withBothNodes()
-    val third = "third w K"
+    val third = AFTER_E4_E5_NF3_NC6
     applier.applyNode(node(third))
     applier.applyMove(edge(isGood = true).copy(destination = third, move = "Nf3"))
     applier.applyTag(tag("a", isGood = true))
 
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
 
-    database.getPosition(PositionKey(origin)) shouldNotBe null
-    database.getPosition(PositionKey(destination)) shouldBe null
+    database.getPosition(origin) shouldNotBe null
+    database.getPosition(destination) shouldBe null
   }
 
   @Test
   fun theStartPositionIsNeverPruned() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
-    val start = PositionKey.START_POSITION.value
+    val start = PositionKey.START_POSITION
     applier.applyNode(node(start))
     applier.applyNode(node(destination))
     applier.applyTag(tag("a", isGood = true).copy(origin = start))
 
-    applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L).copy(origin = start))
+    applier.applyTag(
+      tag("a", isGood = true, deleted = true, seq = 2L).copy(origin = start),
+    )
 
     database.getPosition(PositionKey.START_POSITION) shouldNotBe null
   }
@@ -294,8 +298,8 @@ class TestSyncApplierHolders {
 
     applier.applyNode(node(destination, deleted = true, seq = 2L))
 
-    database.getPosition(PositionKey(destination)) shouldNotBe null
-    database.getPosition(PositionKey(destination))!!.cardState.reps shouldBe 0
+    database.getPosition(destination) shouldNotBe null
+    database.getPosition(destination)!!.cardState.reps shouldBe 0
     database.move()!!.isDeleted shouldBe false
   }
 
@@ -306,7 +310,7 @@ class TestSyncApplierHolders {
 
     applier.applyNode(node(destination, deleted = true))
 
-    database.getPositionIncludingDeleted(PositionKey(destination))!!.isDeleted shouldBe true
+    database.getPositionIncludingDeleted(destination)!!.isDeleted shouldBe true
   }
 
   @Test
@@ -317,7 +321,7 @@ class TestSyncApplierHolders {
 
     applier.applyNode(node(destination, deleted = true, seq = 3L))
 
-    database.getPosition(PositionKey(destination)) shouldBe null
+    database.getPosition(destination) shouldBe null
     database.move()!!.isDeleted shouldBe true
   }
 }

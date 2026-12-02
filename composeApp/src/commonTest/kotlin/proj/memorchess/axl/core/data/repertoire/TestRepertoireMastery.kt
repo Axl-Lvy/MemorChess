@@ -10,6 +10,8 @@ import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 
 class TestRepertoireMastery {
 
@@ -79,7 +81,7 @@ class TestRepertoireMastery {
     val store = testTreeStore(database)
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
-    val destination = PositionKey("posA b K")
+    val destination = AFTER_E4
     store.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     // A card mid learning (not yet REVIEW) but with a stamped lastReview: trainable, not solid.
@@ -100,7 +102,7 @@ class TestRepertoireMastery {
     val store = testTreeStore(database)
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
-    val destination = PositionKey("posA b K")
+    val destination = AFTER_E4
     store.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     store.updateCardState(
@@ -121,8 +123,8 @@ class TestRepertoireMastery {
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("ruy-lopez", "Ruy Lopez", RepertoireColor.WHITE)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
-    val destinationA = PositionKey("posA b K")
-    val destinationB = PositionKey("posB b K")
+    val destinationA = AFTER_E4
+    val destinationB = AFTER_D4
     store.addMove(PositionKey.START_POSITION, "e4", destinationA, isGood = true, fromDepth = 0)
     store.addMove(PositionKey.START_POSITION, "d4", destinationB, isGood = true, fromDepth = 0)
     tagStore.tag(PositionKey.START_POSITION, destinationA, "ruy-lopez")

@@ -10,7 +10,7 @@ data class PendingNodeEntity(@PrimaryKey val positionKey: ByteArray, val deviceS
 
   /** The outbox entry this row stands for. */
   fun toOutboxEntry(): OutboxEntry =
-    OutboxEntry(DirtyKey.NodeKey(PositionKeyCodec.decode(positionKey)), DeviceSeq(deviceSeq))
+    OutboxEntry(DirtyKey.NodeKey(positionKey.toPositionKey()), DeviceSeq(deviceSeq))
 }
 
 /** A [MoveEntity] row awaiting push, with the `deviceSeq` of the write that marked it. */
@@ -24,7 +24,7 @@ data class PendingMoveEntity(
   /** The outbox entry this row stands for. */
   fun toOutboxEntry(): OutboxEntry =
     OutboxEntry(
-      DirtyKey.EdgeKey(PositionKeyCodec.decode(origin), PositionKeyCodec.decode(destination)),
+      DirtyKey.EdgeKey(origin.toPositionKey(), destination.toPositionKey()),
       DeviceSeq(deviceSeq),
     )
 }
@@ -53,8 +53,8 @@ data class PendingTagEntity(
   fun toOutboxEntry(): OutboxEntry =
     OutboxEntry(
       DirtyKey.TagKey(
-        PositionKeyCodec.decode(origin),
-        PositionKeyCodec.decode(destination),
+        origin.toPositionKey(),
+        destination.toPositionKey(),
         repertoireId,
       ),
       DeviceSeq(deviceSeq),

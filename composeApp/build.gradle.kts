@@ -27,6 +27,10 @@ plugins {
 
 jacoco { toolVersion = "0.8.16" }
 
+composeCompiler {
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 kotlin {
   // Android configuration
   androidLibrary {
@@ -203,6 +207,7 @@ kotlin {
       implementation(libs.compose.ui.test)
       implementation(libs.kotest.assertions)
       implementation(libs.ktor.client.mock)
+      implementation(projects.testPositions)
     }
 
     jvmTest.dependencies { implementation(libs.androidx.room.testing) }

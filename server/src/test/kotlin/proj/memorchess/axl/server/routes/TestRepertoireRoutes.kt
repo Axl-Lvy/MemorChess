@@ -534,15 +534,16 @@ class TestRepertoireRoutes {
   }
 
   @Test
-  fun `post rejects a non parseable position key with invalid_repertoire, not a server error`() {
-    val garbage = moves("e4").map { it.copy(from = "not a fen") }
+  fun `post rejects a malformed position key with a 400, not a server error`() {
+    val e4 = moves("e4").single()
+    val body = publishBody(newId(), moves = listOf(e4)).replace(e4.from.toBase64(), "not a key")
 
     app(newStore()) { client ->
       val response =
         client.post("/v1/repertoires") {
           header(HttpHeaders.Authorization, "Bearer ${key.token(subject = author1.value)}")
           contentType(ContentType.Application.Json)
-          setBody(publishBody(newId(), moves = garbage))
+          setBody(body)
         }
 
       response.status shouldBe HttpStatusCode.BadRequest

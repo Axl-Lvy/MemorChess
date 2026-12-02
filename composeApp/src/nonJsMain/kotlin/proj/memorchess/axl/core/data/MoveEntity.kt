@@ -50,8 +50,8 @@ data class MoveEntity(
   /** Converts to an [DataMove]. */
   fun toStoredMove(): DataMove {
     return DataMove(
-      PositionKeyCodec.decode(origin),
-      PositionKeyCodec.decode(destination),
+      origin.toPositionKey(),
+      destination.toPositionKey(),
       move,
       isGood,
       ownIsGood,
@@ -74,8 +74,8 @@ data class MoveEntity(
         "A StoredMove must have a isGood value to be inserted into the database"
       }
       return MoveEntity(
-        PositionKeyCodec.encode(dataMove.origin),
-        PositionKeyCodec.encode(dataMove.destination),
+        dataMove.origin.toBytes(),
+        dataMove.destination.toBytes(),
         dataMove.move,
         isGood,
         dataMove.ownIsGood,

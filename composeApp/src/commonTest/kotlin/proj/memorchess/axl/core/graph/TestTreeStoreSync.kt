@@ -10,12 +10,14 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceIdentity
 import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 /** Proves [TreeStore] marks the outbox dirty and stamps [DeviceIdentity] on every write. */
 class TestTreeStoreSync {
@@ -30,22 +32,22 @@ class TestTreeStoreSync {
   fun addMoveMarksBothEndpointsAndTheEdgeDirty() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
+    store.ensurePosition(START, 0)
 
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
     val outbox = database.getOutbox().map { it.key }.toSet()
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("start"))))
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.EdgeKey(PositionKey("start"), PositionKey("k2"))))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(START)))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.EdgeKey(START, AFTER_E4)))
   }
 
   @Test
   fun installQueuesNoEdgeEntry() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    val start = PositionKey("start")
-    val k2 = PositionKey("k2")
+    val start = START
+    val k2 = AFTER_E4
 
     store.install("a", listOf(InstalledMove(start, "e4", k2, isGood = true, fromDepth = 0)))
 
@@ -61,8 +63,8 @@ class TestTreeStoreSync {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
     val tagStore = testRepertoireTagStore(database)
-    val start = PositionKey("start")
-    val k2 = PositionKey("k2")
+    val start = START
+    val k2 = AFTER_E4
     store.addMove(start, "e4", k2, isGood = true, fromDepth = 0)
     store.install("installed", listOf(InstalledMove(start, "e4", k2, isGood = true, fromDepth = 0)))
     tagStore.tag(start, k2, "own")
@@ -85,11 +87,11 @@ class TestTreeStoreSync {
     val database = InMemoryDatabaseQueryManager()
     val identity = DeviceIdentity.ephemeral()
     val store = newStore(database, identity)
-    store.ensurePosition(PositionKey("start"), 0)
+    store.ensurePosition(START, 0)
 
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    val persisted = database.getPosition(PositionKey("start"))!!
+    val persisted = database.getPosition(START)!!
     assertTrue(persisted.originDevice == identity.originDevice)
     assertTrue(persisted.deviceSeq.value > 0L)
   }
@@ -98,50 +100,50 @@ class TestTreeStoreSync {
   fun addMovesMarksEveryTouchedNodeAndEdgeDirty() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
+    store.ensurePosition(START, 0)
 
     store.addMoves(
       listOf(
-        MoveInsertion(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0),
-        MoveInsertion(PositionKey("k2"), "e5", PositionKey("k3"), isGood = true, fromDepth = 1),
+        MoveInsertion(START, "e4", AFTER_E4, isGood = true, fromDepth = 0),
+        MoveInsertion(AFTER_E4, "e5", AFTER_E4_E5, isGood = true, fromDepth = 1),
       ),
     )
 
     val outbox = database.getOutbox().map { it.key }.toSet()
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("start"))))
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("k3"))))
-    assertTrue(outbox.contains(DirtyKey.EdgeKey(PositionKey("start"), PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.EdgeKey(PositionKey("k2"), PositionKey("k3"))))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(START)))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(AFTER_E4_E5)))
+    assertTrue(outbox.contains(DirtyKey.EdgeKey(START, AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.EdgeKey(AFTER_E4, AFTER_E4_E5)))
   }
 
   @Test
   fun deleteNodeDefaultsToSoftDeleteAndMarksTheNodeAndItsIncidentEdgesDirty() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.ensurePosition(START, 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    store.deleteNode(PositionKey("k2"))
+    store.deleteNode(AFTER_E4)
 
     val outbox = database.getOutbox().map { it.key }.toSet()
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.EdgeKey(PositionKey("start"), PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("start"))))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.EdgeKey(START, AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(START)))
   }
 
   @Test
   fun deleteMoveMarksTheEdgeAndTheSurvivingOriginDirty() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.ensurePosition(START, 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    store.deleteMove(PositionKey("start"), "e4")
+    store.deleteMove(START, "e4")
 
     val outbox = database.getOutbox().map { it.key }.toSet()
-    assertTrue(outbox.contains(DirtyKey.EdgeKey(PositionKey("start"), PositionKey("k2"))))
-    assertTrue(outbox.contains(DirtyKey.NodeKey(PositionKey("start"))))
+    assertTrue(outbox.contains(DirtyKey.EdgeKey(START, AFTER_E4)))
+    assertTrue(outbox.contains(DirtyKey.NodeKey(START)))
   }
 
   @Test
@@ -149,12 +151,12 @@ class TestTreeStoreSync {
     // A cache that already dropped the edge must not make persistNode(from) erase the tombstone.
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.ensurePosition(START, 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    store.deleteMove(PositionKey("start"), "e4")
+    store.deleteMove(START, "e4")
 
-    val raw = database.getPosition(PositionKey("start"))!!
+    val raw = database.getPosition(START)!!
     assertTrue(raw.previousAndNextMoves.nextMoves.getValue("e4").isDeleted)
   }
 
@@ -164,40 +166,40 @@ class TestTreeStoreSync {
     // Otherwise the follow up persistNode(from) is a no-op and hasGoodOutgoing goes stale.
     val database = InMemoryDatabaseQueryManager()
     val store1 = newStore(database)
-    store1.ensurePosition(PositionKey("start"), 0)
-    store1.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store1.ensurePosition(START, 0)
+    store1.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
     val store2 = newStore(database)
-    store2.deleteMove(PositionKey("start"), "e4")
+    store2.deleteMove(START, "e4")
 
-    val raw = database.getPosition(PositionKey("start"))!!
+    val raw = database.getPosition(START)!!
     assertFalse(raw.hasGoodOutgoing)
-    assertTrue(database.getOutbox().map { it.key }.contains(DirtyKey.NodeKey(PositionKey("start"))))
+    assertTrue(database.getOutbox().map { it.key }.contains(DirtyKey.NodeKey(START)))
   }
 
   @Test
   fun updateCardStateMarksTheNodeDirty() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.ensurePosition(START, 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    store.updateCardState(PositionKey("k2"), CardStateFactory.new())
+    store.updateCardState(AFTER_E4, CardStateFactory.new())
 
-    assertTrue(database.getOutbox().map { it.key }.contains(DirtyKey.NodeKey(PositionKey("k2"))))
+    assertTrue(database.getOutbox().map { it.key }.contains(DirtyKey.NodeKey(AFTER_E4)))
   }
 
   @Test
   fun reAddingAMoveThroughTreeStoreAfterDeleteMoveIsVisibleAgain() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
-    store.ensurePosition(PositionKey("start"), 0)
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
-    store.deleteMove(PositionKey("start"), "e4")
+    store.ensurePosition(START, 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
+    store.deleteMove(START, "e4")
 
-    store.addMove(PositionKey("start"), "e4", PositionKey("k2"), isGood = true, fromDepth = 0)
+    store.addMove(START, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    val node = store.node(PositionKey("start"))!!
+    val node = store.node(START)!!
     assertNotNull(node.outgoing["e4"])
   }
 }

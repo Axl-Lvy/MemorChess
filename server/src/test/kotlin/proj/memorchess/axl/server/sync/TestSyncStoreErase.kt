@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -28,6 +29,7 @@ import proj.memorchess.axl.core.sync.SyncRow
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestSyncStoreErase {
 
@@ -81,7 +83,7 @@ internal class TestSyncStoreErase {
   }
 
   private fun node(
-    key: String,
+    key: PositionKey,
     updatedAt: Instant = now,
     origin: DeviceId = OTHER,
     deviceSeq: Long = 1,
@@ -104,8 +106,8 @@ internal class TestSyncStoreErase {
     )
 
   private fun edge(
-    origin: String,
-    destination: String,
+    origin: PositionKey,
+    destination: PositionKey,
     updatedAt: Instant = now,
     device: DeviceId = OTHER,
     deviceSeq: Long = 1,
@@ -143,8 +145,8 @@ internal class TestSyncStoreErase {
     )
 
   private fun tag(
-    origin: String,
-    destination: String,
+    origin: PositionKey,
+    destination: PositionKey,
     updatedAt: Instant = now,
     device: DeviceId = OTHER,
     deviceSeq: Long = 1,
@@ -160,13 +162,16 @@ internal class TestSyncStoreErase {
       deviceSeq = DeviceSeq(deviceSeq),
     )
 
-  private fun fen(suffix: String) = "fen-${System.nanoTime()}-$suffix"
+  private fun fresh(): PositionKey = unused(1).single()
+
+  /** The node [seedOneNode] pushes. */
+  private val seedKey = fresh()
 
   /** Pushes 2 nodes, 2 edges, 1 repertoire, 1 tag and 1 setting from [OTHER]. */
   private suspend fun populate(user: UserId): SyncPushRequest {
-    val a = fen("a")
-    val b = fen("b")
-    val c = fen("c")
+    val a = fresh()
+    val b = fresh()
+    val c = fresh()
     val request =
       SyncPushRequest(
         nodes = listOf(node(a), node(b)),
@@ -188,8 +193,8 @@ internal class TestSyncStoreErase {
     device: DeviceId = OTHER,
     deviceSeq: Long = 1,
   ): Pair<SyncPushRequest, SyncPushResponse> {
-    val a = fen("a")
-    val b = fen("b")
+    val a = fresh()
+    val b = fresh()
     val request =
       SyncPushRequest(
         nodes = listOf(node(a, updatedAt, device, deviceSeq)),
@@ -208,7 +213,7 @@ internal class TestSyncStoreErase {
       user,
       OTHER,
       SyncPushRequest(
-        nodes = listOf(node(fen("seed"))),
+        nodes = listOf(node(seedKey)),
         edges = emptyList(),
         settings = emptyList(),
         device = OTHER,
@@ -219,9 +224,7 @@ internal class TestSyncStoreErase {
 
   /** Every erasable row [device] is served next, the seed node's tombstone left out. */
   private suspend fun freshRowsFor(user: UserId, device: DeviceId): List<SyncRow> =
-    catchUp(user, device).erasable.filterNot {
-      it is NodeSyncRow && it.positionKey.endsWith("-seed")
-    }
+    catchUp(user, device).erasable.filterNot { it is NodeSyncRow && it.positionKey == seedKey }
 
   /** Asserts the pusher of [pushed] resolves every served row in favour of the server's. */
   private fun Caught.pusherConvergesOn(pushed: SyncPushRequest) {
@@ -368,7 +371,7 @@ internal class TestSyncStoreErase {
   @Test
   fun anOfflineEditOfAKnownRowStampedBeforeTheCutoffConvergesOnTheTombstone() = runTest {
     val user = newUser()
-    val first = node(fen("known"), now - 10.minutes)
+    val first = node(fresh(), now - 10.minutes)
     store.push(
       user,
       OTHER,
@@ -473,8 +476,8 @@ internal class TestSyncStoreErase {
   @Test
   fun eraseStampsTombstonesAfterAFutureDatedRow() = runTest {
     val user = newUser()
-    val future = fen("future")
-    val past = fen("past")
+    val future = fresh()
+    val past = fresh()
     store.push(
       user,
       OTHER,
@@ -538,7 +541,7 @@ internal class TestSyncStoreErase {
       user,
       OTHER,
       SyncPushRequest(
-        nodes = List(501) { node(fen("n$it")) },
+        nodes = List(501) { node(fresh()) },
         edges = emptyList(),
         settings = emptyList(),
         device = OTHER,

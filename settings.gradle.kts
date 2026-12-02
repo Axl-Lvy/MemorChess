@@ -55,3 +55,4 @@ include(":shared")
 include(":server")
 
 include(":e2e")
+include(":testPositions")

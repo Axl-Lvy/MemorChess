@@ -10,21 +10,26 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testStamp
+import proj.memorchess.axl.testpositions.TestPositions
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestGraphSerializer {
 
-  private val startPos = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-  private val posAfterE4 = PositionKey("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq")
-  private val posAfterD4 = PositionKey("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq")
-  private val posAfterE4E5 = PositionKey("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq")
+  private val startPos = START
+  private val posAfterE4 = AFTER_E4
+  private val posAfterD4 = AFTER_D4
+  private val posAfterE4E5 = AFTER_E4_E5
 
   private val instant1 = Instant.parse("2026-01-01T00:00:00Z")
   private val instant2 = Instant.parse("2026-01-02T10:30:00Z")
@@ -556,35 +561,97 @@ class TestGraphSerializer {
 
   @Test
   fun nodeLineWithWrongColumnCountThrows() {
-    val input = "1\tpos\t0\n\n"
+    val input = versioned("1\tpos\t0\n\n")
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun edgeLineWithWrongColumnCountThrows() {
-    val input = "${validNodeLine(1, startPos)}\n\n1\t2"
+    val input = versioned("${validNodeLine(1, startPos)}\n\n1\t2")
     shouldThrow<Exception> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun edgeReferencingUnknownNodeThrows() {
     val input =
-      "${validNodeLine(1, startPos)}\n\n" +
-        "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      versioned(
+        "${validNodeLine(1, startPos)}\n\n" +
+          "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z",
+      )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun invalidIsGoodValueThrows() {
     val input =
-      "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
-        "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+      versioned(
+        "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
+          "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z",
+      )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
+  @Test
+  fun serializedFileStartsWithItsVersion() {
+    GraphSerializer.serialize(complexGraphNodes).lineSequence().first() shouldBe
+      "memorchess-graph 2"
+  }
+
+  @Test
+  fun fileWithoutAVersionIsRefused() {
+    val oldFormatText = "${nodeLine(1, startPos.toFen())}\n\n"
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(oldFormatText) }
+  }
+
+  @Test
+  fun fileWithAnotherVersionIsRefused() {
+    val text = "memorchess-graph 3\n${validNodeLine(1, startPos)}\n\n"
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(text) }
+  }
+
+  @Test
+  fun nodeKeyIsBase64() {
+    val firstNodeLine = GraphSerializer.serialize(listOf(startNode())).lines()[1]
+
+    firstNodeLine.split("\t")[1] shouldBe START.toBase64()
+  }
+
+  @Test
+  fun corruptKeyIsRefused() {
+    val input = versioned("${nodeLine(1, "%%%")}\n\n")
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
+      "'%%%' is not a valid position key"
+  }
+
+  @Test
+  fun fenKeyIsRefused() {
+    val input = versioned("${nodeLine(1, startPos.toFen())}\n\n")
+
+    shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
+  }
+
+  private fun startNode(): DataNode =
+    DataNode(
+      positionKey = startPos,
+      previousAndNextMoves = PreviousAndNextMoves(),
+      cardState = cardState(instant1),
+      depth = 0,
+      updatedAt = instant1,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(1L),
+    )
+
+  private fun versioned(body: String): String = "memorchess-graph 2\n$body"
+
   private fun validNodeLine(index: Int, positionKey: PositionKey): String =
-    "$index\t${positionKey.value}\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
-      "2026-01-01T00:00:00Z"
+    nodeLine(index, positionKey.toBase64())
+
+  private fun nodeLine(index: Int, keyText: String): String =
+    "$index\t$keyText\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
+      "2026-01-01T00:00:00Z\tnull"
 
   @Test
   fun emptyStringThrows() {
@@ -594,20 +661,15 @@ class TestGraphSerializer {
   /** A [DatabaseQueryManager.getNodesPage] stand-in over in-memory nodes, with the same cursor. */
   private fun pagedProducer(
     nodes: List<DataNode>,
-  ): suspend (cursor: String?, limit: Int) -> NodesPage {
+  ): suspend (cursor: PositionKey?, limit: Int) -> NodesPage {
     val sorted =
-      nodes
-        .filter { !it.isDeleted }
-        .sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+      nodes.filter { !it.isDeleted }.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     return { cursor, limit ->
       val page =
         sorted
-          .filter {
-            cursor == null ||
-              PositionKeyCodec.ORDER.compare(it.positionKey, PositionKey(cursor)) > 0
-          }
+          .filter { cursor == null || PositionKey.ORDER.compare(it.positionKey, cursor) > 0 }
           .take(limit)
-      val nextCursor = if (page.size == limit) page.last().positionKey.value else null
+      val nextCursor = if (page.size == limit) page.last().positionKey else null
       NodesPage(page, nextCursor)
     }
   }
@@ -670,14 +732,16 @@ class TestGraphSerializer {
   @Test
   fun eagerSerializeOrdersNodesByEncodedKey() {
     val nodes = complexGraphNodes
-    val byText = nodes.map { it.positionKey }.sortedBy { it.value }
-    val byEncoding = nodes.map { it.positionKey }.sortedWith(PositionKeyCodec.ORDER)
+    val byText = nodes.map { it.positionKey }.sortedBy { it.toFen() }
+    val byEncoding = nodes.map { it.positionKey }.sortedWith(PositionKey.ORDER)
     (byText == byEncoding) shouldBe false
 
     val serialized = GraphSerializer.serialize(nodes)
 
     val keysInFile =
-      serialized.substringBefore("\n\n").lines().map { PositionKey(it.split("\t")[1]) }
+      serialized.substringBefore("\n\n").lines().drop(1).map {
+        PositionKey.fromBase64OrNull(it.split("\t")[1])!!
+      }
     keysInFile shouldBe byEncoding
   }
 
@@ -692,6 +756,31 @@ class TestGraphSerializer {
       val streamed = GraphSerializer.serializeStreaming(pageSize, pagedProducer(nodes))
       streamed shouldBe expected
     }
+  }
+
+  @Test
+  fun streamingMatchesFullSerializationAcrossPages() = runTest {
+    val nodes =
+      TestPositions.distinct(250).map {
+        DataNode(
+          positionKey = it,
+          previousAndNextMoves = PreviousAndNextMoves(emptyList(), emptyList()),
+          cardState = cardState(instant1),
+          depth = 0,
+          updatedAt = instant1,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        )
+      }
+    val database = TestDatabases.empty()
+    database.insertNodes(*nodes.toTypedArray())
+
+    val streamed =
+      GraphSerializer.serializeStreaming(7) { cursor, limit ->
+        database.getNodesPage(cursor, limit)
+      }
+
+    streamed shouldBe GraphSerializer.serialize(nodes)
   }
 
   @Test

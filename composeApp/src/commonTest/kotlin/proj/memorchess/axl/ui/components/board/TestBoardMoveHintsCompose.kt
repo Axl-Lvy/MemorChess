@@ -49,7 +49,7 @@ class TestBoardMoveHintsCompose : TestWithKoin() {
 
   @Test
   fun anInvertedBoardWithACaptureRingComposes() = runComposeUiTest {
-    val explorer = explorerAfter(PositionKey("4k3/8/8/3p4/4P3/8/8/4K3 w -"), "e4")
+    val explorer = explorerAfter(PositionKey.parseOrNull("4k3/8/8/3p4/4P3/8/8/4K3 w -")!!, "e4")
     setKineticContent { BoardGrid(BoardGridState(inverted = true, interactionsManager = explorer)) }
   }
 }
