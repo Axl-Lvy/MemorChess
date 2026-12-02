@@ -1,9 +1,9 @@
 package proj.memorchess.axl.testpositions
 
-import kotlin.concurrent.atomics.AtomicInt
 import io.github.alluhemanth.chess.core.ChessGame
 import io.github.alluhemanth.chess.core.move.Move
 import io.github.alluhemanth.chess.core.piece.PieceType
+import kotlin.concurrent.atomics.AtomicInt
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 
@@ -110,6 +110,11 @@ private class BreadthFirstWalk {
 
   private companion object {
     val MOVE_ORDER =
-      compareBy<Move>({ it.from.rank.value }, { it.from.file.value }, { it.to.rank.value }, { it.to.file.value })
+      compareBy<Move>(
+        { it.from.rank.value },
+        { it.from.file.value },
+        { it.to.rank.value },
+        { it.to.file.value },
+      )
   }
 }
