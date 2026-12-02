@@ -119,6 +119,40 @@ class TestPositionKey {
   }
 
   @Test
+  fun enPassantOverAnOccupiedTargetIsDropped() {
+    PositionKey.parseOrNull("4k3/8/3n4/3pP3/8/8/8/4K3 w - d6")!!.toFen() shouldBe
+      "4k3/8/3n4/3pP3/8/8/8/4K3 w -"
+  }
+
+  @Test
+  fun enPassantFromAnOccupiedStartSquareIsDropped() {
+    PositionKey.parseOrNull("4k3/3p4/8/3pP3/8/8/8/4K3 w - d6")!!.toFen() shouldBe
+      "4k3/3p4/8/3pP3/8/8/8/4K3 w -"
+  }
+
+  @Test
+  fun enPassantBytesOverAnOccupiedTargetAreRejected() {
+    val open = markBlackPawnOnD5(PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w -")!!)
+    val blocked = markBlackPawnOnD5(PositionKey.parseOrNull("4k3/8/3n4/3pP3/8/8/8/4K3 w -")!!)
+
+    PositionKey.fromBytesOrNull(open) shouldBe PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")
+    PositionKey.fromBytesOrNull(blocked).shouldBeNull()
+  }
+
+  /** The bytes of [key] with its d5 pawn, the second piece in square order, marked en passant. */
+  private fun markBlackPawnOnD5(key: PositionKey): ByteArray {
+    val bytes = key.toBytes()
+    val firstTwoPieces = bytes[8].toInt() and 0xFF
+    bytes[8] =
+      when (firstTwoPieces) {
+        0x1A -> 0xCA
+        0xA1 -> 0xAC
+        else -> error("unexpected piece byte $firstTwoPieces")
+      }.toByte()
+    return bytes
+  }
+
+  @Test
   fun aBoardWithoutABlackKingIsRejected() {
     PositionKey.parseOrNull("8/8/8/8/8/8/8/K7 w -").shouldBeNull()
   }

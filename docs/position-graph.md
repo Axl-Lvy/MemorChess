@@ -21,9 +21,9 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 
 [`PackedPosition`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PackedPosition.kt) defines the layout. `toBytes()` writes an 8-byte occupancy bitboard, big-endian, then one 4-bit code per occupied square from a1 to h8. Codes 0 to 11 are the pieces `PpNnBbRrQqKk`. Code 12 is a pawn that can be taken en passant, 13 and 14 are a white and a black rook that keeps its castling right, and 15 is the black king when black is to move. The start position takes 24 bytes. `PositionKey.ORDER` sorts keys in the unsigned order of these bytes.
 
-Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, no pawn stands on rank 1 or 8, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it. `GameEngine` can load every key. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
+Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, no pawn stands on rank 1 or 8, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it and two empty squares behind it. `GameEngine` can load every key. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
 
-- `PositionKey.parseOrNull(fen)` accepts a full or a cropped FEN and returns its key, or `null` for an invalid FEN. It drops the move counters, a castling right whose rook is not on its corner, and an en passant square that no pawn can capture on.
+- `PositionKey.parseOrNull(fen)` accepts a full or a cropped FEN and returns its key, or `null` for an invalid FEN. It drops the move counters, a castling right whose rook is not on its corner, and an en passant square that no pawn can capture on or that has a piece on the squares the pawn crossed.
 - `PositionKey.fromBytesOrNull(bytes)` returns the key of bytes that `toBytes()` wrote, or `null` for bytes that break an invariant.
 
 The boundaries check keys as follows:
