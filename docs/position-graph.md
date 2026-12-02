@@ -33,7 +33,7 @@ The boundaries check keys as follows:
 | Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must be canonical and link back to the start, and each `to` must equal `GameEngine.toPositionKey()`. |
 | Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Canonical. A key that is not canonical fails the whole install. |
 | Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Valid key. A file without the version line, or a key that `fromBase64OrNull` refuses, fails the import with the invalid-file dialog. |
-| Client, Explore deep link | Cropped. A full FEN opens its position. |
+| Client, Explore deep link | Valid key. The `position` argument holds `toBase64()`. A value that `fromBase64OrNull` refuses opens Explore at the start. |
 | Sync push and pull (`PositionKeySerializer`) | Canonical. Decoding text that is not the cropped FEN of its key throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
 | Local databases | Valid bytes. A mapper that reads bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
 | Server database | Valid FEN. A row whose text `parseOrNull` refuses throws `IllegalStateException`. |

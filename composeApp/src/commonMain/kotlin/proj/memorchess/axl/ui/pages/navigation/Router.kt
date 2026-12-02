@@ -167,7 +167,7 @@ fun Router(
       val route = it.toRoute<Route.ExploreRoute>()
       RevealBox(tabToTabTransition, revealFromRight) {
         Explore(
-          route.position?.let { p -> PositionKey.parseOrNull(p) },
+          route.position?.let { p -> PositionKey.fromBase64OrNull(p) },
           route.repertoireId,
         )
       }
