@@ -93,10 +93,10 @@ class TestTestPositions {
   fun distinctWalksBreadthFirstInSquareOrder() {
     val pool = distinct(5_000)
 
-    pool[1].value shouldBe "rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/R1BQKBNR b KQkq"
-    pool[21].value shouldBe "rnbqkbnr/1ppppppp/8/p7/8/N7/PPPPPPPP/R1BQKBNR w KQkq"
-    pool[2_499].value shouldBe "rnbqkbnr/ppppppp1/8/7p/P1P5/8/1P1PPPPP/RNBQKBNR b KQkq"
-    pool[4_999].value shouldBe "rnbqkbnr/pppp1ppp/8/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR b KQkq"
+    pool[1].toFen() shouldBe "rnbqkbnr/pppppppp/8/8/8/N7/PPPPPPPP/R1BQKBNR b KQkq"
+    pool[21].toFen() shouldBe "rnbqkbnr/1ppppppp/8/p7/8/N7/PPPPPPPP/R1BQKBNR w KQkq"
+    pool[2_499].toFen() shouldBe "rnbqkbnr/ppppppp1/8/7p/P1P5/8/1P1PPPPP/RNBQKBNR b KQkq"
+    pool[4_999].toFen() shouldBe "rnbqkbnr/pppp1ppp/8/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR b KQkq"
   }
 
   @Test
