@@ -1514,7 +1514,7 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
     )
 
 /** The key of [text], a position the server stored. */
-private fun storedKey(text: String): PositionKey =
+internal fun storedKey(text: String): PositionKey =
   checkNotNull(PositionKey.parseOrNull(text)) { "corrupt position key '$text'" }
 
 /** Stable identifier for an edge in a rejection report, matching what the client can compute. */

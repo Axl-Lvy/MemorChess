@@ -1,6 +1,5 @@
 package proj.memorchess.axl.core.graph
 
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
@@ -63,8 +62,8 @@ class RepertoireMoveImporter(
   private suspend fun plan(moves: List<RepertoireMove>, repertoireId: String): List<PlannedMove> {
     val depths = moves.depthsFromStart()
     return moves.map { move ->
-      val from = keyOf(move.from)
-      val to = keyOf(move.to)
+      val from = move.from
+      val to = move.to
       val depth =
         depths[move.from]
           ?: throw PgnImportException("Move ${move.move} from ${move.from} is not connected")
@@ -83,10 +82,6 @@ class RepertoireMoveImporter(
       )
     }
   }
-
-  private fun keyOf(value: String): PositionKey =
-    PositionKey.parseOrNull(value)?.takeIf { it.toFen() == value }
-      ?: throw PgnImportException("'$value' is not a canonical position key")
 
   /** One move to install, and whether its effective marking would stay as it is. */
   private class PlannedMove(val insertion: InstalledMove, val unchanged: Boolean)

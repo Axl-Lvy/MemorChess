@@ -19,11 +19,13 @@ import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestRepertoirePublishClient {
 
   private val moves =
-    listOf(RepertoireMove(from = "start", move = "e4", to = "after-e4", isGood = true))
+    listOf(RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true))
 
   @Test
   fun publishSendsTheMovesInTheRequestBody() = runTest {

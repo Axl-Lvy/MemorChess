@@ -8,7 +8,7 @@ import proj.memorchess.axl.core.engine.GameEngine
 
 class TestRepertoireMoves {
 
-  private val start = GameEngine().toPositionKey().toFen()
+  private val start = GameEngine().toPositionKey()
 
   @Test
   fun depthsOfALineAreItsPlyIndex() {
@@ -76,9 +76,9 @@ class TestRepertoireMoves {
   private fun line(vararg sans: String): List<RepertoireMove> {
     val engine = GameEngine()
     return sans.map { san ->
-      val from = engine.toPositionKey().toFen()
+      val from = engine.toPositionKey()
       val played = engine.playSanMove(san)
-      RepertoireMove(from = from, move = played, to = engine.toPositionKey().toFen(), isGood = true)
+      RepertoireMove(from = from, move = played, to = engine.toPositionKey(), isGood = true)
     }
   }
 }

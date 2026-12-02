@@ -181,7 +181,7 @@ class TestSyncRoutes {
   }
 
   @Test
-  fun `refuses a whole push whose node key is not canonical`() = withServer { client, token ->
+  fun `refuses a push with a malformed key`() = withServer { client, token ->
     val request =
       SyncPushRequest(
         listOf(node(START), node(AFTER_E4)),
@@ -189,20 +189,20 @@ class TestSyncRoutes {
         emptyList(),
         device = DeviceId(DEVICE),
       )
-    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toFen()}\"", "\"fen-1\"")
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toBase64()}\"", "\"%%%\"")
 
     val response = client.pushRaw(token, body)
 
     response.status shouldBe HttpStatusCode.BadRequest
     SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
-      "'fen-1' is not a valid position key"
+      "'%%%' is not a valid position key"
     SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
       .nodes shouldHaveSize 0
   }
 
   @Test
-  fun `refuses a whole push whose tag key is a full FEN`() = withServer { client, token ->
-    val fullFen = "${AFTER_E4.toFen()} - 0 1"
+  fun `refuses a whole push whose tag key is a FEN`() = withServer { client, token ->
+    val fen = AFTER_E4.toFen()
     val request =
       SyncPushRequest(
         listOf(node(START)),
@@ -211,13 +211,13 @@ class TestSyncRoutes {
         tags = listOf(tag(START, AFTER_E4)),
         device = DeviceId(DEVICE),
       )
-    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toFen()}\"", "\"$fullFen\"")
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toBase64()}\"", "\"$fen\"")
 
     val response = client.pushRaw(token, body)
 
     response.status shouldBe HttpStatusCode.BadRequest
     SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
-      "'$fullFen' is not a valid position key"
+      "'$fen' is not a valid position key"
     SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
       .tags shouldHaveSize 0
   }

@@ -3,9 +3,11 @@ package proj.memorchess.axl.core.sync
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.time.Instant
-import kotlinx.serialization.SerializationException
+import proj.memorchess.axl.core.data.InvalidPositionKeyException
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
@@ -103,25 +105,33 @@ internal class TestSyncCodec {
   }
 
   @Test
-  fun positionKeysEncodeAsBareStrings() {
-    SYNC_JSON.encodeToString(node) shouldContain
-      "\"positionKey\":\"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq\""
+  fun positionKeysEncodeAsBase64() {
+    SYNC_JSON.encodeToString(node) shouldContain "\"positionKey\":\"${node.positionKey.toBase64()}\""
   }
 
   @Test
-  fun decodingAnInvalidKeyThrows() {
-    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toFen(), "fen-1")
+  fun malformedBase64IsRefused() {
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), "%%%")
 
-    shouldThrow<SerializationException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
-      .message shouldBe "'fen-1' is not a valid position key"
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+      .message shouldBe "'%%%' is not a valid position key"
   }
 
   @Test
-  fun decodingAFullFenKeyThrows() {
-    val key = node.positionKey.toFen()
-    val text = SYNC_JSON.encodeToString(node).replace(key, "$key - 0 1")
+  fun truncatedBytesAreRefused() {
+    val truncated =
+      Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        .encode(PositionKey.START_POSITION.toBytes().copyOf(23))
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), truncated)
 
-    shouldThrow<SerializationException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+  }
+
+  @Test
+  fun aFenKeyIsRefused() {
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toBase64(), START.toFen())
+
+    shouldThrow<InvalidPositionKeyException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
   }
 
   @Test
@@ -252,7 +262,7 @@ internal class TestSyncCodec {
   @Test
   fun unknownFieldsAreTolerated() {
     val text =
-      """{"origin":"${START.toFen()}","destination":"${AFTER_E4.toFen()}","move":"e4","isGood":true,"isDeleted":false,""" +
+      """{"origin":"${START.toBase64()}","destination":"${AFTER_E4.toBase64()}","move":"e4","isGood":true,"isDeleted":false,""" +
         """"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-b","deviceSeq":3,""" +
         """"futureField":7}"""
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text).move shouldBe "e4"

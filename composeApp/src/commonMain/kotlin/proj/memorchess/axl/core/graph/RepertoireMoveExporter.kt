@@ -53,7 +53,7 @@ class RepertoireMoveExporter(
       for (edge in included) {
         val isNew = (edge.from to edge.to) !in moves
         moves[edge.from to edge.to] =
-          RepertoireMove(edge.from.toFen(), canonical(edge), edge.to.toFen(), edge.isGood == true)
+          RepertoireMove(edge.from, canonical(edge), edge.to, edge.isGood == true)
         if (isNew) collect(edge.to)
       }
       line -= position

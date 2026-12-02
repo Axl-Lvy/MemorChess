@@ -349,7 +349,7 @@ internal class TestRepertoireStore {
 
       store.publish(author2, newId(), "T", "D", RepertoireColor.WHITE, moves("e4", "c5"), now)
 
-      edgeRows(e4.from, e4.move) shouldBe 1
+      edgeRows(e4.from.toFen(), e4.move) shouldBe 1
     }
 
   @Test
@@ -359,7 +359,7 @@ internal class TestRepertoireStore {
       val id = newId()
       val nf3 = moves("Nf3").single()
       PostgresTestDb.dataSource().connection.use { connection ->
-        connection.resolveEdgeIds(listOf(EdgeIdentity(nf3.from, nf3.to, "Ngf3")))
+        connection.resolveEdgeIds(listOf(EdgeIdentity(nf3.from.toFen(), nf3.to.toFen(), "Ngf3")))
       }
 
       store.publish(author1, id, "T", "D", RepertoireColor.WHITE, listOf(nf3), now)

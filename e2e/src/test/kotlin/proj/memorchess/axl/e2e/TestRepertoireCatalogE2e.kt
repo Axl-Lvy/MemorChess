@@ -136,9 +136,9 @@ class TestRepertoireCatalogE2e {
 
     val MOVES: List<RepertoireMove> =
       GameEngine().let { engine ->
-        val from = engine.toPositionKey().toFen()
+        val from = engine.toPositionKey()
         engine.playSanMove("e4")
-        listOf(RepertoireMove(from, "e4", engine.toPositionKey().toFen(), isGood = true))
+        listOf(RepertoireMove(from, "e4", engine.toPositionKey(), isGood = true))
       }
   }
 }
