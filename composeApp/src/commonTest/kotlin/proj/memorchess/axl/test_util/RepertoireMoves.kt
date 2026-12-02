@@ -1,6 +1,7 @@
 package proj.memorchess.axl.test_util
 
 import kotlinx.serialization.json.Json
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.RepertoireMoveList
 import proj.memorchess.axl.core.engine.GameEngine
@@ -10,14 +11,14 @@ import proj.memorchess.axl.core.pgn.PgnParser
 /** The distinct moves of every variation of [pgns], each marked good. */
 fun repertoireMovesOf(vararg pgns: String): List<RepertoireMove> {
   val moves = linkedSetOf<RepertoireMove>()
-  fun walk(from: String, node: PgnMoveNode) {
-    val engine = GameEngine(proj.memorchess.axl.core.data.PositionKey(from))
+  fun walk(from: PositionKey, node: PgnMoveNode) {
+    val engine = GameEngine(from)
     val played = engine.playSanMove(node.san)
-    val to = engine.toPositionKey().value
-    moves += RepertoireMove(from, played, to, isGood = true)
+    val to = engine.toPositionKey()
+    moves += RepertoireMove(from.value, played, to.value, isGood = true)
     node.children.forEach { walk(to, it) }
   }
-  val start = GameEngine().toPositionKey().value
+  val start = GameEngine().toPositionKey()
   pgns.flatMap { PgnParser.parse(it) }.forEach { game -> game.moves.forEach { walk(start, it) } }
   return moves.toList()
 }

@@ -10,6 +10,7 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 /** IndexedDB coverage of the learning card queries and counts, mirroring the Room tests. */
 class TestIndexedDbSchedulingQueries {
@@ -21,6 +22,11 @@ class TestIndexedDbSchedulingQueries {
   private suspend fun freshDatabase(): DatabaseQueryManager =
     getPlatformSpecificLocalDatabase().also { it.eraseAll() }
 
+  private val keyByName = mutableMapOf<String, PositionKey>()
+
+  /** A real position for each [name], stable within one test and unused by every other. */
+  private fun key(name: String): PositionKey = keyByName.getOrPut(name) { unused(1).single() }
+
   private fun learningNode(
     keyName: String,
     phase: CardPhase,
@@ -29,11 +35,11 @@ class TestIndexedDbSchedulingQueries {
     hasGoodOutgoing: Boolean = true,
     isDeleted: Boolean = false,
   ): DataNode {
-    val key = PositionKey(keyName)
+    val key = key(keyName)
     val nextMoves =
       if (hasGoodOutgoing) {
         listOf(
-          DataMove(key, PositionKey("$keyName-child"), "e4", isGood = true, holdStamp = null),
+          DataMove(key, key("$keyName-child"), "e4", isGood = true, holdStamp = null),
         )
       } else {
         emptyList()
@@ -71,7 +77,7 @@ class TestIndexedDbSchedulingQueries {
     val db = freshDatabase()
     db.insertReadyLearningCardsAroundToday()
 
-    db.nextReadyLearningCard(now)?.positionKey shouldBe PositionKey("never")
+    db.nextReadyLearningCard(now)?.positionKey shouldBe key("never")
   }
 
   @Test
@@ -80,7 +86,7 @@ class TestIndexedDbSchedulingQueries {
     db.insertReadyLearningCardsAroundToday()
 
     db.nextReadyLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      PositionKey("atStart")
+      key("atStart")
     db.nextReadyLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 
@@ -93,9 +99,9 @@ class TestIndexedDbSchedulingQueries {
       learningNode("never", CardPhase.LEARNING, 1_500, null),
     )
 
-    db.nextPendingLearningCard(now)?.positionKey shouldBe PositionKey("never")
+    db.nextPendingLearningCard(now)?.positionKey shouldBe key("never")
     db.nextPendingLearningCard(now, lastReviewedSince = today)?.positionKey shouldBe
-      PositionKey("atStart")
+      key("atStart")
     db.nextPendingLearningCard(now, lastReviewedSince = today + 1.seconds) shouldBe null
   }
 
@@ -121,8 +127,8 @@ class TestIndexedDbSchedulingQueries {
   fun getScopedCountsCarriedOverInSessionIsLimitedToTheRepertoire() = runTest {
     val db = freshDatabase()
     db.insertReadyLearningCardsAroundToday()
-    db.replaceTrainableRepertoires(PositionKey("before"), setOf("italian-game"), null)
-    db.replaceTrainableRepertoires(PositionKey("atStart"), setOf("italian-game"), null)
+    db.replaceTrainableRepertoires(key("before"), setOf("italian-game"), null)
+    db.replaceTrainableRepertoires(key("atStart"), setOf("italian-game"), null)
 
     db.getScopedCounts(today, todayEnd, "italian-game") shouldBe
       ScopedSchedulingCounts(dueReviews = 0, dueNew = 0, inSession = 2, carriedOverInSession = 1)

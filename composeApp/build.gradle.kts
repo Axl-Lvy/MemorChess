@@ -210,9 +210,6 @@ kotlin {
       languageSettings.optIn("kotlin.uuid.ExperimentalUuidApi")
       languageSettings.optIn("kotlin.time.ExperimentalTime")
     }
-    sourceSets
-      .matching { it.name.contains("Test") }
-      .all { languageSettings.optIn("proj.memorchess.axl.core.data.UncheckedPositionKey") }
   }
 
   compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }

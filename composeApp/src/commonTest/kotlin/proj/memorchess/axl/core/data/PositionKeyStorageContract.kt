@@ -36,6 +36,7 @@ abstract class PositionKeyStorageContract {
       }
   }
 
+  @OptIn(UncheckedPositionKey::class)
   private val malformedKeys = listOf("not a fen", "zz", "a b c d e").map(::PositionKey)
 
   private fun node(key: PositionKey, previous: List<DataMove>, next: List<DataMove>) =

@@ -8,6 +8,8 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 
 /** Round-trips the FSRS [CardState] through the Room entity mapping, including the step. */
 class TestNodeWithMovesMapping {
@@ -17,7 +19,7 @@ class TestNodeWithMovesMapping {
   private fun roundTrip(card: CardState): CardState {
     val dataNode =
       DataNode(
-        PositionKey("posA b K"),
+        AFTER_E4,
         PreviousAndNextMoves(),
         card,
         originDevice = TEST_DEVICE,
@@ -48,8 +50,8 @@ class TestNodeWithMovesMapping {
     val createdAt = Instant.parse("2026-05-01T08:00:00Z")
     val move =
       DataMove(
-        origin = PositionKey("posA b K"),
-        destination = PositionKey("posB w K"),
+        origin = AFTER_E4,
+        destination = AFTER_E4_E5,
         move = "e4",
         isGood = true,
         createdAt = createdAt,
@@ -95,8 +97,8 @@ class TestNodeWithMovesMapping {
 
   private fun move(isGood: Boolean, isDeleted: Boolean = false) =
     DataMove(
-      origin = PositionKey("posA b K"),
-      destination = PositionKey("posB w K"),
+      origin = AFTER_E4,
+      destination = AFTER_E4_E5,
       move = "e4",
       isGood = isGood,
       isDeleted = isDeleted,
@@ -106,7 +108,7 @@ class TestNodeWithMovesMapping {
   private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {
     val dataNode =
       DataNode(
-        PositionKey("posA b K"),
+        AFTER_E4,
         PreviousAndNextMoves(previousMoves = emptyList(), nextMoves = nextMoves),
         defaultCard,
         originDevice = TEST_DEVICE,
@@ -153,7 +155,7 @@ class TestNodeWithMovesMapping {
   fun aCallerSuppliedTrueFlagIsIgnoredWhenNoMoveSupportsIt() {
     val dataNode =
       DataNode(
-        PositionKey("posA b K"),
+        AFTER_E4,
         PreviousAndNextMoves(),
         defaultCard,
         hasGoodOutgoing = true,

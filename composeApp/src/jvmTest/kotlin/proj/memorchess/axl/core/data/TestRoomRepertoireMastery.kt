@@ -14,6 +14,8 @@ import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 
 /** Room-backed coverage of the `NodeRepertoireTrainable` join and filter logic. */
 class TestRoomRepertoireMastery {
@@ -33,7 +35,7 @@ class TestRoomRepertoireMastery {
 
   @Test
   fun replaceTrainableRepertoiresOverwritesThePreviousMembershipSet() = runTest {
-    val position = PositionKey("k1")
+    val position = AFTER_E4
     // TreeStore never writes a trainable row for a position it cannot resolve, so the join against
     // NodeEntity assumes the position exists.
     manager.insertNodes(
@@ -60,8 +62,8 @@ class TestRoomRepertoireMastery {
 
   @Test
   fun getRepertoireMasterySnapshotsCountsSolidPositionsAndTracksTheLatestReview() = runTest {
-    val solidPosition = PositionKey("k1")
-    val newPosition = PositionKey("k2")
+    val solidPosition = AFTER_E4
+    val newPosition = AFTER_E4_E5
     val reviewedAt = Instant.fromEpochSeconds(2_000)
     manager.insertNodes(
       DataNode(
@@ -99,7 +101,7 @@ class TestRoomRepertoireMastery {
 
   @Test
   fun getRepertoireMasterySnapshotsExcludesATrainableRowWhoseOwnPositionWasDeleted() = runTest {
-    val position = PositionKey("k1")
+    val position = AFTER_E4
     val reviewedAt = Instant.fromEpochSeconds(2_000)
     manager.insertNodes(
       DataNode(
