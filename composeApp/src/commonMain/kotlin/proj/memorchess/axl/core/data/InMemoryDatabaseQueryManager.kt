@@ -80,8 +80,8 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     // Sorting the whole map is fine for this in memory store; disk backends use a bounded query.
     val page =
       live()
-        .filter { cursor == null || PositionKeyCodec.ORDER.compare(it.positionKey, cursor) > 0 }
-        .sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+        .filter { cursor == null || PositionKey.ORDER.compare(it.positionKey, cursor) > 0 }
+        .sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
         .take(limit)
     val nextCursor = if (page.size == limit) page.last().positionKey else null
     return NodesPage(page, nextCursor)

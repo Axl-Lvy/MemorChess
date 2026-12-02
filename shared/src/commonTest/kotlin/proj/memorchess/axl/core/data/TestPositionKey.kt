@@ -1,6 +1,5 @@
 package proj.memorchess.axl.core.data
 
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
@@ -63,18 +62,6 @@ class TestPositionKey {
   @Test
   fun emptyStringIsRejected() {
     PositionKey.parseOrNull("").shouldBeNull()
-  }
-
-  @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun theRawConstructorRefusesAFullFen() {
-    shouldThrow<IllegalArgumentException> { PositionKey("$START - 0 1") }
-  }
-
-  @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun theRawConstructorRefusesAnInvalidFen() {
-    shouldThrow<IllegalArgumentException> { PositionKey("k1") }
   }
 
   @Test

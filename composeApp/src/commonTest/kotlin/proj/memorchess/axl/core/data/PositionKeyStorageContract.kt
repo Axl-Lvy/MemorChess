@@ -89,7 +89,7 @@ abstract class PositionKeyStorageContract {
 
     db.insertNodes(*nodes.toTypedArray())
 
-    lineKeys.last().value.endsWith(" f6") shouldBe true
+    lineKeys.last().toFen().endsWith(" f6") shouldBe true
     for (node in nodes) db.getPosition(node.positionKey) shouldBe node
   }
 
@@ -122,7 +122,7 @@ abstract class PositionKeyStorageContract {
 
     val paged = db.drainPages(limit = 3).map { it.positionKey }
 
-    paged shouldBe nodes.map { it.positionKey }.sortedWith(PositionKeyCodec.ORDER)
+    paged shouldBe nodes.map { it.positionKey }.sortedWith(PositionKey.ORDER)
   }
 
   @Test

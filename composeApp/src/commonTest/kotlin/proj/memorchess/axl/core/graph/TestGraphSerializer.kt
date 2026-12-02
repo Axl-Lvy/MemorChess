@@ -10,14 +10,15 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testStamp
+import proj.memorchess.axl.testpositions.TestPositions
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
@@ -622,11 +623,11 @@ class TestGraphSerializer {
     val sorted =
       nodes
         .filter { !it.isDeleted }
-        .sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+        .sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     return { cursor, limit ->
       val page =
         sorted
-          .filter { cursor == null || PositionKeyCodec.ORDER.compare(it.positionKey, cursor) > 0 }
+          .filter { cursor == null || PositionKey.ORDER.compare(it.positionKey, cursor) > 0 }
           .take(limit)
       val nextCursor = if (page.size == limit) page.last().positionKey else null
       NodesPage(page, nextCursor)
@@ -691,8 +692,8 @@ class TestGraphSerializer {
   @Test
   fun eagerSerializeOrdersNodesByEncodedKey() {
     val nodes = complexGraphNodes
-    val byText = nodes.map { it.positionKey }.sortedBy { it.value }
-    val byEncoding = nodes.map { it.positionKey }.sortedWith(PositionKeyCodec.ORDER)
+    val byText = nodes.map { it.positionKey }.sortedBy { it.toFen() }
+    val byEncoding = nodes.map { it.positionKey }.sortedWith(PositionKey.ORDER)
     (byText == byEncoding) shouldBe false
 
     val serialized = GraphSerializer.serialize(nodes)
@@ -715,6 +716,29 @@ class TestGraphSerializer {
       val streamed = GraphSerializer.serializeStreaming(pageSize, pagedProducer(nodes))
       streamed shouldBe expected
     }
+  }
+
+  @Test
+  fun streamingMatchesFullSerializationAcrossPages() = runTest {
+    val nodes =
+      TestPositions.distinct(250).map {
+        DataNode(
+          positionKey = it,
+          previousAndNextMoves = PreviousAndNextMoves(emptyList(), emptyList()),
+          cardState = cardState(instant1),
+          depth = 0,
+          updatedAt = instant1,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        )
+      }
+    val database = TestDatabases.empty()
+    database.insertNodes(*nodes.toTypedArray())
+
+    val streamed =
+      GraphSerializer.serializeStreaming(7) { cursor, limit -> database.getNodesPage(cursor, limit) }
+
+    streamed shouldBe GraphSerializer.serialize(nodes)
   }
 
   @Test

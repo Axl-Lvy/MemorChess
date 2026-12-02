@@ -62,17 +62,17 @@ class TestTestPositions {
 
   @Test
   fun enPassantKeepsItsSquare() {
-    EN_PASSANT.value shouldEndWith " d6"
+    EN_PASSANT.toFen() shouldEndWith " d6"
   }
 
   @Test
   fun movedKingLosesBothRights() {
-    KING_MOVED.value shouldEndWith " b kq"
+    KING_MOVED.toFen() shouldEndWith " b kq"
   }
 
   @Test
   fun capturedCornerRookLosesItsRight() {
-    PROMOTED.value shouldEndWith " b KQk"
+    PROMOTED.toFen() shouldEndWith " b KQk"
   }
 
   @Test
@@ -95,10 +95,5 @@ class TestTestPositions {
     val second = unused(50)
 
     (first + second).toSet() shouldHaveSize 100
-  }
-
-  @Test
-  fun everyFixtureIsCanonical() {
-    distinct(500).forEach { it.isCanonical() shouldBe true }
   }
 }

@@ -377,7 +377,7 @@ internal class TestSyncStorePush {
       )
     response.rejected shouldHaveSize 1
     response.rejected.single().kind shouldBe "node"
-    response.rejected.single().id shouldBe key.value
+    response.rejected.single().id shouldBe key.toFen()
     storedNode(user, key) shouldBe null
   }
 
@@ -428,7 +428,7 @@ internal class TestSyncStorePush {
       )
     response.rejected shouldHaveSize 1
     response.rejected.single().kind shouldBe "edge"
-    response.rejected.single().id shouldBe "${origin.value}|${destination.value}"
+    response.rejected.single().id shouldBe "${origin.toFen()}|${destination.toFen()}"
     storedEdge(user, late) shouldBe null
   }
 

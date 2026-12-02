@@ -160,7 +160,7 @@ IndexedDB has three quirks that shape the records. Times are epoch seconds store
 
 ### How a position is stored locally
 
-Both client stores key positions by bytes, not by the FEN text. [`PositionKeyCodec`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKeyCodec.kt) packs a `PositionKey` into an 8-byte occupancy bitboard plus one 4-bit code per piece. Castling rights, the en passant square and the side to move fit into spare piece codes. When a key does not round-trip exactly through that layout, the codec stores its UTF-8 text after 8 zero bytes instead. A packed key never has zero occupancy, so the two forms cannot collide. The mappers call the codec, so the rest of the code only sees `PositionKey`.
+Both client stores key positions by bytes, not by the FEN text. They store `PositionKey.toBytes()`: an 8-byte occupancy bitboard plus one 4-bit code per piece, where spare piece codes hold the castling rights, the en passant square and the side to move. See [The packed form](position-graph.md#the-packed-form). The mappers read the bytes back with `PositionKey.fromBytesOrNull` and throw on corrupt bytes, so the rest of the code only sees `PositionKey`. Every key packs, so the stores have no text fallback.
 
 ## The server model
 

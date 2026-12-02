@@ -4,9 +4,9 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 
 ## Position identity
 
-[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. Its value is a cropped FEN: the board, the side to move, the castling rights, and sometimes the en passant square. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) builds it.
+[`PositionKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PositionKey.kt) is the identity of a node. It holds a packed position: the board, the side to move, the castling rights, and sometimes the en passant square. `toFen()` writes it as a cropped FEN, and `toString()` returns the same text. [`GameEngine.toPositionKey()`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/engine/GameEngine.kt) builds it.
 
-| Moves | Full FEN | `PositionKey` |
+| Moves | Full FEN | `PositionKey.toFen()` |
 |---|---|---|
 | (start) | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
 | 1.Nf3 Nf6 2.Ng1 Ng8 | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 4 3` | `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq` |
@@ -17,10 +17,14 @@ A repertoire in MemorChess is not a list of lines. It is a graph: each node is a
 - After 1.e4 d5, no white pawn stands on c5 or e5. The key drops `d6`.
 - After 1.e4 Nf6 2.e5 d5, the white pawn on e5 can take en passant. The key keeps `d6`. The check does not test that the capture is legal, so a pinned pawn still keeps the square.
 
-A key that is not in the cropped form is a second node for the same position. For example, `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1` would be a second start node, separate from the real one. The type has two ways in:
+### The packed form
 
-- `PositionKey.parseOrNull(fen)` loads the FEN in `GameEngine` and returns the cropped key, or `null` for an invalid FEN. `isCanonical()` tells whether a key is already in the cropped form. Both load the position, so they are not cheap.
-- The raw constructor accepts any string. It needs an opt-in to `@UncheckedPositionKey`, so a reviewer sees every place that skips the check. Test source sets opt in for the whole module, because tests use short fake keys such as `"k1"`.
+[`PackedPosition`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/PackedPosition.kt) defines the layout. `toBytes()` writes an 8-byte occupancy bitboard, big-endian, then one 4-bit code per occupied square from a1 to h8. Codes 0 to 11 are the pieces `PpNnBbRrQqKk`. Code 12 is a pawn that can be taken en passant, 13 and 14 are a white and a black rook that keeps its castling right, and 15 is the black king when black is to move. The start position takes 24 bytes. `PositionKey.ORDER` sorts keys in the unsigned order of these bytes.
+
+Every key is valid by construction. A key has exactly one king per side and at most 32 pieces, a castling rook stands on its corner, and an en passant pawn has an enemy pawn beside it. So two keys are equal exactly when their positions are the same, and no position has a second key. The type has two ways in, and neither loads `GameEngine`:
+
+- `PositionKey.parseOrNull(fen)` accepts a full or a cropped FEN and returns its key, or `null` for an invalid FEN. It drops the move counters, a castling right whose rook is not on its corner, and an en passant square that no pawn can capture on.
+- `PositionKey.fromBytesOrNull(bytes)` returns the key of bytes that `toBytes()` wrote, or `null` for bytes that break an invariant.
 
 The boundaries check keys as follows:
 
@@ -28,15 +32,15 @@ The boundaries check keys as follows:
 |---|---|
 | Server, published repertoires ([`RepertoireMovesValidator`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/repertoire/RepertoireMovesValidator.kt)) | Full. Each `from` must be canonical and link back to the start, and each `to` must equal `GameEngine.toPositionKey()`. |
 | Client, repertoire install ([`RepertoireMoveImporter`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/RepertoireMoveImporter.kt)) | Canonical. A key that is not canonical fails the whole install. |
-| Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Canonical. A key that is not canonical fails the import with the invalid-file dialog. The parse runs on `Dispatchers.Default`, which is still the main thread on wasmJs. |
+| Client, file import ([`GraphSerializer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/GraphSerializer.kt)) | Canonical. A key that is not canonical fails the import with the invalid-file dialog. |
 | Client, Explore deep link | Cropped. A full FEN opens its position. |
-| Sync push, on the server ([`SyncRoutes`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/routes/SyncRoutes.kt)) | Canonical. The route refuses the row with `invalid_position_key` and stores the rest of the batch. It loads each distinct key of the batch once, off the request thread. |
-| Sync pull, on the client ([`SyncEngine`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncEngine.kt)) | None. The server already refused a key that is not canonical on push. |
-| Local database, outbox, server database | None. These paths read keys that the app wrote. Loading every stored key in `GameEngine` is too slow. |
+| Sync push and pull (`PositionKeySerializer`) | Canonical. Decoding text that is not the cropped FEN of its key throws `InvalidPositionKeyException`. On the server, the whole push fails with `400 Bad Request`, and the error message names the key. |
+| Local databases | Valid bytes. A mapper that reads bytes `fromBytesOrNull` refuses throws `IllegalStateException`. |
+| Server database | Valid FEN. A row whose text `parseOrNull` refuses throws `IllegalStateException`. |
 
-A sync boundary refuses a key that is not canonical instead of cropping it. A cropped key would no longer match the row that the sender holds, and two rows of one batch could crop to the same position.
+"Canonical" means that the text is exactly the `toFen()` of its key. A sync boundary refuses a key that is not canonical instead of cropping it. A cropped key would no longer match the row that the sender holds, and two rows of one batch could crop to the same position.
 
-`PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store it in a packed binary form. See [Database schemas](database.md#how-a-position-is-stored-locally).
+`PositionKey` lives in `shared`, so the client and the server agree on what one position is. The local databases store `toBytes()`. See [Database schemas](database.md#how-a-position-is-stored-locally).
 
 ## Nodes and edges
 

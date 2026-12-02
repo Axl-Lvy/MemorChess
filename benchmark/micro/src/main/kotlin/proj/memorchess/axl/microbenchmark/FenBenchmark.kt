@@ -23,7 +23,7 @@ class FenBenchmark {
   fun setup() {
     val edges = OpeningLines.replayToEdges()
     positionKeys =
-      (listOf(PositionKey.START_POSITION) + edges.map { it.to }).distinctBy { it.value }
+      (listOf(PositionKey.START_POSITION) + edges.map { it.to }).distinct()
     engines = positionKeys.map { GameEngine(it) }
   }
 

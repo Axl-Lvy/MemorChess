@@ -10,7 +10,7 @@ import proj.memorchess.axl.testpositions.TestPositions.unused
 
 internal class TestIdResolver {
 
-  private fun key(): String = unused(1).single().value
+  private fun key(): String = unused(1).single().toFen()
 
   @Test
   fun anEmptyBatchTouchesNothing() {

@@ -109,11 +109,6 @@ internal class TestSyncCodec {
   }
 
   @Test
-  fun aCanonicalNodeHasNoNonCanonicalKey() {
-    node.nonCanonicalKey() shouldBe null
-  }
-
-  @Test
   fun decodingAnInvalidKeyThrows() {
     val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toFen(), "fen-1")
 
@@ -127,12 +122,6 @@ internal class TestSyncCodec {
     val text = SYNC_JSON.encodeToString(node).replace(key, "$key - 0 1")
 
     shouldThrow<SerializationException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
-  }
-
-  @Test
-  fun rowsWithoutAPositionHaveNoNonCanonicalKey() {
-    setting.nonCanonicalKey() shouldBe null
-    repertoire.nonCanonicalKey() shouldBe null
   }
 
   @Test

@@ -21,7 +21,7 @@ interface DatabaseQueryManager {
 
   /**
    * Reads one page of at most [limit] non deleted nodes after [cursor], in
-   * [PositionKeyCodec.ORDER].
+   * [PositionKey.ORDER].
    *
    * Pass `null` as [cursor] for the first page, then the previous [NodesPage.nextCursor]. The
    * cursor is `null` once a partial page is returned, which ends the loop.

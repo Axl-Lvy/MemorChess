@@ -16,7 +16,6 @@ kotlin {
     jvmTarget.set(JvmTarget.JVM_21)
     // Edge and CardState expose kotlin.time.Instant in their public API.
     optIn.add("kotlin.time.ExperimentalTime")
-    optIn.add("proj.memorchess.axl.core.data.UncheckedPositionKey")
   }
 }
 

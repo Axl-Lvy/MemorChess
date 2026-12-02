@@ -38,7 +38,7 @@ data class PublishRepertoireRequest(
 fun List<RepertoireMove>.depthsFromStart(): Map<String, Int> {
   if (isEmpty()) return emptyMap()
   val outgoing = groupBy { it.from }
-  val start = GameEngine().toPositionKey().value
+  val start = GameEngine().toPositionKey().toFen()
   val depths = mutableMapOf(start to 0)
   val pending = ArrayDeque(listOf(start))
   while (pending.isNotEmpty()) {

@@ -8,7 +8,7 @@ import proj.memorchess.axl.core.engine.GameEngine
 
 class TestRepertoireMovesValidator {
 
-  private val start = GameEngine().toPositionKey().value
+  private val start = GameEngine().toPositionKey().toFen()
 
   private fun validate(moves: List<RepertoireMove>, maxMoves: Int = 100, maxPlyDepth: Int = 200) =
     RepertoireMovesValidator.validate(moves, maxMoves, maxPlyDepth)

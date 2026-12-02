@@ -143,16 +143,16 @@ private fun <T : JsAny> JsArray<*>.toList(): List<T> {
   return result
 }
 
-/** Stores [this] as its [PositionKeyCodec] bytes, a binary IndexedDB key. */
+/** Stores [this] as its [PositionKey.toBytes] bytes, a binary IndexedDB key. */
 private fun PositionKey.toJsKey(): Uint8Array {
-  val bytes = PositionKeyCodec.encode(this)
+  val bytes = this.toBytes()
   val array = Uint8Array(bytes.size)
   for (i in bytes.indices) array[i] = bytes[i]
   return array
 }
 
 private fun Uint8Array.toPositionKey(): PositionKey =
-  PositionKeyCodec.decode(ByteArray(length) { this[it] })
+  checkNotNull(PositionKey.fromBytesOrNull(ByteArray(length) { this[it] })) { "corrupt position key" }
 
 private fun JsMoveEntity.toDataMove(): DataMove =
   DataMove(

@@ -90,10 +90,4 @@ object RejectionCode {
    */
   const val CLOCK_TOO_FAR_AHEAD: String = "clock_too_far_ahead"
 
-  /**
-   * A position key of the row is not
-   * [canonical][proj.memorchess.axl.core.data.PositionKey.isCanonical]. The row is dropped, not
-   * retried.
-   */
-  const val INVALID_POSITION_KEY: String = "invalid_position_key"
 }

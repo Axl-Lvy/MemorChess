@@ -23,31 +23,6 @@ internal constructor(
 ) {
 
   /**
-   * The key of [value], which must be a cropped FEN as [toFen] writes it.
-   *
-   * @throws IllegalArgumentException when [value] is not such a FEN.
-   */
-  @UncheckedPositionKey
-  constructor(
-    value: String
-  ) : this(
-    requireNotNull(parseOrNull(value)?.takeIf { it.toFen() == value }) {
-      "'$value' is not a cropped FEN"
-    }
-  )
-
-  private constructor(
-    key: PositionKey
-  ) : this(key.occupancy, key.pieces0, key.pieces1)
-
-  /** The cropped FEN, as [toFen] writes it. */
-  val value: String
-    get() = toFen()
-
-  /** Always `true`: every key is canonical. */
-  fun isCanonical(): Boolean = true
-
-  /**
    * The cropped FEN. Not a full FEN: it has no move counters, keeps only the castling rights whose
    * rook is on its corner, and keeps the en passant square only when a pawn can capture there.
    */
@@ -109,15 +84,3 @@ internal object PositionKeySerializer : KSerializer<PositionKey> {
       ?: throw InvalidPositionKeyException(text)
   }
 }
-
-/**
- * Marks the raw [PositionKey] constructor, which throws on a string that is not a cropped FEN. Opt
- * in only for a key the app built or stored itself.
- */
-@RequiresOptIn(
-  message = "The string is not checked. Use PositionKey.parseOrNull for untrusted input.",
-  level = RequiresOptIn.Level.ERROR,
-)
-@Retention(AnnotationRetention.BINARY)
-@Target(AnnotationTarget.CONSTRUCTOR)
-annotation class UncheckedPositionKey

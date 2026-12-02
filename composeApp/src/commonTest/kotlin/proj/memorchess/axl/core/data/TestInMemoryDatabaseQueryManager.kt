@@ -605,7 +605,7 @@ class TestInMemoryDatabaseQueryManager {
   private suspend fun InMemoryDatabaseQueryManager.seedPageable(count: Int): List<PositionKey> {
     val keys = (0 until count).map { key("page${it.toString().padStart(3, '0')}") }
     insertNodes(*keys.map { countNode(it, previous = listOf(), next = listOf()) }.toTypedArray())
-    return keys.sortedWith(PositionKeyCodec.ORDER)
+    return keys.sortedWith(PositionKey.ORDER)
   }
 
   @Test
