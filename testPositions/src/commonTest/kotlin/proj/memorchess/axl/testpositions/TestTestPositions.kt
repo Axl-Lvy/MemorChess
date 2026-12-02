@@ -1,0 +1,104 @@
+package proj.memorchess.axl.testpositions
+
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldEndWith
+import kotlin.test.Test
+import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_NF6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_C5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3_NC6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_NF3
+import proj.memorchess.axl.testpositions.TestPositions.CASTLED
+import proj.memorchess.axl.testpositions.TestPositions.EN_PASSANT
+import proj.memorchess.axl.testpositions.TestPositions.KING_MOVED
+import proj.memorchess.axl.testpositions.TestPositions.PROMOTED
+import proj.memorchess.axl.testpositions.TestPositions.START
+import proj.memorchess.axl.testpositions.TestPositions.after
+import proj.memorchess.axl.testpositions.TestPositions.distinct
+import proj.memorchess.axl.testpositions.TestPositions.unused
+
+class TestTestPositions {
+
+  @Test
+  fun namedPositionsAreDistinct() {
+    val named =
+      listOf(
+        START,
+        AFTER_E4,
+        AFTER_E4_E5,
+        AFTER_E4_E5_NF3,
+        AFTER_E4_E5_NF3_NC6,
+        AFTER_E4_C5,
+        AFTER_D4,
+        AFTER_D4_D5,
+        AFTER_D4_NF6,
+        AFTER_C4,
+        AFTER_NF3,
+        EN_PASSANT,
+        CASTLED,
+        KING_MOVED,
+        PROMOTED,
+      )
+
+    named.toSet() shouldHaveSize named.size
+  }
+
+  @Test
+  fun startIsTheStartPosition() {
+    START shouldBe PositionKey.START_POSITION
+  }
+
+  @Test
+  fun afterPlaysTheMovesFromTheStart() {
+    after("e4", "e5") shouldBe AFTER_E4_E5
+  }
+
+  @Test
+  fun enPassantKeepsItsSquare() {
+    EN_PASSANT.value shouldEndWith " d6"
+  }
+
+  @Test
+  fun movedKingLosesBothRights() {
+    KING_MOVED.value shouldEndWith " b kq"
+  }
+
+  @Test
+  fun capturedCornerRookLosesItsRight() {
+    PROMOTED.value shouldEndWith " b KQk"
+  }
+
+  @Test
+  fun deepLinesLeadToTheirNamedPositions() {
+    TestPositions.DEEP_LINES.map { after(*it.toTypedArray()) } shouldBe
+      listOf(EN_PASSANT, CASTLED, KING_MOVED, PROMOTED)
+  }
+
+  @Test
+  fun distinctIsStableAndUnique() {
+    val pool = distinct(2_500)
+
+    pool.toSet() shouldHaveSize 2_500
+    distinct(10) shouldBe pool.take(10)
+  }
+
+  @Test
+  fun unusedNeverRepeats() {
+    val first = unused(50)
+    val second = unused(50)
+
+    (first + second).toSet() shouldHaveSize 100
+  }
+
+  @Test
+  fun everyFixtureIsCanonical() {
+    distinct(500).forEach { it.isCanonical() shouldBe true }
+  }
+}

@@ -203,6 +203,7 @@ kotlin {
       implementation(libs.compose.ui.test)
       implementation(libs.kotest.assertions)
       implementation(libs.ktor.client.mock)
+      implementation(projects.testPositions)
     }
 
     sourceSets.all {
