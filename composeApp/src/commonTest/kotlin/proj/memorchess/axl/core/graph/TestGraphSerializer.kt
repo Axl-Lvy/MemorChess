@@ -576,7 +576,7 @@ class TestGraphSerializer {
     val input =
       versioned(
         "${validNodeLine(1, startPos)}\n\n" +
-          "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+          "1\t99\te4\t+\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z",
       )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
@@ -586,14 +586,15 @@ class TestGraphSerializer {
     val input =
       versioned(
         "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
-          "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z"
+          "1\t2\te4\tX\t2026-01-01T00:00:00Z\t2026-01-01T00:00:00Z",
       )
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }
   }
 
   @Test
   fun serializedFileStartsWithItsVersion() {
-    GraphSerializer.serialize(complexGraphNodes).lineSequence().first() shouldBe "memorchess-graph 2"
+    GraphSerializer.serialize(complexGraphNodes).lineSequence().first() shouldBe
+      "memorchess-graph 2"
   }
 
   @Test

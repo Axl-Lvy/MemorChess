@@ -15,12 +15,12 @@ import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.ui.assertNodeWithTagExists
 import proj.memorchess.axl.ui.assertTileContainsPiece
 import proj.memorchess.axl.ui.assertTileIsEmpty
-import proj.memorchess.axl.ui.waitUntilBoardAppears
-import proj.memorchess.axl.ui.assertNodeWithTagExists
 import proj.memorchess.axl.ui.pages.REPERTOIRE_VIEW_TEST_TAG
 import proj.memorchess.axl.ui.theme.AppTheme
+import proj.memorchess.axl.ui.waitUntilBoardAppears
 
 /**
  * Renders the real [Router] and drives tab, push and pop navigation with a real
