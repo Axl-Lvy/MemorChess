@@ -138,7 +138,8 @@ internal object PackedPosition {
   /**
    * Packs [codes], one per square, or returns `null` when they break an invariant. Each side has
    * exactly one king, the board holds at most 32 pieces, a castling rook stands on its corner, and
-   * at most one en passant pawn stands on its rank next to a pawn that can take it.
+   * at most one en passant pawn stands on its rank, past two empty squares, next to a pawn that can
+   * take it.
    */
   private fun fromCodes(codes: IntArray): PositionKey? {
     var count = 0
@@ -165,10 +166,15 @@ internal object PackedPosition {
     return pack(codes)
   }
 
-  /** Whether an en passant pawn on [pawn] stands on its rank next to a pawn that can take it. */
+  /**
+   * Whether an en passant pawn on [pawn] stands on its rank, the two squares it crossed are empty,
+   * and a pawn next to it can take it.
+   */
   private fun isTakeable(codes: IntArray, pawn: Int, blackToMove: Boolean): Boolean {
     val rankStart = if (blackToMove) RANK_4 else RANK_5
     if (pawn !in rankStart until rankStart + 8) return false
+    val backward = if (blackToMove) -8 else 8
+    if (codes[pawn + backward] != EMPTY || codes[pawn + 2 * backward] != EMPTY) return false
     val taker = if (blackToMove) BLACK_PAWN else WHITE_PAWN
     val file = pawn % 8
     return (file > 0 && codes[pawn - 1] == taker) || (file < 7 && codes[pawn + 1] == taker)

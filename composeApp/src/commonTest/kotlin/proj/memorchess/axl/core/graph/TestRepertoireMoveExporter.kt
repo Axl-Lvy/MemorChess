@@ -159,23 +159,28 @@ class TestRepertoireMoveExporter {
 
   @Test
   fun exportsEveryMoveOrderThatTransposesIntoATaggedEdge() = runTest {
-    // Two move orders reach the same position; only the e6 reply after it is tagged.
+    // 1. d4 d5 2. c4 and 1. c4 d5 2. d4 reach the same position; only the e6 reply is tagged.
     val fixture = store()
     val afterD4 = after("d4")
     val afterC4 = after("c4")
-    val converged = after("d4", "Nf6", "c4")
-    val afterE6 = after("d4", "Nf6", "c4", "e6")
+    val afterD4D5 = after("d4", "d5")
+    val afterC4D5 = after("c4", "d5")
+    val converged = after("d4", "d5", "c4")
+    val afterE6 = after("d4", "d5", "c4", "e6")
+    after("c4", "d5", "d4") shouldBe converged
     fixture.tree.addMove(rootKey, "d4", afterD4, isGood = true, fromDepth = 0)
     fixture.tree.addMove(rootKey, "c4", afterC4, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(afterD4, "c4", converged, isGood = true, fromDepth = 1)
-    fixture.tree.addMove(afterC4, "d4", converged, isGood = true, fromDepth = 1)
-    fixture.tree.addMove(converged, "e6", afterE6, isGood = true, fromDepth = 2)
+    fixture.tree.addMove(afterD4, "d5", afterD4D5, isGood = false, fromDepth = 1)
+    fixture.tree.addMove(afterC4, "d5", afterC4D5, isGood = false, fromDepth = 1)
+    fixture.tree.addMove(afterD4D5, "c4", converged, isGood = true, fromDepth = 2)
+    fixture.tree.addMove(afterC4D5, "d4", converged, isGood = true, fromDepth = 2)
+    fixture.tree.addMove(converged, "e6", afterE6, isGood = false, fromDepth = 3)
     fixture.tagStore.tag(converged, afterE6, "queens-gambit")
 
     val result = exporter(fixture).export("queens-gambit") as RepertoireExportResult.Moves
 
-    result.moves.size shouldBe 5
-    result.maxPlyDepth shouldBe 2
+    result.moves.size shouldBe 7
+    result.maxPlyDepth shouldBe 3
   }
 
   @Test
