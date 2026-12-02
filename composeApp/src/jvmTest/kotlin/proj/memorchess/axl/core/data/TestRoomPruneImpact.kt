@@ -14,6 +14,7 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.SyncJobStore
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestSettings
+import proj.memorchess.axl.testpositions.TestPositions.unused
 
 /** Room-backed [DatabaseQueryManager.pruneImpact] coverage on an isolated SQLite database. */
 class TestRoomPruneImpact {
@@ -34,7 +35,10 @@ class TestRoomPruneImpact {
     database.close()
   }
 
-  private fun key(name: String) = PositionKey("$name x K")
+  private val keyByName = mutableMapOf<String, PositionKey>()
+
+  /** A real position for each [name], stable within one test and unused by every other. */
+  private fun key(name: String): PositionKey = keyByName.getOrPut(name) { unused(1).single() }
 
   private fun move(from: String, to: String) =
     DataMove(key(from), key(to), "$from-$to", isGood = true, holdStamp = null)

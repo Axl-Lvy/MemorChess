@@ -4,6 +4,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.START
 
 internal class TestConflictResolver {
 
@@ -181,7 +183,7 @@ internal class TestConflictResolver {
   fun nodeRowsResolveWithTheSameFunction() {
     val base =
       NodeSyncRow(
-        positionKey = "k",
+        positionKey = START,
         dueDate = t0,
         lastReview = null,
         firstReview = null,
@@ -204,8 +206,8 @@ internal class TestConflictResolver {
   fun edgeRowsResolveWithTheSameFunction() {
     val base =
       EdgeSyncRow(
-        origin = "a",
-        destination = "b",
+        origin = START,
+        destination = AFTER_E4,
         move = "e4",
         isGood = true,
         isDeleted = false,

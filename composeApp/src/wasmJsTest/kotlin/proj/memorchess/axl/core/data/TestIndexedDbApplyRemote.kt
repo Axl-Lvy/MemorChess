@@ -9,6 +9,9 @@ import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
 
 /** IndexedDB coverage of the sync remote-apply surface, mirroring [TestInMemoryApplyRemote]. */
 class TestIndexedDbApplyRemote {
@@ -17,9 +20,9 @@ class TestIndexedDbApplyRemote {
 
   private fun cardState() = CardState(now, null, null, 0.0, 0.0, 0, 0)
 
-  private fun node(key: String, deviceSeq: Long = 1L) =
+  private fun node(key: PositionKey, deviceSeq: Long = 1L) =
     DataNode(
-      positionKey = PositionKey(key),
+      positionKey = key,
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = cardState(),
       updatedAt = now,
@@ -34,9 +37,9 @@ class TestIndexedDbApplyRemote {
     val db = manager()
     db.eraseAll()
 
-    db.applyRemoteNode(node("a"))
+    db.applyRemoteNode(node(AFTER_E4))
 
-    db.getPosition(PositionKey("a")) shouldBe node("a")
+    db.getPosition(AFTER_E4) shouldBe node(AFTER_E4)
     db.getOutbox() shouldBe emptyList()
   }
 
@@ -44,29 +47,29 @@ class TestIndexedDbApplyRemote {
   fun getPositionIncludingDeletedReturnsATombstone() = runTest {
     val db = manager()
     db.eraseAll()
-    db.applyRemoteNode(node("a"))
+    db.applyRemoteNode(node(AFTER_E4))
     db.deletePosition(
-      PositionKey("a"),
+      AFTER_E4,
       originDevice = DeviceId("d"),
       deviceSeq = DeviceSeq(2L),
       updatedAt = now,
     )
 
-    db.getPosition(PositionKey("a")) shouldBe null
-    db.getPositionIncludingDeleted(PositionKey("a"))?.isDeleted shouldBe true
+    db.getPosition(AFTER_E4) shouldBe null
+    db.getPositionIncludingDeleted(AFTER_E4)?.isDeleted shouldBe true
   }
 
   @Test
   fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
     val db = manager()
     db.eraseAll()
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
 
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -74,8 +77,8 @@ class TestIndexedDbApplyRemote {
       ),
     )
 
-    db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
-    db.getPosition(PositionKey("b"))!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
+    db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
+    db.getPosition(AFTER_E4_E5)!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
     db.getOutbox() shouldBe emptyList()
   }
 
@@ -83,10 +86,10 @@ class TestIndexedDbApplyRemote {
   fun edgesTaggedWithJoinsTheTagOntoItsMoveThroughIndexedDb() = runTest {
     val db = manager()
     db.eraseAll()
-    val origin = PositionKey("a")
-    val destination = PositionKey("b")
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    val origin = AFTER_E4
+    val destination = AFTER_E4_E5
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
       DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
     )
@@ -108,10 +111,10 @@ class TestIndexedDbApplyRemote {
   fun edgesTaggedWithExcludesADeletedTagThroughIndexedDb() = runTest {
     val db = manager()
     db.eraseAll()
-    val origin = PositionKey("a")
-    val destination = PositionKey("b")
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    val origin = AFTER_E4
+    val destination = AFTER_E4_E5
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
       DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
     )
@@ -134,12 +137,12 @@ class TestIndexedDbApplyRemote {
   fun aMoveKeepsItsOwnAndEffectiveMarkings() = runTest {
     val db = manager()
     db.eraseAll()
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     val move =
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = null,
@@ -149,7 +152,7 @@ class TestIndexedDbApplyRemote {
 
     db.applyRemoteMove(move)
 
-    val stored = db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.getValue("e4")
+    val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isGood shouldBe true
     stored.ownIsGood shouldBe null
   }
@@ -158,12 +161,12 @@ class TestIndexedDbApplyRemote {
   fun aSoftDeletedMoveLosesItsManualHold() = runTest {
     val db = manager()
     db.eraseAll()
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         ownIsGood = true,
@@ -172,14 +175,10 @@ class TestIndexedDbApplyRemote {
       ),
     )
 
-    db.deleteMove(PositionKey("a"), "e4", DeviceId("d"), DeviceSeq(2L), now)
+    db.deleteMove(AFTER_E4, "e4", DeviceId("d"), DeviceSeq(2L), now)
 
     val stored =
-      db
-        .getPositionIncludingDeleted(PositionKey("a"))!!
-        .previousAndNextMoves
-        .nextMoves
-        .getValue("e4")
+      db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isDeleted shouldBe true
     stored.ownIsGood shouldBe null
   }
@@ -190,8 +189,8 @@ class TestIndexedDbApplyRemote {
     db.eraseAll()
     val tag =
       DataEdgeRepertoireTag(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         repertoireId = "london",
         move = "d4",
         isGood = false,
@@ -202,7 +201,7 @@ class TestIndexedDbApplyRemote {
 
     db.applyRemoteTag(tag)
 
-    db.getTagIncludingDeleted(PositionKey("a"), PositionKey("b"), "london") shouldBe tag
+    db.getTagIncludingDeleted(AFTER_E4, AFTER_E4_E5, "london") shouldBe tag
   }
 
   @Test
@@ -229,9 +228,9 @@ class TestIndexedDbApplyRemote {
   fun getTagsTouchingReturnsLiveTagsFromOrToAPosition() = runTest {
     val db = manager()
     db.eraseAll()
-    val a = PositionKey("a")
-    val b = PositionKey("b")
-    val c = PositionKey("c")
+    val a = AFTER_E4
+    val b = AFTER_E4_E5
+    val c = AFTER_E4_E5_NF3
     db.applyRemoteTag(
       DataEdgeRepertoireTag(
         a,

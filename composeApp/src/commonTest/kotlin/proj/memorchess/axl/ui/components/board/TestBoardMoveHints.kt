@@ -62,7 +62,7 @@ class TestBoardMoveHints : TestWithKoin() {
 
   @Test
   fun aLegalTargetHoldingAPieceIsACaptureTarget() = test {
-    val explorer = explorer(PositionKey("4k3/8/8/3p4/4P3/8/8/4K3 w -"))
+    val explorer = explorer(PositionKey.parseOrNull("4k3/8/8/3p4/4P3/8/8/4K3 w -")!!)
     val grid = gridOf(explorer)
 
     explorer.click("e4")
@@ -73,7 +73,7 @@ class TestBoardMoveHints : TestWithKoin() {
 
   @Test
   fun anEnPassantTargetIsADotBecauseItsSquareIsEmpty() = test {
-    val explorer = explorer(PositionKey("4k3/8/8/3pP3/8/8/8/4K3 w - d6"))
+    val explorer = explorer(PositionKey.parseOrNull("4k3/8/8/3pP3/8/8/8/4K3 w - d6")!!)
     val grid = gridOf(explorer)
 
     explorer.click("e5")

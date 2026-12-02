@@ -36,6 +36,7 @@ import proj.memorchess.axl.test_util.TestSettings
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 
 /** Always returns the same [TokenResult]. */
 private class FixedTokenAuthProvider(private val result: TokenResult) : AuthProvider {
@@ -57,7 +58,7 @@ private class EraseFailingDatabase(delegate: DatabaseQueryManager) :
 class TestSyncErase {
 
   private val origin = PositionKey.START_POSITION
-  private val destination = PositionKey("posA b K")
+  private val destination = AFTER_E4
   private val repertoireId = "italian-game"
 
   private fun jsonClient(engine: MockEngine): HttpClient =

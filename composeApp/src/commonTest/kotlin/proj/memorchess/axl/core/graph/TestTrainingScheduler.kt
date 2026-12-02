@@ -37,13 +37,26 @@ import proj.memorchess.axl.test_util.collectMilestones
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.test_util.wideRepertoireMoves
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_NF6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_C5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3_NC6
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_NF3
+import proj.memorchess.axl.testpositions.TestPositions.EN_PASSANT
+import proj.memorchess.axl.testpositions.TestPositions.START
+import proj.memorchess.axl.testpositions.TestPositions.after
 
 class TestTrainingScheduler {
 
-  private val startPos = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
-  private val posC = PositionKey("posC b K")
+  private val startPos = START
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
+  private val posC = AFTER_E4_E5_NF3
 
   private fun newScheduler(
     maxNew: Int = Int.MAX_VALUE,
@@ -383,8 +396,8 @@ class TestTrainingScheduler {
     // New cards order by depth, not creation time: shallower posC wins over the older, deeper posB.
     val t1 = Instant.parse("2026-01-01T00:00:00Z")
     val t2 = Instant.parse("2026-01-02T00:00:00Z")
-    val endOfOldLine = PositionKey("endOld w K")
-    val endOfNewLine = PositionKey("endNew w K")
+    val endOfOldLine = AFTER_E4_C5
+    val endOfNewLine = AFTER_D4_D5
     val e4 = dataMove(startPos, "e4", posA, t1)
     val e5 = dataMove(posA, "e5", posB, t1)
     val g3 = dataMove(posB, "g3", endOfOldLine, t1)
@@ -744,10 +757,10 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterOnlyOffersADestinationTaggedWithTheActiveScope() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
-    val destinationA = PositionKey("posA b K")
-    val destinationB = PositionKey("posB b K")
-    val leafA = PositionKey("posLeafA w K")
-    val leafB = PositionKey("posLeafB w K")
+    val destinationA = AFTER_E4
+    val destinationB = AFTER_D4
+    val leafA = AFTER_D4_NF6
+    val leafB = AFTER_E4_E5_NF3_NC6
     store.addMove(startPos, "e4", destinationA, isGood = true, fromDepth = 0)
     store.addMove(startPos, "d4", destinationB, isGood = true, fromDepth = 0)
     // Each destination needs its own good outgoing edge to be eligible; see
@@ -768,8 +781,8 @@ class TestTrainingScheduler {
   @Test
   fun pendingCountScopedToARepertoireCountsOnlyItsOwnTrainableCards() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
-    val destinationA = PositionKey("posA b K")
-    val destinationB = PositionKey("posB b K")
+    val destinationA = AFTER_E4
+    val destinationB = AFTER_D4
     store.addMove(startPos, "e4", destinationA, isGood = true, fromDepth = 0)
     store.addMove(startPos, "d4", destinationB, isGood = true, fromDepth = 0)
     tagStore.tag(startPos, destinationA, "italian-game")
@@ -781,10 +794,10 @@ class TestTrainingScheduler {
   @Test
   fun dueCountScopedToARepertoireCountsOnlyItsOwnTrainableCards() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
-    val italianA = PositionKey("italianA b K")
-    val italianLeaf = PositionKey("italianLeaf w K")
-    val gambitA = PositionKey("gambitA b K")
-    val gambitLeaf = PositionKey("gambitLeaf w K")
+    val italianA = AFTER_C4
+    val italianLeaf = EN_PASSANT
+    val gambitA = AFTER_NF3
+    val gambitLeaf = after("c4", "e5")
     store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
     store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
     store.addMove(startPos, "d4", gambitA, isGood = true, fromDepth = 0)
@@ -801,10 +814,10 @@ class TestTrainingScheduler {
   @Test
   fun dueCountWithNoRepertoireReproducesTodaysUnscopedBehaviorExactly() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
-    val italianA = PositionKey("italianA b K")
-    val italianLeaf = PositionKey("italianLeaf w K")
-    val gambitA = PositionKey("gambitA b K")
-    val gambitLeaf = PositionKey("gambitLeaf w K")
+    val italianA = AFTER_C4
+    val italianLeaf = EN_PASSANT
+    val gambitA = AFTER_NF3
+    val gambitLeaf = after("c4", "e5")
     store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
     store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
     store.addMove(startPos, "d4", gambitA, isGood = true, fromDepth = 0)
@@ -820,8 +833,8 @@ class TestTrainingScheduler {
   @Test
   fun dueCountExcludesInSessionCardsWhetherOrNotScoped() = runTest {
     val (store, scheduler, tagStore) = newScheduler()
-    val italianA = PositionKey("italianA b K")
-    val italianLeaf = PositionKey("italianLeaf w K")
+    val italianA = AFTER_C4
+    val italianLeaf = EN_PASSANT
     store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
     store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
     tagStore.tag(italianA, italianLeaf, "italian-game")

@@ -39,7 +39,7 @@ class SyncApplier(
 
   /** Applies a pulled node if it wins [resolve], then invalidates it so it reloads. */
   suspend fun applyNode(remote: NodeSyncRow): ResolutionSource {
-    val local = database.getPositionIncludingDeleted(PositionKey(remote.positionKey))
+    val local = database.getPositionIncludingDeleted(remote.positionKey)
     val resolution = resolve(local?.toNodeSyncRow(), remote)
     if (resolution.source == ResolutionSource.REMOTE) {
       val dataNode =
@@ -63,8 +63,8 @@ class SyncApplier(
    * this device never held manually counts as absent.
    */
   suspend fun applyMove(remote: EdgeSyncRow): ResolutionSource {
-    val originKey = PositionKey(remote.origin)
-    val destinationKey = PositionKey(remote.destination)
+    val originKey = remote.origin
+    val destinationKey = remote.destination
     val stored = storedMove(originKey, destinationKey)
     val resolution = resolve(stored?.toEdgeSyncRow(), remote)
     if (resolution.source == ResolutionSource.REMOTE) {
@@ -97,8 +97,8 @@ class SyncApplier(
    * creating the move when the tag is its first holder on this device.
    */
   suspend fun applyTag(remote: EdgeRepertoireTagSyncRow): ResolutionSource {
-    val originKey = PositionKey(remote.origin)
-    val destinationKey = PositionKey(remote.destination)
+    val originKey = remote.origin
+    val destinationKey = remote.destination
     val local = database.getTagIncludingDeleted(originKey, destinationKey, remote.repertoireId)
     val resolution = resolve(local?.toEdgeRepertoireTagSyncRow(), remote)
     if (resolution.source == ResolutionSource.REMOTE) {

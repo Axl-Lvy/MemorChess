@@ -1,15 +1,18 @@
 package proj.memorchess.axl.server.db
 
 import java.sql.Connection
+import proj.memorchess.axl.core.data.PositionKey
 
 /**
  * The identity of a move edge as it arrives on the wire.
  *
- * @property origin Cropped FEN of the origin position.
- * @property destination Cropped FEN of the destination position.
  * @property move The move in standard algebraic notation, a pure function of the endpoints.
  */
-internal data class EdgeIdentity(val origin: String, val destination: String, val move: String)
+internal data class EdgeIdentity(
+  val origin: PositionKey,
+  val destination: PositionKey,
+  val move: String,
+)
 
 /**
  * Interns [keys] into the shared `position` table and returns their ids.
@@ -17,25 +20,27 @@ internal data class EdgeIdentity(val origin: String, val destination: String, va
  * Runs inside the caller's transaction. The batch is sorted before insertion so concurrent
  * transactions take locks in one order and cannot deadlock.
  */
-internal fun Connection.resolvePositionIds(keys: Collection<String>): Map<String, Long> {
-  val distinct = keys.toSortedSet()
+internal fun Connection.resolvePositionIds(
+  keys: Collection<PositionKey>,
+): Map<PositionKey, Long> {
+  val distinct = keys.toSortedSet(PositionKey.ORDER)
   if (distinct.isEmpty()) return emptyMap()
 
   prepareStatement("INSERT INTO position (position_key) VALUES (?) ON CONFLICT DO NOTHING").use {
     statement ->
     for (key in distinct) {
-      statement.setString(1, key)
+      statement.setBytes(1, key.toBytes())
       statement.addBatch()
     }
     statement.executeBatch()
   }
 
-  val ids = HashMap<String, Long>(distinct.size)
+  val ids = HashMap<PositionKey, Long>(distinct.size)
   prepareStatement("SELECT position_key, id FROM position WHERE position_key = ANY (?)").use {
     statement ->
-    statement.setArray(1, createArrayOf("text", distinct.toTypedArray()))
+    statement.setArray(1, createArrayOf("bytea", distinct.map { it.toBytes() }.toTypedArray()))
     statement.executeQuery().use { rows ->
-      while (rows.next()) ids[rows.getString(1)] = rows.getLong(2)
+      while (rows.next()) ids[storedKey(rows.getBytes(1))] = rows.getLong(2)
     }
   }
   return ids
@@ -48,7 +53,11 @@ internal fun Connection.resolvePositionIds(keys: Collection<String>): Map<String
  * an existing row's value is authoritative.
  */
 internal fun Connection.resolveEdgeIds(edges: Collection<EdgeIdentity>): Map<EdgeIdentity, Long> {
-  val distinct = edges.toSortedSet(compareBy({ it.origin }, { it.destination }))
+  val distinct =
+    edges.toSortedSet(
+      compareBy<EdgeIdentity, PositionKey>(PositionKey.ORDER) { it.origin }
+        .thenBy(PositionKey.ORDER) { it.destination },
+    )
   if (distinct.isEmpty()) return emptyMap()
 
   val positionIds = resolvePositionIds(distinct.flatMap { listOf(it.origin, it.destination) })
@@ -90,3 +99,7 @@ internal fun Connection.resolveEdgeIds(edges: Collection<EdgeIdentity>): Map<Edg
   }
   return ids
 }
+
+/** The key of [bytes], a position the server stored. */
+internal fun storedKey(bytes: ByteArray): PositionKey =
+  checkNotNull(PositionKey.fromBytesOrNull(bytes)) { "corrupt position key" }

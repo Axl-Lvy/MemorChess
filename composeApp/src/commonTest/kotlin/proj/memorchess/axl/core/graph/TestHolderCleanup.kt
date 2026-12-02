@@ -8,14 +8,17 @@ import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5_NF3
 
 /** Which moves and positions [HolderCleanup] plans to delete once holds are gone. */
 class TestHolderCleanup {
 
   private val start = PositionKey.START_POSITION
-  private val posA = PositionKey("posA b K")
-  private val posB = PositionKey("posB w K")
-  private val posC = PositionKey("posC b K")
+  private val posA = AFTER_E4
+  private val posB = AFTER_E4_E5
+  private val posC = AFTER_E4_E5_NF3
 
   private val e4 = TaggedEdge(start, posB, "e4")
   private val d4 = TaggedEdge(start, posA, "d4")

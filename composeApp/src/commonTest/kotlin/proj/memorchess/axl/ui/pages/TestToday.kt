@@ -35,6 +35,7 @@ import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.ui.components.today.WeekStrip
 import proj.memorchess.axl.ui.pages.navigation.Route
 import proj.memorchess.axl.ui.setTestContent
@@ -180,7 +181,7 @@ class TestToday : TestWithKoin() {
     val treeStore = testTreeStore(database)
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
-    val destination = PositionKey("posA b K")
+    val destination = AFTER_E4
     treeStore.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     treeStore.updateCardState(

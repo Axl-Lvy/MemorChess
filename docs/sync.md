@@ -57,6 +57,7 @@ The wire types live in `shared`, so the client and the server use the same class
 - A move's stamp belongs to its manual hold. A move that only installed repertoires hold has no stamp on this device and sends no edge row. A pulled manual hold therefore always beats such a move.
 - The JSON configuration ignores unknown keys, so a newer peer can add fields.
 - Every row carries `updatedAt`, `originDevice` and `deviceSeq`, which the conflict rule uses. `originDevice` is a `DeviceId` and `deviceSeq` is a `DeviceSeq`. Both encode as their bare value.
+- A `PositionKey` travels as `toBase64()`: its packed bytes in base64url, without padding. The start position is the 32-character string `__8AAAAA__8thErSAAAAABERERE-lVvj`, where its FEN has 50 characters.
 
 ## Who wins a conflict
 
@@ -73,6 +74,8 @@ A deletion is a tombstone: a row with `isDeleted` set. It goes through the same 
 [`DeviceIdentity`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/DeviceIdentity.kt) provides `originDevice` and the monotonic `deviceSeq`. The id identifies the install, not the account. It lives in the platform settings storage, not in the database, so it survives a sign-out and an in-app erase. It changes only when the platform's app storage is cleared.
 
 The server refuses a row whose `updatedAt` is more than 5 minutes ahead of the server clock ([`ClockSkew.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/ClockSkew.kt)). It does not clamp the time, because a clamped row would differ from the author's copy forever. The refused row comes back in the `rejected` list of the push response. The client does not retry it today: it clears refused rows from the outbox with the others. The row goes out again only after the next local edit to it.
+
+A position key that does not decode fails the whole push with `400 Bad Request`. The error message names the key, for example `'%%%' is not a valid position key`, and the server stores no row of the batch. Every client boundary checks keys before it writes them, so a client never sends such a key. A pulled page with such a key fails to decode on the client in the same way. See [Position identity](position-graph.md#position-identity).
 
 ## Revisions: what a device still has to download
 

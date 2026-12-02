@@ -20,15 +20,14 @@ interface DatabaseQueryManager {
   suspend fun getPosition(positionKey: PositionKey): DataNode?
 
   /**
-   * Reads one page of at most [limit] non deleted nodes after [cursor], in
-   * [PositionKeyCodec.ORDER].
+   * Reads one page of at most [limit] non deleted nodes after [cursor], in [PositionKey.ORDER].
    *
    * Pass `null` as [cursor] for the first page, then the previous [NodesPage.nextCursor]. The
    * cursor is `null` once a partial page is returned, which ends the loop.
    *
    * @throws IllegalArgumentException when [limit] is not strictly positive.
    */
-  suspend fun getNodesPage(cursor: String?, limit: Int): NodesPage
+  suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage
 
   /** Soft deletes a position and its incident moves, leaving sync tombstones. */
   suspend fun deletePosition(

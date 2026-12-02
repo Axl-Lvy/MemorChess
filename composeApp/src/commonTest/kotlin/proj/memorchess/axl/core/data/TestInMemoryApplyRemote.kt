@@ -8,6 +8,9 @@ import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_C4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
+import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
 
 class TestInMemoryApplyRemote {
 
@@ -24,9 +27,9 @@ class TestInMemoryApplyRemote {
       lapses = 0,
     )
 
-  private fun node(key: String, deviceSeq: Long = 1L) =
+  private fun node(key: PositionKey, deviceSeq: Long = 1L) =
     DataNode(
-      positionKey = PositionKey(key),
+      positionKey = key,
       previousAndNextMoves = PreviousAndNextMoves(),
       cardState = cardState(),
       updatedAt = now,
@@ -38,20 +41,20 @@ class TestInMemoryApplyRemote {
   fun applyRemoteNodeWritesWithoutQueuingOutbox() = runTest {
     val db = InMemoryDatabaseQueryManager()
 
-    db.applyRemoteNode(node("a"))
+    db.applyRemoteNode(node(AFTER_E4))
 
-    db.getPosition(PositionKey("a")) shouldBe node("a")
+    db.getPosition(AFTER_E4) shouldBe node(AFTER_E4)
     db.getOutbox() shouldBe emptyList()
   }
 
   @Test
   fun applyRemoteNodePreservesExistingMoves() = runTest {
     val db = InMemoryDatabaseQueryManager()
-    db.insertNodes(node("a"), node("b"))
+    db.insertNodes(node(AFTER_E4), node(AFTER_E4_E5))
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -61,36 +64,36 @@ class TestInMemoryApplyRemote {
 
     // A remote node update (e.g. a scheduling change from another device) must not clobber the
     // move just applied.
-    db.applyRemoteNode(node("a", deviceSeq = 2L))
+    db.applyRemoteNode(node(AFTER_E4, deviceSeq = 2L))
 
-    db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
+    db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
   }
 
   @Test
   fun getPositionIncludingDeletedReturnsATombstone() = runTest {
     val db = InMemoryDatabaseQueryManager()
-    db.insertNodes(node("a"))
+    db.insertNodes(node(AFTER_E4))
     db.deletePosition(
-      PositionKey("a"),
+      AFTER_E4,
       originDevice = DeviceId("d"),
       deviceSeq = DeviceSeq(2L),
       updatedAt = now,
     )
 
-    db.getPosition(PositionKey("a")) shouldBe null
-    db.getPositionIncludingDeleted(PositionKey("a"))?.isDeleted shouldBe true
+    db.getPosition(AFTER_E4) shouldBe null
+    db.getPositionIncludingDeleted(AFTER_E4)?.isDeleted shouldBe true
   }
 
   @Test
   fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
     val db = InMemoryDatabaseQueryManager()
-    db.applyRemoteNode(node("a"))
-    db.applyRemoteNode(node("b"))
+    db.applyRemoteNode(node(AFTER_E4))
+    db.applyRemoteNode(node(AFTER_E4_E5))
 
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("b"),
+        AFTER_E4,
+        AFTER_E4_E5,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -98,20 +101,20 @@ class TestInMemoryApplyRemote {
       ),
     )
 
-    db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
-    db.getPosition(PositionKey("b"))!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
+    db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.keys shouldBe setOf("e4")
+    db.getPosition(AFTER_E4_E5)!!.previousAndNextMoves.previousMoves.keys shouldBe setOf("e4")
     db.getOutbox() shouldBe emptyList()
   }
 
   @Test
   fun applyRemoteMoveWithMissingEndpointIsANoop() = runTest {
     val db = InMemoryDatabaseQueryManager()
-    db.insertNodes(node("a"))
+    db.insertNodes(node(AFTER_E4))
 
     db.applyRemoteMove(
       DataMove(
-        PositionKey("a"),
-        PositionKey("missing"),
+        AFTER_E4,
+        AFTER_C4,
         "e4",
         isGood = true,
         updatedAt = now,
@@ -119,6 +122,6 @@ class TestInMemoryApplyRemote {
       ),
     )
 
-    db.getPosition(PositionKey("a"))!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
+    db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
   }
 }

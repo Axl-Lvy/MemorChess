@@ -426,7 +426,7 @@ class TestTraining : TestWithKoin() {
     koinSetUp()
     disableShortTermScheduler()
     try {
-      val engine = GameEngine(PositionKey("k7/7P/8/8/8/8/8/7K w KQkq"))
+      val engine = GameEngine(PositionKey.parseOrNull("k7/7P/8/8/8/8/8/7K w KQkq")!!)
       val startPosition = engine.toPositionKey()
       engine.playSanMove("h8=Q+")
       val endPosition = engine.toPositionKey()
