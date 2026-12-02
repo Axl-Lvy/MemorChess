@@ -129,6 +129,19 @@ class TestPositionKey {
   }
 
   @Test
+  fun aPawnOnTheFirstOrLastRankIsRejected() {
+    PositionKey.parseOrNull("P3k3/8/8/8/8/8/8/4K3 w -").shouldBeNull()
+    PositionKey.parseOrNull("4k3/8/8/8/8/8/8/p3K3 w -").shouldBeNull()
+  }
+
+  @Test
+  fun bytesWithAPawnOnTheFirstRankAreRejected() {
+    val whitePawnOnA1 = PositionKey.START_POSITION.toBytes().withNibble(0, 0)
+
+    PositionKey.fromBytesOrNull(whitePawnOnA1).shouldBeNull()
+  }
+
+  @Test
   fun aBoardWithThirtyThreePiecesIsRejected() {
     PositionKey.parseOrNull("rnbqkbnr/pppppppp/8/8/8/7P/PPPPPPPP/RNBQKBNR w KQkq").shouldBeNull()
   }
@@ -183,6 +196,7 @@ class TestPositionKey {
         for (code in 0 until 16) {
           val mutated = bytes.withNibble(nibble, code)
           val accepted = PositionKey.fromBytesOrNull(mutated) ?: continue
+          GameEngine(accepted)
 
           PositionKey.parseOrNull(accepted.toFen())!!.toBytes().toHexString() shouldBe
             mutated.toHexString()
