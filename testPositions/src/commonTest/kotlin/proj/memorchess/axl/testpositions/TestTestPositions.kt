@@ -1,6 +1,8 @@
 package proj.memorchess.axl.testpositions
 
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldEndWith
 import kotlin.test.Test
@@ -26,27 +28,27 @@ import proj.memorchess.axl.testpositions.TestPositions.unused
 
 class TestTestPositions {
 
+  private val named =
+    listOf(
+      START,
+      AFTER_E4,
+      AFTER_E4_E5,
+      AFTER_E4_E5_NF3,
+      AFTER_E4_E5_NF3_NC6,
+      AFTER_E4_C5,
+      AFTER_D4,
+      AFTER_D4_D5,
+      AFTER_D4_NF6,
+      AFTER_C4,
+      AFTER_NF3,
+      EN_PASSANT,
+      CASTLED,
+      KING_MOVED,
+      PROMOTED,
+    )
+
   @Test
   fun namedPositionsAreDistinct() {
-    val named =
-      listOf(
-        START,
-        AFTER_E4,
-        AFTER_E4_E5,
-        AFTER_E4_E5_NF3,
-        AFTER_E4_E5_NF3_NC6,
-        AFTER_E4_C5,
-        AFTER_D4,
-        AFTER_D4_D5,
-        AFTER_D4_NF6,
-        AFTER_C4,
-        AFTER_NF3,
-        EN_PASSANT,
-        CASTLED,
-        KING_MOVED,
-        PROMOTED,
-      )
-
     named.toSet() shouldHaveSize named.size
   }
 
@@ -98,6 +100,25 @@ class TestTestPositions {
     pool[2_499].toFen() shouldBe "rnbqkbnr/ppppppp1/8/7p/P1P5/8/1P1PPPPP/RNBQKBNR b KQkq"
     pool[4_999].toFen() shouldBe "rnbqkbnr/pppp1ppp/8/4p3/4P1P1/8/PPPP1P1P/RNBQKBNR b KQkq"
   }
+
+  @Test
+  fun unusedPositionsHaveAtMostFivePawnsOnEachStartingRank() {
+    unused(500).forEach {
+      it.pawnsOnStartingRank('P', 6) shouldBeLessThanOrEqual 5
+      it.pawnsOnStartingRank('p', 1) shouldBeLessThanOrEqual 5
+    }
+  }
+
+  @Test
+  fun distinctAndNamedPositionsHaveAtLeastSixPawnsOnEachStartingRank() {
+    (distinct(5_000) + named).forEach {
+      it.pawnsOnStartingRank('P', 6) shouldBeGreaterThanOrEqual 6
+      it.pawnsOnStartingRank('p', 1) shouldBeGreaterThanOrEqual 6
+    }
+  }
+
+  private fun PositionKey.pawnsOnStartingRank(pawn: Char, fenRow: Int): Int =
+    toFen().substringBefore(' ').split('/')[fenRow].count { it == pawn }
 
   @Test
   fun unusedNeverRepeats() {
