@@ -27,12 +27,16 @@ object NoAppUpdatePlatform : AppUpdatePlatform {
 
   override fun canInstallPackages(): Boolean = false
 
-  override fun openInstallPermissionSettings() {}
+  override fun openInstallPermissionSettings() {
+    // This build has no install permission to grant.
+  }
 
   override suspend fun downloadAndInstall(
     release: AvailableRelease,
     onProgress: (Float) -> Unit,
-  ) {}
+  ) {
+    // Unreachable: canInstallPackages() is false, so nothing ever starts a download.
+  }
 }
 
 /** Retrieves the platform specific [AppUpdatePlatform]. */

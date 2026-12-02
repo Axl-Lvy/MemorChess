@@ -52,7 +52,7 @@ fun AboutSection(controller: AppUpdateController = koinInject()) {
             Text(stringResource(Res.string.update_to_version, current.release.version.toString()))
           }
         is UpdateState.Downloading -> UpdateProgressBar(current.progress)
-        UpdateState.None -> {}
+        UpdateState.None -> Unit
       }
       KineticButton(
         onClick = controller::checkNow,

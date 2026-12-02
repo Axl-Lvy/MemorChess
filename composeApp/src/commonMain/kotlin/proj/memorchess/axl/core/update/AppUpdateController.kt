@@ -101,7 +101,7 @@ class AppUpdateController(
       UpdateCheck.UpToDate -> if (userStarted) toast.info(Res.string.update_up_to_date)
       UpdateCheck.Failed -> if (userStarted) toast.info(Res.string.update_check_failed)
       UpdateCheck.Throttled,
-      UpdateCheck.Unsupported -> {}
+      UpdateCheck.Unsupported -> Unit
     }
   }
 }

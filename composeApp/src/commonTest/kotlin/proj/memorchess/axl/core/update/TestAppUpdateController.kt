@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -207,6 +208,77 @@ class TestAppUpdateController {
 
     controller.state.value shouldBe UpdateState.None
     toasts shouldBe emptyList()
+  }
+
+  @Test
+  fun checkOnStartWithNothingNewToastsNothing() = runTest {
+    tag = "v0.1.4"
+    val controller = controller()
+
+    controller.checkOnStart()
+    awaitIdle()
+
+    controller.state.value shouldBe UpdateState.None
+    toasts shouldBe emptyList()
+  }
+
+  @Test
+  fun aThrottledCheckOnStartShowsNothing() = runTest {
+    tag = "v0.1.4"
+    val controller = controller()
+    controller.checkOnStart()
+    awaitIdle()
+
+    controller.checkOnStart()
+    awaitIdle()
+
+    controller.state.value shouldBe UpdateState.None
+    toasts shouldBe emptyList()
+  }
+
+  @Test
+  fun laterWithoutAReleaseDoesNothing() = runTest {
+    val controller = controller()
+
+    controller.later()
+
+    controller.state.value shouldBe UpdateState.None
+  }
+
+  @Test
+  fun aCancelledDownloadReturnsToAvailableWithoutToast() = runTest {
+    val controller = available()
+    val started = CompletableDeferred<Unit>()
+    platform.onDownload = {
+      started.complete(Unit)
+      awaitCancellation()
+    }
+
+    controller.download()
+    started.await()
+    scope.coroutineContext.job.children.forEach { it.cancel() }
+    awaitIdle()
+
+    val state = controller.state.value
+    state.shouldBeInstanceOf<UpdateState.Available>()
+    state.showDialog shouldBe true
+    toasts shouldBe emptyList()
+  }
+
+  @Test
+  fun aCheckDuringADownloadKeepsTheDownload() = runTest {
+    val controller = available()
+    val finish = CompletableDeferred<Unit>()
+    platform.onDownload = { finish.await() }
+    controller.download()
+    val downloadJob = scope.coroutineContext.job.children.single()
+
+    controller.checkNow()
+    scope.coroutineContext.job.children.filter { it != downloadJob }.forEach { it.join() }
+
+    controller.state.value.shouldBeInstanceOf<UpdateState.Downloading>()
+    finish.complete(Unit)
+    awaitIdle()
   }
 
   private val settings = TestSettings()
