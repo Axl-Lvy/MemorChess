@@ -37,7 +37,8 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     val dao = database.getNodeEntityDao()
     val rows =
-      if (cursor == null) dao.getNodesPage(limit) else dao.getNodesPageAfter(cursor.toBytes(), limit)
+      if (cursor == null) dao.getNodesPage(limit)
+      else dao.getNodesPageAfter(cursor.toBytes(), limit)
     val nodes = rows.map { it.toStoredNode() }
     val nextCursor = if (nodes.size == limit) nodes.last().positionKey else null
     return NodesPage(nodes, nextCursor)

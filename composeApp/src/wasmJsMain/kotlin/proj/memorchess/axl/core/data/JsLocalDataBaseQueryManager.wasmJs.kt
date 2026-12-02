@@ -152,7 +152,9 @@ private fun PositionKey.toJsKey(): Uint8Array {
 }
 
 private fun Uint8Array.toPositionKey(): PositionKey =
-  checkNotNull(PositionKey.fromBytesOrNull(ByteArray(length) { this[it] })) { "corrupt position key" }
+  checkNotNull(PositionKey.fromBytesOrNull(ByteArray(length) { this[it] })) {
+    "corrupt position key"
+  }
 
 private fun JsMoveEntity.toDataMove(): DataMove =
   DataMove(

@@ -89,5 +89,4 @@ object RejectionCode {
    * client re-stamps against the response's `serverTime` and retries.
    */
   const val CLOCK_TOO_FAR_AHEAD: String = "clock_too_far_ahead"
-
 }

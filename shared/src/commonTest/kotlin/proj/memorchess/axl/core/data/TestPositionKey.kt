@@ -108,8 +108,8 @@ class TestPositionKey {
 
   @Test
   fun enPassantWithoutThePushedPawnIsDropped() {
-    PositionKey.parseOrNull("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq e3")!!.toFen() shouldBe
-      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq"
+    PositionKey.parseOrNull("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq e3")!!
+      .toFen() shouldBe "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq"
   }
 
   @Test

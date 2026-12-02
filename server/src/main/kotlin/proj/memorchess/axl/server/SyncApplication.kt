@@ -27,8 +27,8 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.serialization.SerializationException
-import proj.memorchess.axl.core.data.InvalidPositionKeyException
 import org.slf4j.LoggerFactory
+import proj.memorchess.axl.core.data.InvalidPositionKeyException
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
@@ -184,7 +184,10 @@ private fun ApplicationCall.clientIp(): String =
 
 /** The message of the [InvalidPositionKeyException] in this cause chain, if it holds one. */
 private fun Throwable.invalidPositionKeyMessage(): String? =
-  generateSequence(this) { it.cause }.filterIsInstance<InvalidPositionKeyException>().firstOrNull()?.message
+  generateSequence(this) { it.cause }
+    .filterIsInstance<InvalidPositionKeyException>()
+    .firstOrNull()
+    ?.message
 
 /** Maps every failure to an [ApiError], so no stack trace or SQL text reaches a caller. */
 private fun Application.installErrorMapping() {

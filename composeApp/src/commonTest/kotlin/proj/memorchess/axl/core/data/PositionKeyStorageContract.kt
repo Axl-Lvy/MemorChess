@@ -38,7 +38,8 @@ abstract class PositionKeyStorageContract {
   }
 
   /** Real keys off [line], each with a castling, promotion or king move state. */
-  private val otherKeys = listOf(TestPositions.CASTLED, TestPositions.PROMOTED, TestPositions.KING_MOVED)
+  private val otherKeys =
+    listOf(TestPositions.CASTLED, TestPositions.PROMOTED, TestPositions.KING_MOVED)
 
   private fun node(key: PositionKey, previous: List<DataMove>, next: List<DataMove>) =
     DataNode(

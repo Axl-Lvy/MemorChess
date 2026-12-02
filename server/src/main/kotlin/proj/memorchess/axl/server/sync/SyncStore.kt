@@ -92,7 +92,8 @@ internal class SyncStore(
     request: SyncPushRequest,
     serverNow: Instant,
   ): SyncPushResponse {
-    val nodes = request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey.toFen()) }
+    val nodes =
+      request.nodes.screenClock(serverNow) { clockRefusal("node", it.positionKey.toFen()) }
     val edges = request.edges.screenClock(serverNow) { clockRefusal("edge", it.edgeId()) }
     val settings = request.settings.screenClock(serverNow) { clockRefusal("setting", it.key) }
     val repertoires =

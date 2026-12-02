@@ -621,9 +621,7 @@ class TestGraphSerializer {
     nodes: List<DataNode>,
   ): suspend (cursor: PositionKey?, limit: Int) -> NodesPage {
     val sorted =
-      nodes
-        .filter { !it.isDeleted }
-        .sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
+      nodes.filter { !it.isDeleted }.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     return { cursor, limit ->
       val page =
         sorted
@@ -736,7 +734,9 @@ class TestGraphSerializer {
     database.insertNodes(*nodes.toTypedArray())
 
     val streamed =
-      GraphSerializer.serializeStreaming(7) { cursor, limit -> database.getNodesPage(cursor, limit) }
+      GraphSerializer.serializeStreaming(7) { cursor, limit ->
+        database.getNodesPage(cursor, limit)
+      }
 
     streamed shouldBe GraphSerializer.serialize(nodes)
   }

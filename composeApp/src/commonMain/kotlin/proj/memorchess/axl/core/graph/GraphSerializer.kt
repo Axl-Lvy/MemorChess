@@ -44,8 +44,8 @@ object GraphSerializer {
 
   /**
    * Same output as [serialize], but reads the graph page by page so it never holds every row at
-   * once. The output is byte identical because [PositionKey.ORDER] matches [serialize]'s sort,
-   * so the page counter assigns the same indices.
+   * once. The output is byte identical because [PositionKey.ORDER] matches [serialize]'s sort, so
+   * the page counter assigns the same indices.
    *
    * @param pageSize Maximum rows per page. Must be strictly positive.
    * @param pageProducer Bounded page source, typically

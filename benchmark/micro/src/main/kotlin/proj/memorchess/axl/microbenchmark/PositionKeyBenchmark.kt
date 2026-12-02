@@ -22,7 +22,8 @@ class PositionKeyBenchmark {
 
   @Setup
   fun setup() {
-    keys = (listOf(PositionKey.START_POSITION) + OpeningLines.replayToEdges().map { it.to }).distinct()
+    keys =
+      (listOf(PositionKey.START_POSITION) + OpeningLines.replayToEdges().map { it.to }).distinct()
     fens = keys.map { it.toFen() }
     bytes = keys.map { it.toBytes() }
   }
