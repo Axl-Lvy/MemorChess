@@ -5,7 +5,6 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.PositionKeyCodec
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -28,7 +27,7 @@ object GraphSerializer {
   /** Serializes the live [nodes] to text. */
   fun serialize(nodes: List<DataNode>): String {
     val liveNodes = nodes.filter { !it.isDeleted }
-    val sorted = liveNodes.sortedWith(compareBy(PositionKeyCodec.ORDER) { it.positionKey })
+    val sorted = liveNodes.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     val indexByKey = buildMap { sorted.forEachIndexed { i, node -> put(node.positionKey, i + 1) } }
 
     val nodeLines = sorted.mapIndexed { i, node -> nodeLine(i + 1, node) }
@@ -45,8 +44,8 @@ object GraphSerializer {
 
   /**
    * Same output as [serialize], but reads the graph page by page so it never holds every row at
-   * once. The output is byte identical because [PositionKeyCodec.ORDER] matches [serialize]'s sort,
-   * so the page counter assigns the same indices.
+   * once. The output is byte identical because [PositionKey.ORDER] matches [serialize]'s sort, so
+   * the page counter assigns the same indices.
    *
    * @param pageSize Maximum rows per page. Must be strictly positive.
    * @param pageProducer Bounded page source, typically
@@ -102,7 +101,7 @@ object GraphSerializer {
     val card = node.cardState
     return listOf(
         index,
-        node.positionKey.value,
+        node.positionKey.toFen(),
         node.depth,
         card.dueDate,
         card.lastReview?.toString() ?: NULL_TOKEN,
@@ -194,7 +193,7 @@ object GraphSerializer {
 
   /** The key [raw] names, which must already be in its cropped form. */
   private fun canonicalKey(raw: String): PositionKey =
-    requireNotNull(PositionKey.parseOrNull(raw)?.takeIf { it.value == raw }) {
+    requireNotNull(PositionKey.parseOrNull(raw)?.takeIf { it.toFen() == raw }) {
       "'$raw' is not a canonical position key"
     }
 

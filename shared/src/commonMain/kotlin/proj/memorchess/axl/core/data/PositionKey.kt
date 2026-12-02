@@ -1,47 +1,86 @@
 package proj.memorchess.axl.core.data
 
-import kotlin.jvm.JvmInline
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import proj.memorchess.axl.core.engine.GameEngine
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
- * Unique key for a chess position, its cropped FEN, encoded as its bare string. Untrusted input
- * goes through [parseOrNull] or [isCanonical].
- *
- * @property value The cropped FEN. Not a full FEN: it has no move counters, and keeps the en
- *   passant square only when a pawn can capture there.
+ * Unique key for a chess position, valid by construction. Two keys are equal exactly when their
+ * positions have the same board, side to move, castling rights and capturable en passant square.
+ * Text comes in through [parseOrNull], bytes through [fromBytesOrNull].
  */
-@JvmInline
-@Serializable
-value class PositionKey @UncheckedPositionKey constructor(val value: String) {
+@Serializable(with = PositionKeySerializer::class)
+class PositionKey
+internal constructor(
+  internal val occupancy: Long,
+  internal val pieces0: Long,
+  internal val pieces1: Long,
+) {
 
-  /** Whether this key is a valid position in its cropped form. Loads the position: not cheap. */
-  fun isCanonical(): Boolean = parseOrNull(value) == this
+  /**
+   * The cropped FEN. Not a full FEN: it has no move counters, keeps only the castling rights whose
+   * rook is on its corner, and keeps the en passant square only when a pawn can capture there.
+   */
+  fun toFen(): String = PackedPosition.toFen(this)
+
+  /** The packed bytes: an 8 byte occupancy bitboard, then one nibble per piece. */
+  fun toBytes(): ByteArray = PackedPosition.toBytes(this)
+
+  override fun toString(): String = toFen()
+
+  override fun equals(other: Any?): Boolean =
+    other is PositionKey &&
+      other.occupancy == occupancy &&
+      other.pieces0 == pieces0 &&
+      other.pieces1 == pieces1
+
+  override fun hashCode(): Int =
+    31 * (31 * occupancy.hashCode() + pieces0.hashCode()) + pieces1.hashCode()
 
   companion object {
 
-    /** Position key for the standard starting position. */
-    @OptIn(UncheckedPositionKey::class)
-    val START_POSITION = PositionKey("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq")
+    /** The key of [fen], full or cropped, or `null` when [fen] is not a valid position. */
+    fun parseOrNull(fen: String): PositionKey? = PackedPosition.parseFen(fen)
 
-    /** The cropped key of the position [fen] describes, or `null` when [fen] is not valid. */
-    fun parseOrNull(fen: String): PositionKey? =
-      try {
-        @OptIn(UncheckedPositionKey::class) GameEngine(PositionKey(fen)).toPositionKey()
-      } catch (e: Exception) {
-        null
-      }
+    /** The key [bytes] hold, as [toBytes] writes them, or `null` when they are not a valid key. */
+    fun fromBytesOrNull(bytes: ByteArray): PositionKey? = PackedPosition.fromBytes(bytes)
+
+    /** Ascending order of [toBytes], compared unsigned. */
+    val ORDER: Comparator<PositionKey> = Comparator { a, b ->
+      val occupancy = a.occupancy.toULong().compareTo(b.occupancy.toULong())
+      if (occupancy != 0) return@Comparator occupancy
+      val pieces0 = a.pieces0.toULong().compareTo(b.pieces0.toULong())
+      if (pieces0 != 0) pieces0 else a.pieces1.toULong().compareTo(b.pieces1.toULong())
+    }
+
+    /** Position key for the standard starting position. */
+    val START_POSITION: PositionKey =
+      checkNotNull(parseOrNull("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq"))
   }
 }
 
-/**
- * Marks the raw [PositionKey] constructor, which accepts any string. Opt in only for a key the app
- * built or stored itself.
- */
-@RequiresOptIn(
-  message = "The string is not checked. Use PositionKey.parseOrNull for untrusted input.",
-  level = RequiresOptIn.Level.ERROR,
-)
-@Retention(AnnotationRetention.BINARY)
-@Target(AnnotationTarget.CONSTRUCTOR)
-annotation class UncheckedPositionKey
+/** Thrown when decoding text that is not the canonical FEN of a position key. */
+class InvalidPositionKeyException(text: String) :
+  SerializationException("'$text' is not a valid position key")
+
+/** Encodes a [PositionKey] as its cropped FEN, and decodes only that exact form. */
+internal object PositionKeySerializer : KSerializer<PositionKey> {
+
+  override val descriptor: SerialDescriptor =
+    PrimitiveSerialDescriptor("proj.memorchess.axl.core.data.PositionKey", PrimitiveKind.STRING)
+
+  override fun serialize(encoder: Encoder, value: PositionKey) {
+    encoder.encodeString(value.toFen())
+  }
+
+  override fun deserialize(decoder: Decoder): PositionKey {
+    val text = decoder.decodeString()
+    return PositionKey.parseOrNull(text)?.takeIf { it.toFen() == text }
+      ?: throw InvalidPositionKeyException(text)
+  }
+}

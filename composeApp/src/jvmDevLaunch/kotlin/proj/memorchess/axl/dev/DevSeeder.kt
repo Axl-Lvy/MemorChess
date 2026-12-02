@@ -39,7 +39,7 @@ internal class DevSeeder(
   private suspend fun cardsInIntroductionOrder() =
     allNodes()
       .filter { it.hasGoodOutgoing }
-      .sortedWith(compareBy({ it.depth }, { it.positionKey.value }))
+      .sortedWith(compareBy({ it.depth }, { it.positionKey.toFen() }))
       .map { it.positionKey }
 
   private suspend fun allNodes(): List<DataNode> {

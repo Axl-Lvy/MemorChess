@@ -1,11 +1,11 @@
 package proj.memorchess.axl.core.sync
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
-import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.UncheckedPositionKey
+import kotlinx.serialization.SerializationException
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
@@ -109,34 +109,19 @@ internal class TestSyncCodec {
   }
 
   @Test
-  fun aCanonicalNodeHasNoNonCanonicalKey() {
-    node.nonCanonicalKey() shouldBe null
+  fun decodingAnInvalidKeyThrows() {
+    val text = SYNC_JSON.encodeToString(node).replace(node.positionKey.toFen(), "fen-1")
+
+    shouldThrow<SerializationException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
+      .message shouldBe "'fen-1' is not a valid position key"
   }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun aNodeWithAFullFenReportsIt() {
-    val fullFen = PositionKey("${node.positionKey.value} - 0 1")
+  fun decodingAFullFenKeyThrows() {
+    val key = node.positionKey.toFen()
+    val text = SYNC_JSON.encodeToString(node).replace(key, "$key - 0 1")
 
-    node.copy(positionKey = fullFen).nonCanonicalKey() shouldBe fullFen
-  }
-
-  @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun anEdgeWithAnInvalidDestinationReportsIt() {
-    edge.copy(destination = PositionKey("posA")).nonCanonicalKey() shouldBe PositionKey("posA")
-  }
-
-  @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun aTagWithAnInvalidOriginReportsIt() {
-    tag.copy(origin = PositionKey("startpos")).nonCanonicalKey() shouldBe PositionKey("startpos")
-  }
-
-  @Test
-  fun rowsWithoutAPositionHaveNoNonCanonicalKey() {
-    setting.nonCanonicalKey() shouldBe null
-    repertoire.nonCanonicalKey() shouldBe null
+    shouldThrow<SerializationException> { SYNC_JSON.decodeFromString<NodeSyncRow>(text) }
   }
 
   @Test
@@ -267,7 +252,7 @@ internal class TestSyncCodec {
   @Test
   fun unknownFieldsAreTolerated() {
     val text =
-      """{"origin":"a","destination":"b","move":"e4","isGood":true,"isDeleted":false,""" +
+      """{"origin":"${START.toFen()}","destination":"${AFTER_E4.toFen()}","move":"e4","isGood":true,"isDeleted":false,""" +
         """"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-b","deviceSeq":3,""" +
         """"futureField":7}"""
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text).move shouldBe "e4"

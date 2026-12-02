@@ -75,7 +75,7 @@ class TestPrefetcher {
     Prefetcher(cache, scope).warmNeighbors(node)
 
     // child appears on two outgoing edges but is warmed once, and the node itself is never warmed.
-    requested.map { it.value }.sorted() shouldBe listOf(child.value, parent.value).sorted()
+    requested.map { it.toFen() }.sorted() shouldBe listOf(child.toFen(), parent.toFen()).sorted()
   }
 
   @Test

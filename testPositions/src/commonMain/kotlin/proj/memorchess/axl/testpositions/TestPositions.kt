@@ -107,11 +107,10 @@ private class BreadthFirstWalk(root: PositionKey) {
     }
   }
 
-  private fun fullFen(key: PositionKey): String =
-    when (key.value.split(" ").size) {
-      3 -> "${key.value} - 0 1"
-      else -> "${key.value} 0 1"
-    }
+  private fun fullFen(key: PositionKey): String {
+    val fen = key.toFen()
+    return if (fen.split(" ").size == 3) "$fen - 0 1" else "$fen 0 1"
+  }
 
   private companion object {
     val MOVE_ORDER =

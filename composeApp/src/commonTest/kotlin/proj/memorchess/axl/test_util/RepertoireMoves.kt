@@ -15,7 +15,7 @@ fun repertoireMovesOf(vararg pgns: String): List<RepertoireMove> {
     val engine = GameEngine(from)
     val played = engine.playSanMove(node.san)
     val to = engine.toPositionKey()
-    moves += RepertoireMove(from.value, played, to.value, isGood = true)
+    moves += RepertoireMove(from.toFen(), played, to.toFen(), isGood = true)
     node.children.forEach { walk(to, it) }
   }
   val start = GameEngine().toPositionKey()
@@ -47,14 +47,14 @@ private fun buildWideRepertoireMoves(): List<RepertoireMove> {
     for (second in black + blackMore) {
       val engine = GameEngine()
       for (san in listOf(first, second)) {
-        val from = engine.toPositionKey().value
-        moves += RepertoireMove(from, engine.playSanMove(san), engine.toPositionKey().value, true)
+        val from = engine.toPositionKey().toFen()
+        moves += RepertoireMove(from, engine.playSanMove(san), engine.toPositionKey().toFen(), true)
       }
-      val from = engine.toPositionKey().value
+      val from = engine.toPositionKey().toFen()
       val reply = replies.first {
         runCatching { GameEngine(engine.toPositionKey()).playSanMove(it) }.isSuccess
       }
-      moves += RepertoireMove(from, engine.playSanMove(reply), engine.toPositionKey().value, true)
+      moves += RepertoireMove(from, engine.playSanMove(reply), engine.toPositionKey().toFen(), true)
     }
   }
   return moves.toList()

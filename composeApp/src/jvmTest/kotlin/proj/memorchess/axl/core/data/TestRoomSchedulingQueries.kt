@@ -318,7 +318,7 @@ class TestRoomSchedulingQueries {
   private suspend fun seedPageable(count: Int): List<PositionKey> {
     val names = (0 until count).map { "page${it.toString().padStart(3, '0')}" }
     names.forEach { insert(it, CardPhase.NEW, dueDate = Instant.fromEpochSeconds(0)) }
-    return names.map { key(it) }.sortedWith(PositionKeyCodec.ORDER)
+    return names.map { key(it) }.sortedWith(PositionKey.ORDER)
   }
 
   @Test

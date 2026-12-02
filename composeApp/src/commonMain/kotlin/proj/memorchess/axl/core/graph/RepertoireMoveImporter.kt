@@ -85,7 +85,7 @@ class RepertoireMoveImporter(
   }
 
   private fun keyOf(value: String): PositionKey =
-    PositionKey.parseOrNull(value)?.takeIf { it.value == value }
+    PositionKey.parseOrNull(value)?.takeIf { it.toFen() == value }
       ?: throw PgnImportException("'$value' is not a canonical position key")
 
   /** One move to install, and whether its effective marking would stay as it is. */

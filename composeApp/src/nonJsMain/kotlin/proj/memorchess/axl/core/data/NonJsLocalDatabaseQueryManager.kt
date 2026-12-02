@@ -16,13 +16,13 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   DatabaseQueryManager {
 
   override suspend fun getPosition(positionKey: PositionKey): DataNode? {
-    return database.getNodeEntityDao().getNode(positionKey.packed())?.toStoredNode()
+    return database.getNodeEntityDao().getNode(positionKey.toBytes())?.toStoredNode()
   }
 
   override suspend fun getPositionIncludingDeleted(positionKey: PositionKey): DataNode? =
     database
       .getNodeEntityDao()
-      .getNodeIncludingDeleted(positionKey.packed())
+      .getNodeIncludingDeleted(positionKey.toBytes())
       ?.toStoredNode(includeDeletedMoves = true)
 
   override suspend fun applyRemoteNode(node: DataNode) {
@@ -37,7 +37,8 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     val dao = database.getNodeEntityDao()
     val rows =
-      if (cursor == null) dao.getNodesPage(limit) else dao.getNodesPageAfter(cursor.packed(), limit)
+      if (cursor == null) dao.getNodesPage(limit)
+      else dao.getNodesPageAfter(cursor.toBytes(), limit)
     val nodes = rows.map { it.toStoredNode() }
     val nextCursor = if (nodes.size == limit) nodes.last().positionKey else null
     return NodesPage(nodes, nextCursor)
@@ -52,7 +53,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     database
       .getNodeEntityDao()
       .softDeletePositionAndMarkDirty(
-        position.packed(),
+        position.toBytes(),
         updatedAt,
         originDevice.value,
         deviceSeq.value,
@@ -69,7 +70,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     database
       .getNodeEntityDao()
       .softDeleteMoveAndMarkDirty(
-        origin.packed(),
+        origin.toBytes(),
         move,
         updatedAt,
         originDevice.value,
@@ -157,7 +158,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     val eligible =
       database
         .getNodeEntityDao()
-        .eligibleAmong(keys.map { it.packed() }, dayEndExclusive, repertoireId)
+        .eligibleAmong(keys.map { it.toBytes() }, dayEndExclusive, repertoireId)
         .associateBy { it.positionKey.toPositionKey() }
     // Preserve the caller's candidate order: return the first key that came back eligible.
     return keys.firstNotNullOfOrNull { eligible[it] }?.toTrainingEntry()
@@ -165,10 +166,10 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
 
   override suspend fun pruneImpact(key: PositionKey, cap: Int): PruneImpact {
     val dao = database.getNodeEntityDao()
-    if (!dao.nodeExists(key.packed())) return PruneImpact.NONE
+    if (!dao.nodeExists(key.toBytes())) return PruneImpact.NONE
     val removed = cappedDescendants(key, cap) { liveSingleParentChildren(it) }
     val reviewed =
-      removed.map { it.packed() }.chunked(SQLITE_KEY_CHUNK).sumOf { dao.countReviewed(it) }
+      removed.map { it.toBytes() }.chunked(SQLITE_KEY_CHUNK).sumOf { dao.countReviewed(it) }
     return PruneImpact(positions = removed.size, reviewedPositions = reviewed)
   }
 
@@ -179,7 +180,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   private suspend fun liveSingleParentChildren(origin: PositionKey): List<PositionKey> {
     val dao = database.getNodeEntityDao()
     val result = mutableListOf<PositionKey>()
-    for (child in dao.childrenOf(origin.packed())) {
+    for (child in dao.childrenOf(origin.toBytes())) {
       if (dao.nodeExists(child) && dao.incomingCount(child) <= 1) {
         result.add(child.toPositionKey())
       }
@@ -208,19 +209,19 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     val seq = deviceSeq.value
     when (key) {
       is DirtyKey.NodeKey ->
-        database.getNodeEntityDao().markNodePending(key.positionKey.packed(), seq)
+        database.getNodeEntityDao().markNodePending(key.positionKey.toBytes(), seq)
       is DirtyKey.EdgeKey ->
         database
           .getNodeEntityDao()
-          .markMovePending(key.origin.packed(), key.destination.packed(), seq)
+          .markMovePending(key.origin.toBytes(), key.destination.toBytes(), seq)
       is DirtyKey.RepertoireKey ->
         database.getRepertoireDao().markRepertoirePending(key.repertoireId, seq)
       is DirtyKey.TagKey ->
         database
           .getRepertoireDao()
           .markTagPending(
-            key.origin.packed(),
-            key.destination.packed(),
+            key.origin.toBytes(),
+            key.destination.toBytes(),
             key.repertoireId,
             seq,
           )
@@ -265,12 +266,12 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     origin: PositionKey,
     destination: PositionKey,
   ): List<DataEdgeRepertoireTag> =
-    database.getRepertoireDao().getTags(origin.packed(), destination.packed()).map {
+    database.getRepertoireDao().getTags(origin.toBytes(), destination.toBytes()).map {
       it.toDataEdgeRepertoireTag()
     }
 
   override suspend fun getTagsTouching(position: PositionKey): List<DataEdgeRepertoireTag> =
-    database.getRepertoireDao().getTagsTouching(position.packed()).map {
+    database.getRepertoireDao().getTagsTouching(position.toBytes()).map {
       it.toDataEdgeRepertoireTag()
     }
 
@@ -281,7 +282,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   ): DataEdgeRepertoireTag? =
     database
       .getRepertoireDao()
-      .getTagIncludingDeleted(origin.packed(), destination.packed(), repertoireId)
+      .getTagIncludingDeleted(origin.toBytes(), destination.toBytes(), repertoireId)
       ?.toDataEdgeRepertoireTag()
 
   override suspend fun insertTag(tag: DataEdgeRepertoireTag) {
@@ -305,8 +306,8 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     database
       .getRepertoireDao()
       .replaceTrainable(
-        positionKey.packed(),
-        repertoireIds.map { NodeRepertoireTrainableEntity(positionKey.packed(), it, lastReview) },
+        positionKey.toBytes(),
+        repertoireIds.map { NodeRepertoireTrainableEntity(positionKey.toBytes(), it, lastReview) },
       )
   }
 
@@ -319,10 +320,6 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     }
   }
 }
-
-private fun PositionKey.packed(): ByteArray = PositionKeyCodec.encode(this)
-
-private fun ByteArray.toPositionKey(): PositionKey = PositionKeyCodec.decode(this)
 
 /** Keys bound per `IN` list, under SQLite's oldest bound-variable limit of 999. */
 private const val SQLITE_KEY_CHUNK = 500

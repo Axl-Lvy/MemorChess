@@ -7,9 +7,9 @@ import proj.memorchess.axl.core.engine.GameEngine
 internal fun line(vararg sans: String): List<RepertoireMove> {
   val engine = GameEngine()
   return sans.mapIndexed { ply, san ->
-    val from = engine.toPositionKey().value
+    val from = engine.toPositionKey().toFen()
     val played = engine.playSanMove(san)
-    RepertoireMove(from, played, engine.toPositionKey().value, isGood = ply % 2 == 0)
+    RepertoireMove(from, played, engine.toPositionKey().toFen(), isGood = ply % 2 == 0)
   }
 }
 

@@ -32,8 +32,8 @@ data class EdgeRepertoireTagEntity(
 
   fun toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     DataEdgeRepertoireTag(
-      origin = PositionKeyCodec.decode(origin),
-      destination = PositionKeyCodec.decode(destination),
+      origin = origin.toPositionKey(),
+      destination = destination.toPositionKey(),
       repertoireId = repertoireId,
       move = move,
       isGood = isGood,
@@ -46,8 +46,8 @@ data class EdgeRepertoireTagEntity(
   companion object {
     fun convertToEntity(tag: DataEdgeRepertoireTag): EdgeRepertoireTagEntity =
       EdgeRepertoireTagEntity(
-        origin = PositionKeyCodec.encode(tag.origin),
-        destination = PositionKeyCodec.encode(tag.destination),
+        origin = tag.origin.toBytes(),
+        destination = tag.destination.toBytes(),
         repertoireId = tag.repertoireId,
         move = tag.move,
         isGood = tag.isGood,

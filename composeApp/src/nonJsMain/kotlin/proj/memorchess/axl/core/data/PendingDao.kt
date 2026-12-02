@@ -80,18 +80,18 @@ interface PendingDao {
     for (entry in entries) {
       val seq = entry.deviceSeq.value
       when (val key = entry.key) {
-        is DirtyKey.NodeKey -> clearNode(PositionKeyCodec.encode(key.positionKey), seq)
+        is DirtyKey.NodeKey -> clearNode(key.positionKey.toBytes(), seq)
         is DirtyKey.EdgeKey ->
           clearMove(
-            PositionKeyCodec.encode(key.origin),
-            PositionKeyCodec.encode(key.destination),
+            key.origin.toBytes(),
+            key.destination.toBytes(),
             seq,
           )
         is DirtyKey.RepertoireKey -> clearRepertoire(key.repertoireId, seq)
         is DirtyKey.TagKey ->
           clearTag(
-            PositionKeyCodec.encode(key.origin),
-            PositionKeyCodec.encode(key.destination),
+            key.origin.toBytes(),
+            key.destination.toBytes(),
             key.repertoireId,
             seq,
           )

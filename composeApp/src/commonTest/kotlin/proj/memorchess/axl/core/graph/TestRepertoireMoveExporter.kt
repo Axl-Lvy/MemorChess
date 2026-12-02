@@ -30,7 +30,7 @@ class TestRepertoireMoveExporter {
   private fun exporter(fixture: Fixture) = RepertoireMoveExporter(fixture.tree, fixture.tagStore)
 
   private fun move(from: PositionKey, san: String, to: PositionKey, isGood: Boolean = true) =
-    RepertoireMove(from.value, san, to.value, isGood)
+    RepertoireMove(from.toFen(), san, to.toFen(), isGood)
 
   @Test
   fun exportOfARepertoireWithNoTaggedEdgesIsEmpty() = runTest {

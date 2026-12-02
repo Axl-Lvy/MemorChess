@@ -57,14 +57,14 @@ sealed interface Route {
   @Serializable
   @SerialName("explore")
   data class ExploreRoute(
-    @SerialName("position") val position: String? = PositionKey.START_POSITION.value,
+    @SerialName("position") val position: String? = PositionKey.START_POSITION.toFen(),
     @SerialName("repertoireId") val repertoireId: String? = null,
   ) : Route {
     companion object {
       val DEFAULT = ExploreRoute()
 
       /** Creates an [ExploreRoute] from a typed [PositionKey]. */
-      fun from(positionKey: PositionKey) = ExploreRoute(positionKey.value)
+      fun from(positionKey: PositionKey) = ExploreRoute(positionKey.toFen())
     }
 
     override fun getLabel(): String = "Explore"

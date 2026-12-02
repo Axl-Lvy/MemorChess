@@ -37,8 +37,6 @@ sealed interface SyncRow {
 /**
  * A position and its scheduling state.
  *
- * @property positionKey Decoded unchecked: the server refuses the row unless it
- *   [PositionKey.isCanonical].
  * @property lastReview Moment of the most recent review, or `null` for a new card.
  * @property firstReview Moment of the first review, or `null` for a card never reviewed.
  * @property stability FSRS stability in days.
@@ -129,24 +127,6 @@ data class EdgeRepertoireTagSyncRow(
   override val originDevice: DeviceId,
   override val deviceSeq: DeviceSeq,
 ) : SyncRow
-
-/**
- * The first position key of this row that fails [isCanonical], or `null` when every key passes. The
- * default check loads each key's position: not cheap.
- */
-fun SyncRow.nonCanonicalKey(
-  isCanonical: (PositionKey) -> Boolean = PositionKey::isCanonical,
-): PositionKey? {
-  val keys =
-    when (this) {
-      is NodeSyncRow -> listOf(positionKey)
-      is EdgeSyncRow -> listOf(origin, destination)
-      is EdgeRepertoireTagSyncRow -> listOf(origin, destination)
-      is SettingSyncRow,
-      is RepertoireSyncRow -> emptyList()
-    }
-  return keys.firstOrNull { !isCanonical(it) }
-}
 
 /** Encodes a [RepertoireColor] as its enum name, decoding an unknown name as `null`. */
 internal object RepertoireColorNameSerializer : KSerializer<RepertoireColor?> {

@@ -9,6 +9,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -21,7 +22,6 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -181,60 +181,53 @@ class TestSyncRoutes {
   }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun `refuses a node whose key is not canonical and stores the rest`() =
-    withServer { client, token ->
-      val fullFen = PositionKey("${START.value} - 0 1")
-      val garbage = PositionKey("fen-1")
+  fun `refuses a whole push whose node key is not canonical`() = withServer { client, token ->
+    val request =
+      SyncPushRequest(
+        listOf(node(START), node(AFTER_E4)),
+        emptyList(),
+        emptyList(),
+        device = DeviceId(DEVICE),
+      )
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toFen()}\"", "\"fen-1\"")
 
-      val response =
-        client.push(
-          token,
-          SyncPushRequest(
-            listOf(node(START), node(fullFen), node(garbage)),
-            emptyList(),
-            emptyList(),
-            device = DeviceId(DEVICE),
-          ),
-        )
+    val response = client.pushRaw(token, body)
 
-      response.rejected.map { Triple(it.kind, it.id, it.code) } shouldBe
-        listOf(
-          Triple("node", fullFen.value, RejectionCode.INVALID_POSITION_KEY),
-          Triple("node", "fen-1", RejectionCode.INVALID_POSITION_KEY),
-        )
-      val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
-      page.nodes.map { it.positionKey } shouldBe listOf(PositionKey.START_POSITION)
-    }
+    response.status shouldBe HttpStatusCode.BadRequest
+    SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
+      "'fen-1' is not a valid position key"
+    SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+      .nodes shouldHaveSize 0
+  }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun `refuses an edge and a tag with a non canonical endpoint`() = withServer { client, token ->
-    val garbage = PositionKey("fen-1")
-    val edge = edge(START, garbage)
-    val tag = tag(garbage, AFTER_E4)
-
-    val response =
-      client.push(
-        token,
-        SyncPushRequest(
-          listOf(node(START), node(AFTER_E4)),
-          listOf(edge),
-          emptyList(),
-          tags = listOf(tag),
-          device = DeviceId(DEVICE),
-        ),
+  fun `refuses a whole push whose tag key is a full FEN`() = withServer { client, token ->
+    val fullFen = "${AFTER_E4.toFen()} - 0 1"
+    val request =
+      SyncPushRequest(
+        listOf(node(START)),
+        emptyList(),
+        emptyList(),
+        tags = listOf(tag(START, AFTER_E4)),
+        device = DeviceId(DEVICE),
       )
+    val body = SYNC_JSON.encodeToString(request).replace("\"${AFTER_E4.toFen()}\"", "\"$fullFen\"")
 
-    response.rejected.map { Triple(it.kind, it.id, it.code) } shouldBe
-      listOf(
-        Triple("edge", "${START.value}|fen-1", RejectionCode.INVALID_POSITION_KEY),
-        Triple("tag", "fen-1|${AFTER_E4.value}|rep", RejectionCode.INVALID_POSITION_KEY),
-      )
-    val page = SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
-    page.edges shouldHaveSize 0
-    page.tags shouldHaveSize 0
+    val response = client.pushRaw(token, body)
+
+    response.status shouldBe HttpStatusCode.BadRequest
+    SYNC_JSON.decodeFromString<ApiError>(response.bodyAsText()).message shouldBe
+      "'$fullFen' is not a valid position key"
+    SYNC_JSON.decodeFromString<SyncPullResponse>(client.pull(token).bodyAsText())
+      .tags shouldHaveSize 0
   }
+
+  private suspend fun HttpClient.pushRaw(token: String, body: String): HttpResponse =
+    post("/v1/sync") {
+      header(HttpHeaders.Authorization, "Bearer $token")
+      contentType(ContentType.Application.Json)
+      setBody(body)
+    }
 
   private suspend fun HttpClient.push(token: String, request: SyncPushRequest): SyncPushResponse =
     SYNC_JSON.decodeFromString(
@@ -244,18 +237,6 @@ class TestSyncRoutes {
           setBody(SYNC_JSON.encodeToString(request))
         }
         .bodyAsText(),
-    )
-
-  private fun edge(origin: PositionKey, destination: PositionKey) =
-    EdgeSyncRow(
-      origin = origin,
-      destination = destination,
-      move = "e4",
-      isGood = true,
-      isDeleted = false,
-      updatedAt = serverNow,
-      originDevice = DeviceId(DEVICE),
-      deviceSeq = DeviceSeq(1),
     )
 
   private fun tag(origin: PositionKey, destination: PositionKey) =
