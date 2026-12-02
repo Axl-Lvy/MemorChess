@@ -37,7 +37,7 @@ sealed interface SyncRow {
 /**
  * A position and its scheduling state.
  *
- * @property positionKey Decoded unchecked: a receiver drops the row unless it
+ * @property positionKey Decoded unchecked: the server refuses the row unless it
  *   [PositionKey.isCanonical].
  * @property lastReview Moment of the most recent review, or `null` for a new card.
  * @property firstReview Moment of the first review, or `null` for a card never reviewed.
@@ -131,10 +131,12 @@ data class EdgeRepertoireTagSyncRow(
 ) : SyncRow
 
 /**
- * The first position key of this row that is not [canonical][PositionKey.isCanonical], or `null`
- * when every key is. Loads each key's position: not cheap.
+ * The first position key of this row that fails [isCanonical], or `null` when every key passes. The
+ * default check loads each key's position: not cheap.
  */
-fun SyncRow.nonCanonicalKey(): PositionKey? {
+fun SyncRow.nonCanonicalKey(
+  isCanonical: (PositionKey) -> Boolean = PositionKey::isCanonical,
+): PositionKey? {
   val keys =
     when (this) {
       is NodeSyncRow -> listOf(positionKey)
@@ -143,7 +145,7 @@ fun SyncRow.nonCanonicalKey(): PositionKey? {
       is SettingSyncRow,
       is RepertoireSyncRow -> emptyList()
     }
-  return keys.firstOrNull { !it.isCanonical() }
+  return keys.firstOrNull { !isCanonical(it) }
 }
 
 /** Encodes a [RepertoireColor] as its enum name, decoding an unknown name as `null`. */

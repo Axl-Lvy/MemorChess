@@ -15,6 +15,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.RejectedRow
@@ -89,7 +92,7 @@ internal fun Route.syncRoutes(store: SyncStore, clock: () -> Instant) {
           )
         }
         val device = requireDevice(request.device.value, "device")
-        val (accepted, refused) = request.screenPositionKeys()
+        val (accepted, refused) = withContext(Dispatchers.Default) { request.screenPositionKeys() }
         val response = store.push(call.callerId, device, accepted, clock())
         call.respond(response.copy(rejected = refused + response.rejected))
       }
@@ -156,12 +159,16 @@ private fun requireDevice(raw: String, field: String): DeviceId =
 
 /**
  * This request without the rows that carry a non-canonical position key, and a refusal for each of
- * them. Storing such a key would give a position a second identity on every device.
+ * them. Storing such a key would give a position a second identity on every device. CPU bound: it
+ * loads every distinct key's position.
  */
 private fun SyncPushRequest.screenPositionKeys(): Pair<SyncPushRequest, List<RejectedRow>> {
   val refused = mutableListOf<RejectedRow>()
+  // Rows of one batch share most of their keys, so each distinct key is loaded once.
+  val verdicts = HashMap<PositionKey, Boolean>()
+  val isCanonical = { key: PositionKey -> verdicts.getOrPut(key) { key.isCanonical() } }
   fun <T : SyncRow> List<T>.canonical(kind: String, id: (T) -> String): List<T> = filter { row ->
-    val key = row.nonCanonicalKey() ?: return@filter true
+    val key = row.nonCanonicalKey(isCanonical) ?: return@filter true
     refused +=
       RejectedRow(
         kind = kind,
