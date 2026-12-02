@@ -1,10 +1,11 @@
 package proj.memorchess.axl.testpositions
 
+import io.github.alluhemanth.chess.core.ChessGame
+import io.github.alluhemanth.chess.core.move.Move
+import io.github.alluhemanth.chess.core.piece.PieceType
 import kotlin.concurrent.atomics.AtomicInt
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.GameEngine
-import proj.memorchess.axl.core.engine.PieceKind
 
 /** Real chess positions for tests, each built by playing legal moves from the start. */
 object TestPositions {
@@ -86,30 +87,33 @@ private class BreadthFirstWalk {
   }
 
   private fun expand(parent: PositionKey) {
-    val board = GameEngine(parent)
-    for (row in 0..7) for (col in 0..7) {
-      val from = BoardLocation(row, col)
-      if (board.pieceAt(row, col)?.player != board.playerTurn) continue
-      for (to in board.legalDestinations(from).sortedWith(SQUARE_ORDER)) {
-        val child = play(parent, from, to)
-        if (seen.add(child)) order += child
-      }
+    val fen = fullFen(parent)
+    val game = ChessGame().apply { loadFen(fen) }
+    val moves =
+      game
+        .getLegalMoves()
+        .filter { it.promotionPieceType == null || it.promotionPieceType == PieceType.QUEEN }
+        .sortedWith(MOVE_ORDER)
+    for (move in moves) {
+      game.loadFen(fen)
+      check(game.makeMove(move))
+      val child = checkNotNull(PositionKey.parseOrNull(game.getFen()))
+      if (seen.add(child)) order += child
     }
   }
 
-  private fun play(parent: PositionKey, from: BoardLocation, to: BoardLocation): PositionKey {
-    val engine = GameEngine(parent)
-    val fromPair = from.row to from.col
-    val toPair = to.row to to.col
-    if (engine.isPromotionMove(fromPair, toPair)) {
-      engine.playCoordinateMoveWithPromotion(fromPair, toPair, PieceKind.QUEEN)
-    } else {
-      engine.playCoordinateMove(fromPair, toPair)
-    }
-    return engine.toPositionKey()
+  private fun fullFen(key: PositionKey): String {
+    val fen = key.toFen()
+    return if (fen.split(" ").size == 3) "$fen - 0 1" else "$fen 0 1"
   }
 
   private companion object {
-    val SQUARE_ORDER = compareBy<BoardLocation>({ it.row }, { it.col })
+    val MOVE_ORDER =
+      compareBy<Move>(
+        { it.from.rank.value },
+        { it.from.file.value },
+        { it.to.rank.value },
+        { it.to.file.value },
+      )
   }
 }
