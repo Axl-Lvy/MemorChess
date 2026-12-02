@@ -27,6 +27,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.serialization.SerializationException
+import proj.memorchess.axl.core.data.InvalidPositionKeyException
 import org.slf4j.LoggerFactory
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
@@ -181,6 +182,10 @@ private fun ApplicationCall.callerKey(): String = principal<Caller>()?.userId?.v
 private fun ApplicationCall.clientIp(): String =
   request.header("CF-Connecting-IP") ?: request.local.remoteHost
 
+/** The message of the [InvalidPositionKeyException] in this cause chain, if it holds one. */
+private fun Throwable.invalidPositionKeyMessage(): String? =
+  generateSequence(this) { it.cause }.filterIsInstance<InvalidPositionKeyException>().firstOrNull()?.message
+
 /** Maps every failure to an [ApiError], so no stack trace or SQL text reaches a caller. */
 private fun Application.installErrorMapping() {
   install(StatusPages) {
@@ -191,7 +196,10 @@ private fun Application.installErrorMapping() {
     exception<BadRequestException> { call, cause ->
       call.respond(
         HttpStatusCode.BadRequest,
-        ApiError(ApiErrorCode.BAD_REQUEST, cause.message ?: "malformed request"),
+        ApiError(
+          ApiErrorCode.BAD_REQUEST,
+          cause.invalidPositionKeyMessage() ?: cause.message ?: "malformed request",
+        ),
       )
     }
     exception<NotFoundException> { call, cause ->
@@ -212,10 +220,13 @@ private fun Application.installErrorMapping() {
         ApiError(ApiErrorCode.RESYNC_REQUIRED, cause.message ?: "the caller must resync"),
       )
     }
-    exception<SerializationException> { call, _ ->
+    exception<SerializationException> { call, cause ->
       call.respond(
         HttpStatusCode.BadRequest,
-        ApiError(ApiErrorCode.BAD_REQUEST, "the request body could not be decoded"),
+        ApiError(
+          ApiErrorCode.BAD_REQUEST,
+          cause.invalidPositionKeyMessage() ?: "the request body could not be decoded",
+        ),
       )
     }
     exception<TooLargeException> { call, cause ->

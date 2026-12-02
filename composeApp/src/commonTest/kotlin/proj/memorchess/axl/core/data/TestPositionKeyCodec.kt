@@ -8,6 +8,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.engine.PieceKind
+import proj.memorchess.axl.testpositions.TestPositions
 
 class TestPositionKeyCodec {
 
@@ -77,53 +78,15 @@ class TestPositionKeyCodec {
   }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun fallbackRoundTrips() {
-    val keys =
-      listOf(
-        "",
-        "a",
-        "posA b K",
-        "not a fen",
-        "4k3/8/8/8/8/8/8/4K3 w K",
-        "r3k2r/8/8/8/8/8/8/R3K2R w kK",
-        "8/8/8/8/8/8/8/8 w -",
-      )
+  fun encodeMatchesToBytes() {
+    val deepKeys =
+      TestPositions.DEEP_LINES.flatMap { line ->
+        line.indices.map { TestPositions.after(*line.take(it + 1).toTypedArray()) }
+      }
 
-    for (value in keys) {
-      val encoded = PositionKeyCodec.encode(PositionKey(value))
-      PositionKeyCodec.decode(encoded) shouldBe PositionKey(value)
-      isEscaped(encoded) shouldBe true
+    for (key in TestPositions.distinct(2_500) + deepKeys) {
+      PositionKeyCodec.encode(key).contentEquals(key.toBytes()) shouldBe true
     }
-  }
-
-  @Test
-  @OptIn(UncheckedPositionKey::class)
-  fun orderIsUnsignedBytewise() {
-    val keys =
-      listOf(
-        PositionKey.START_POSITION,
-        PositionKey("8/8/4k3/8/8/4K3/8/8 b -"),
-        PositionKey("rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3"),
-        PositionKey("b"),
-        PositionKey("a"),
-        PositionKey("ab"),
-      )
-
-    val sorted = keys.sortedWith(PositionKeyCodec.ORDER)
-
-    sorted shouldBe keys.sortedWith { a, b -> unsignedCompare(encode(a), encode(b)) }
-    sorted.take(3) shouldBe listOf(PositionKey("a"), PositionKey("ab"), PositionKey("b"))
-  }
-
-  private fun encode(key: PositionKey) = PositionKeyCodec.encode(key)
-
-  private fun unsignedCompare(a: ByteArray, b: ByteArray): Int {
-    for (i in 0 until minOf(a.size, b.size)) {
-      val diff = (a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF)
-      if (diff != 0) return diff
-    }
-    return a.size - b.size
   }
 
   private fun isEscaped(encoded: ByteArray) =

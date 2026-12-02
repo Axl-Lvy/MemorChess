@@ -27,6 +27,10 @@ plugins {
 
 jacoco { toolVersion = "0.8.16" }
 
+composeCompiler {
+  stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 kotlin {
   // Android configuration
   androidLibrary {

@@ -11,7 +11,6 @@ import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PositionKeyCodec
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -588,26 +587,27 @@ class TestGraphSerializer {
   }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
   fun nodeWithAFullFenKeyThrows() {
-    val fullFen = PositionKey("${startPos.value} - 0 1")
-    val input = "${validNodeLine(1, fullFen)}\n\n"
+    val fullFen = "${startPos.toFen()} - 0 1"
+    val input = "${nodeLine(1, fullFen)}\n\n"
 
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
-      "'${fullFen.value}' is not a canonical position key"
+      "'$fullFen' is not a canonical position key"
   }
 
   @Test
-  @OptIn(UncheckedPositionKey::class)
   fun nodeWithAnInvalidKeyThrows() {
-    val input = "${validNodeLine(1, PositionKey("k1"))}\n\n"
+    val input = "${nodeLine(1, "k1")}\n\n"
 
     shouldThrow<IllegalArgumentException> { GraphSerializer.parse(input) }.message shouldBe
       "'k1' is not a canonical position key"
   }
 
   private fun validNodeLine(index: Int, positionKey: PositionKey): String =
-    "$index\t${positionKey.value}\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
+    nodeLine(index, positionKey.toFen())
+
+  private fun nodeLine(index: Int, keyText: String): String =
+    "$index\t$keyText\t0\t2026-01-01T00:00:00Z\tnull\t0.0\t0.0\t0\t0\tNEW\t0\t" +
       "2026-01-01T00:00:00Z\tnull"
 
   @Test

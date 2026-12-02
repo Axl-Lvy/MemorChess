@@ -9,7 +9,6 @@ import io.github.alluhemanth.chess.core.piece.PieceColor
 import io.github.alluhemanth.chess.core.piece.PieceType
 import io.github.alluhemanth.chess.core.utils.SanUtils
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.UncheckedPositionKey
 
 /**
  * Wrapper around [ChessGame] that plays moves by SAN or board coordinates. Returned SAN strings
@@ -23,7 +22,7 @@ class GameEngine private constructor(private val game: ChessGame) {
   /** Creates a game from a [PositionKey], filling the omitted FEN fields with defaults. */
   constructor(
     positionKey: PositionKey,
-  ) : this(ChessGame().also { it.loadFen(toFullFen(positionKey.value)) })
+  ) : this(ChessGame().also { it.loadFen(toFullFen(positionKey.toFen())) })
 
   /** The move that led to the current position, or `null` when none was played on this engine. */
   var lastMove: BoardMove? = null
@@ -161,51 +160,7 @@ class GameEngine private constructor(private val game: ChessGame) {
    * Builds the [PositionKey] for the current board. Move counters are left out, and en passant is
    * kept only when it can be captured.
    */
-  @OptIn(UncheckedPositionKey::class)
-  fun toPositionKey(): PositionKey = PositionKey(toCroppedFenString())
-
-  /** Cropped FEN used by [toPositionKey]. */
-  private fun toCroppedFenString(): String {
-    val fen = game.getFen()
-    val parts = fen.split(" ")
-    val board = parts[0]
-    val turn = parts[1]
-    val castling = parts[2]
-    val enPassant = parts[3]
-
-    val base = "$board $turn $castling"
-    return if (enPassant != "-" && isEnPassantRelevant(parts)) {
-      "$base $enPassant"
-    } else {
-      base
-    }
-  }
-
-  /** Whether the en passant square in the FEN can actually be captured. */
-  private fun isEnPassantRelevant(fenParts: List<String>): Boolean {
-    val enPassantSquare = fenParts[3]
-    if (enPassantSquare == "-") return false
-
-    val epCol = enPassantSquare[0] - 'a'
-    // White to move → en passant target on rank 6, pawns on rank 5 (row index 4)
-    // Black to move → en passant target on rank 3, pawns on rank 4 (row index 3)
-    val checkingRow = if (fenParts[1] == "w") 4 else 3
-    val currentPlayer = if (fenParts[1] == "w") Player.WHITE else Player.BLACK
-
-    if (epCol > 0) {
-      val piece = pieceAt(checkingRow, epCol - 1)
-      if (piece != null && piece.kind == PieceKind.PAWN && piece.player == currentPlayer) {
-        return true
-      }
-    }
-    if (epCol < 7) {
-      val piece = pieceAt(checkingRow, epCol + 1)
-      if (piece != null && piece.kind == PieceKind.PAWN && piece.player == currentPlayer) {
-        return true
-      }
-    }
-    return false
-  }
+  fun toPositionKey(): PositionKey = checkNotNull(PositionKey.parseOrNull(game.getFen()))
 
   companion object {
     /**
