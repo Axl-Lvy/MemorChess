@@ -55,17 +55,18 @@ flowchart LR
     end
     subgraph both["cheap and full"]
         format["format-check"]
-        jvm["jvm-tests<br/>(Sonar inline on cheap)"]
+        jvm["jvm-tests"]
     end
     subgraph cheap["cheap only"]
         multiplat["compile-multiplat"]
+        sonarInline["Sonar<br/>(a step of jvm-tests)"]
     end
     subgraph full["full only"]
         android["android-tests"]
         wasm["wasm-tests"]
         ios["ios-tests"]
         bench["compile-benchmark"]
-        sonar["sonar-analysis"]
+        sonar["sonar-analysis<br/>(Sonar with Android coverage)"]
     end
     publish["publish-test-results"]
     status["All checks passed"]
@@ -78,6 +79,7 @@ flowchart LR
     android --> publish
     wasm --> publish
     ios --> publish
+    jvm -.-> sonarInline
     jvm --> sonar
     android --> sonar
     gates --> status
