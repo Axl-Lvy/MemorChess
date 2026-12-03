@@ -123,6 +123,8 @@ The agent pipeline opens pull requests from `agent/*` branches with code that an
 
 Owner Auto Approve uses `pull_request_target`. GitHub runs that workflow from the master copy of the file and never runs pull request code in it. Its approver token lives in the `owner-approval` environment, which only master can use.
 
+GitHub blocks `pull_request_target` on public repositories by default. A repository Actions policy, "Allow pull_request_target for Owner Auto Approve", lifts that block for `owner_auto_approve.yml` only. The policy lists only `pull_request_target`, and its event list is an allowlist. Do not widen the policy to other workflows, because it will then block their `push`, `schedule` and `pull_request` runs. Without the policy, Owner Auto Approve stops with `startup_failure` and the owner's pull requests get no approval.
+
 ## On master
 
 A merge to master starts three workflows:
