@@ -24,16 +24,40 @@ android {
     applicationId = "proj.memorchess.axl"
     minSdk = libs.versions.android.minSdk.get().toInt()
     targetSdk = libs.versions.android.targetSdk.get().toInt()
-    versionCode = 1
-    versionName = "0.0.1"
+    versionCode = providers.gradleProperty("memorchess.versionCode").orNull?.toInt() ?: 1
+    versionName =
+      providers.gradleProperty("memorchess.versionName").orNull
+        ?: "${providers.gradleProperty("memorchess.versionPrefix").get()}.0-dev"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 
+  // The release key only exists on CI. Without it the release APK is built unsigned.
+  val releaseSigning =
+    System.getenv("ANDROID_KEYSTORE_PATH")?.let { keystorePath ->
+      signingConfigs.create("release") {
+        storeFile = file(keystorePath)
+        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+        keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+      }
+    }
+
   buildTypes {
-    getByName("release") { isMinifyEnabled = false }
-    getByName("debug") { enableAndroidTestCoverage = true }
+    // Each build type has its own application id and OAuth redirect scheme, so the apps install
+    // side by side and a sign-in returns to the app that started it.
+    getByName("release") {
+      isMinifyEnabled = false
+      signingConfig = releaseSigning
+      manifestPlaceholders["oauthScheme"] = "app.memorchess"
+    }
+    getByName("debug") {
+      enableAndroidTestCoverage = true
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+      manifestPlaceholders["oauthScheme"] = "app.memorchess.debug"
+    }
     // Build measured by the :macrobenchmark module. Initialized from release so the numbers
     // are representative, signed with the debug config so it installs on any device, and kept
     // explicitly not debuggable because Macrobenchmark rejects debuggable targets.
@@ -42,6 +66,8 @@ android {
       signingConfig = signingConfigs.getByName("debug")
       matchingFallbacks += listOf("release")
       isDebuggable = false
+      applicationIdSuffix = ".benchmark"
+      manifestPlaceholders["oauthScheme"] = "app.memorchess.benchmark"
     }
   }
 

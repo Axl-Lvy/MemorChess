@@ -1,0 +1,17 @@
+changelog:
+  exclude:
+    labels:
+      - renovate
+  categories:
+    - title: Features
+      labels:
+        - feat
+    - title: Fixes
+      labels:
+        - fix
+    - title: Performance
+      labels:
+        - perf
+    - title: Other
+      labels:
+        - "*"

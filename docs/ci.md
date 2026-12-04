@@ -12,6 +12,7 @@ MemorChess runs its CI on GitHub Actions. One workflow, `Check code`, decides wh
 | Owner Auto Approve | [`owner_auto_approve.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/owner_auto_approve.yml) | Pull request opened by the owner | Gives the code-owner approval to the owner's own pull requests. |
 | Auto Update Pull Requests | [`auto_update_prs.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/auto_update_prs.yml) | Push to master, auto-merge enabled | Merges master into the pull requests that have auto-merge enabled. |
 | Deploy server | [`deploy.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/deploy.yml) | Push to master, Docker changes in a pull request | Tests the server, publishes its Docker image and starts the production deploy. |
+| Release Android | [`release-android.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/release-android.yml) | Every night, manual | Publishes a signed release APK on GitHub Releases when master has new commits. [Android releases](releases.md) explains the numbering and the signing secrets. |
 | GitHub Pages | [`pages.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/pages.yml) | Push to master | Publishes the site that [`pages-build.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/pages-build.yml) builds, including these docs. |
 | Performance benchmarks | [`benchmark.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/benchmark.yml) | Every night, manual | Runs the benchmarks on master and records the result as a baseline. |
 | Catalog canary | [`catalog-canary.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/catalog-canary.yml) | Every night, manual | Checks that the production repertoire catalog still downloads and parses. |
@@ -143,6 +144,7 @@ A merge to master starts three workflows:
 |---|---|---|
 | 00:00 | Check code | Runs the full tier on master. It updates the test badge in a Gist. It is also the only run that writes the iOS Gradle cache and the Kotlin/Native toolchain cache. |
 | 03:00 | Performance benchmarks | Runs the macro and micro benchmarks and commits a summary to the `benchmark-data` branch. |
+| 03:00 | Release Android | Publishes a signed release APK when master has commits since the last release tag. It skips the run when the master head already has a tag. |
 | 03:00 | Catalog canary | Runs `TestRepertoireCatalogIntegration` against the production catalog. It fails if the test skips. |
 
 The catalog canary is a separate workflow so that a production outage never fails a pull request.
