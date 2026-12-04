@@ -12,6 +12,7 @@ MemorChess runs its CI on GitHub Actions. One workflow, `Check code`, decides wh
 | Owner Auto Approve | [`owner_auto_approve.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/owner_auto_approve.yml) | Pull request opened by the owner | Gives the code-owner approval to the owner's own pull requests. |
 | Auto Update Pull Requests | [`auto_update_prs.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/auto_update_prs.yml) | Push to master, auto-merge enabled | Merges master into the pull requests that have auto-merge enabled. |
 | Deploy server | [`deploy.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/deploy.yml) | Push to master, Docker changes in a pull request | Tests the server, publishes its Docker image and starts the production deploy. |
+| Release Android | [`release-android.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/release-android.yml) | Every night, manual | Publishes a signed release APK on GitHub Releases when master has new commits. [Android releases](releases.md) explains the numbering and the signing secrets. |
 | GitHub Pages | [`pages.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/pages.yml) | Push to master | Publishes the site that [`pages-build.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/pages-build.yml) builds, including these docs. |
 | Performance benchmarks | [`benchmark.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/benchmark.yml) | Every night, manual | Runs the benchmarks on master and records the result as a baseline. |
 | Catalog canary | [`catalog-canary.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/catalog-canary.yml) | Every night, manual | Checks that the production repertoire catalog still downloads and parses. |
@@ -39,7 +40,7 @@ The `detect` job picks the tier. It first looks for an override:
 Without an override, `detect` matches the changed files against path filters:
 
 - A change under `androidApp`, `androidMain`, `iosMain`, `wasmJsMain`, `nonJsMain` or `debugMain` gives full. So does a change to an `AndroidManifest.xml`, a `*.gradle.kts`, the version catalog, the Gradle wrapper or `check.yml` itself.
-- Otherwise, a change to a `.kt`, `.kts`, `.java`, `.toml`, `.xml` or `.properties` file gives cheap. So does a change to the `Dockerfile` or to `deploy.yml`.
+- Otherwise, a change to a `.kt`, `.kts`, `.java`, `.toml`, `.xml` or `.properties` file gives cheap. So does a change to an exported Room schema under `composeApp/schemas/`, the `Dockerfile` or `deploy.yml`.
 - Otherwise, the tier is noop.
 
 The workflow also runs on the `edited` event. Ticking the box or editing the title therefore changes the tier without a new commit.
@@ -92,7 +93,7 @@ flowchart LR
 | Job | Tier | What it runs |
 |---|---|---|
 | `format-check` | cheap, full | `./gradlew ktfmtCheck` |
-| `jvm-tests` | cheap, full | The JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. On the cheap tier, it also runs Sonar. |
+| `jvm-tests` | cheap, full | The JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. It then fails if the build changed or added a Room schema JSON under `composeApp/schemas/` that is not committed. On the cheap tier, it also runs Sonar. |
 | `compile-multiplat` | cheap | A compile of Android and wasm, to catch an `expect`/`actual` break, and an assemble of the two benchmark modules. |
 | `compile-benchmark` | full | An assemble of the two benchmark modules. No other full-tier job builds them. |
 | `android-tests` | full | `:androidApp:connectedCheck` on one API 30 emulator. |
@@ -143,6 +144,7 @@ A merge to master starts three workflows:
 |---|---|---|
 | 00:00 | Check code | Runs the full tier on master. It updates the test badge in a Gist. It is also the only run that writes the iOS Gradle cache and the Kotlin/Native toolchain cache. |
 | 03:00 | Performance benchmarks | Runs the macro and micro benchmarks and commits a summary to the `benchmark-data` branch. |
+| 03:00 | Release Android | Publishes a signed release APK when master has commits since the last release tag. It skips the run when the master head already has a tag. |
 | 03:00 | Catalog canary | Runs `TestRepertoireCatalogIntegration` against the production catalog. It fails if the test skips. |
 
 The catalog canary is a separate workflow so that a production outage never fails a pull request.
