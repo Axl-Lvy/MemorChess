@@ -39,7 +39,7 @@ The `detect` job picks the tier. It first looks for an override:
 Without an override, `detect` matches the changed files against path filters:
 
 - A change under `androidApp`, `androidMain`, `iosMain`, `wasmJsMain`, `nonJsMain` or `debugMain` gives full. So does a change to an `AndroidManifest.xml`, a `*.gradle.kts`, the version catalog, the Gradle wrapper or `check.yml` itself.
-- Otherwise, a change to a `.kt`, `.kts`, `.java`, `.toml`, `.xml` or `.properties` file gives cheap. So does a change to the `Dockerfile` or to `deploy.yml`.
+- Otherwise, a change to a `.kt`, `.kts`, `.java`, `.toml`, `.xml` or `.properties` file gives cheap. So does a change to an exported Room schema under `composeApp/schemas/`, the `Dockerfile` or `deploy.yml`.
 - Otherwise, the tier is noop.
 
 The workflow also runs on the `edited` event. Ticking the box or editing the title therefore changes the tier without a new commit.
@@ -92,7 +92,7 @@ flowchart LR
 | Job | Tier | What it runs |
 |---|---|---|
 | `format-check` | cheap, full | `./gradlew ktfmtCheck` |
-| `jvm-tests` | cheap, full | The JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. On the cheap tier, it also runs Sonar. |
+| `jvm-tests` | cheap, full | The JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. It then fails if the build changed or added a Room schema JSON under `composeApp/schemas/` that is not committed. On the cheap tier, it also runs Sonar. |
 | `compile-multiplat` | cheap | A compile of Android and wasm, to catch an `expect`/`actual` break, and an assemble of the two benchmark modules. |
 | `compile-benchmark` | full | An assemble of the two benchmark modules. No other full-tier job builds them. |
 | `android-tests` | full | `:androidApp:connectedCheck` on one API 30 emulator. |
