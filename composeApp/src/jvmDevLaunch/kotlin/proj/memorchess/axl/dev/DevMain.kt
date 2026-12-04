@@ -34,9 +34,9 @@ fun main() {
     DevDataState.SEEDED ->
       println("Seeded dev data in ${started.elapsedNow().inWholeMilliseconds} ms")
     DevDataState.ALREADY_SEEDED -> Unit
-    DevDataState.WIPED_BY_SCHEMA_CHANGE -> {
+    DevDataState.EMPTIED_AFTER_SEED -> {
       System.err.println(
-        "Dev database was wiped by a schema change; run ./gradlew :composeApp:devRun -Preseed",
+        "Dev database is empty although it was seeded; run ./gradlew :composeApp:devRun -Preseed",
       )
       exitProcess(1)
     }

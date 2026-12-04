@@ -60,8 +60,8 @@ class SyncJobStore(private val settings: Settings) {
   }
 
   /**
-   * Whether a wipe made while signed out still has to be reported to the server, so the next
-   * registration reports a reset and the device downloads everything again.
+   * Whether a local wipe, or a newly created local database, still has to be reported to the
+   * server, so the next registration reports a reset and the device downloads everything again.
    */
   var resetPending: Boolean
     get() = settings.getBoolean(KEY_RESET_PENDING, false)

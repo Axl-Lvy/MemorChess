@@ -6,6 +6,7 @@ import com.russhwolf.settings.Settings
 import java.io.File
 import java.util.Properties
 import java.util.prefs.Preferences
+import proj.memorchess.axl.core.data.DATABASE_FILE_NAME
 import proj.memorchess.axl.core.sync.PRODUCTION_SYNC_BASE_URL
 
 /** System property holding the worktree's dev data directory; its presence marks a dev launch. */
@@ -34,7 +35,7 @@ internal fun resolveDevLaunchConfig(readProperty: (String) -> String?): DevLaunc
 
 /** Returns the Room database file for this launch. */
 internal fun resolveDatabaseFile(config: DevLaunchConfig?, tmpDir: File): File =
-  if (config == null) File(tmpDir, "my_room.db") else File(config.dataDir, "memorchess.db")
+  if (config == null) File(tmpDir, DATABASE_FILE_NAME) else File(config.dataDir, DATABASE_FILE_NAME)
 
 /** Returns the sync server base URL; a dev launch never gets the production one. */
 internal fun resolveSyncBaseUrl(config: DevLaunchConfig?, devSyncUrl: String?): String =
