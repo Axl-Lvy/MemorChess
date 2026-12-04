@@ -33,6 +33,8 @@ dependencies {
   implementation(libs.krontab)
   implementation(libs.postgresql)
   implementation(libs.hikari)
+  implementation(libs.flyway.core)
+  runtimeOnly(libs.flyway.database.postgresql)
   implementation(libs.slf4j.api)
   implementation(libs.ktor.server.core)
   implementation(libs.ktor.server.netty)
