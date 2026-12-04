@@ -5,6 +5,7 @@ edit_uri: edit/master/docs/
 docs_dir: docs
 site_dir: build/docs-site
 exclude_docs: |
+  adr/
   superpowers/
   requirements.txt
 
@@ -15,10 +16,8 @@ nav:
   - Database schemas: database.md
   - Training & scheduling: training.md
   - Sync: sync.md
+  - CI: ci.md
   - Android releases: releases.md
-  - Decisions:
-      - adr/0001-three-tier-ci-checks.md
-      - adr/0002-toolchain-version-holds.md
 
 theme:
   logo: assets/images/logo.svg

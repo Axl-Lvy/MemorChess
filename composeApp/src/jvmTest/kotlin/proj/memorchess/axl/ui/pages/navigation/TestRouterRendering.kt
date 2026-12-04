@@ -86,7 +86,7 @@ internal class TestRouterRendering : TestWithKoin() {
       .get<TreeStore>()
       .addMove(PositionKey.START_POSITION, "e4", AFTER_E4, isGood = true, fromDepth = 0)
 
-    navController.navigate(Route.ExploreRoute.from(AFTER_E4))
+    navController.navigate(Route.ExploreRoute(position = AFTER_E4))
     waitUntilBoardAppears()
 
     assertTileContainsPiece("e4", ChessPiece(PieceKind.PAWN, Player.WHITE))
