@@ -18,6 +18,7 @@ nav:
   - Sync: sync.md
   - CI: ci.md
   - Android releases: releases.md
+  - In-app updates: in-app-updates.md
 
 theme:
   logo: assets/images/logo.svg

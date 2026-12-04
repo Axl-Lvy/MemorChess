@@ -130,6 +130,14 @@ class TestSettings : TestWithKoin() {
   }
 
   @Test
+  fun aboutShowsADevelopmentBuildWithoutUpdateButtons() = runTestFromSetup {
+    onNodeWithTag(SETTINGS_SECTION_LIST_TAG).performScrollToNode(hasTestTag("installedVersion"))
+
+    assertNodeWithTextExists("Development build")
+    assertNodeWithTagDoesNotExists("checkForUpdatesButton")
+  }
+
+  @Test
   fun testResetButton() = runTestFromSetup {
     TRAINING_MOVE_DELAY_SETTING.setValue(3.0.seconds)
     MAX_NEW_MOVES_PER_DAY_SETTING.setValue(5)

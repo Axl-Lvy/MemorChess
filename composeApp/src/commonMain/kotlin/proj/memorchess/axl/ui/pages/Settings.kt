@@ -31,6 +31,7 @@ import memorchess.composeapp.generated.resources.settings_group_accounts
 import memorchess.composeapp.generated.resources.settings_group_appearance
 import memorchess.composeapp.generated.resources.settings_group_practice
 import memorchess.composeapp.generated.resources.settings_group_storage
+import memorchess.composeapp.generated.resources.settings_nav_about
 import memorchess.composeapp.generated.resources.settings_nav_board
 import memorchess.composeapp.generated.resources.settings_nav_danger
 import memorchess.composeapp.generated.resources.settings_nav_display
@@ -39,6 +40,7 @@ import memorchess.composeapp.generated.resources.settings_nav_io
 import memorchess.composeapp.generated.resources.settings_nav_lichess
 import memorchess.composeapp.generated.resources.settings_nav_sync
 import memorchess.composeapp.generated.resources.settings_nav_training
+import memorchess.composeapp.generated.resources.settings_section_about
 import memorchess.composeapp.generated.resources.settings_section_board
 import memorchess.composeapp.generated.resources.settings_section_danger
 import memorchess.composeapp.generated.resources.settings_section_display
@@ -55,6 +57,7 @@ import proj.memorchess.axl.ui.components.settings.SettingsNavItem
 import proj.memorchess.axl.ui.components.settings.SettingsSection
 import proj.memorchess.axl.ui.components.settings.SettingsSidebar
 import proj.memorchess.axl.ui.components.settings.SyncAccountSection
+import proj.memorchess.axl.ui.components.settings.sections.AboutSection
 import proj.memorchess.axl.ui.components.settings.sections.BoardStyleSection
 import proj.memorchess.axl.ui.components.settings.sections.DangerZoneSection
 import proj.memorchess.axl.ui.components.settings.sections.DisplayAndThemeSection
@@ -84,6 +87,7 @@ private val PAGE_SECTIONS: List<SettingsPageSection> =
     SettingsPageSection(id = "lichess", title = Res.string.settings_section_lichess),
     SettingsPageSection(id = "sync", title = Res.string.settings_section_sync),
     SettingsPageSection(id = "io", title = Res.string.settings_section_io),
+    SettingsPageSection(id = "about", title = Res.string.settings_section_about),
     SettingsPageSection(id = "danger", title = Res.string.settings_section_danger, danger = true),
   )
 
@@ -118,7 +122,8 @@ private val NAV_GROUPS: List<SettingsNavGroup> =
       sections =
         listOf(
           SettingsNavItem(id = "io", label = Res.string.settings_nav_io, number = "07"),
-          SettingsNavItem(id = "danger", label = Res.string.settings_nav_danger, number = "08"),
+          SettingsNavItem(id = "about", label = Res.string.settings_nav_about, number = "08"),
+          SettingsNavItem(id = "danger", label = Res.string.settings_nav_danger, number = "09"),
         ),
     ),
   )
@@ -203,6 +208,7 @@ private fun SectionBody(id: String, reloadKey: Any, onReload: () -> Unit) {
     "lichess" -> LichessAccountSection()
     "sync" -> SyncAccountSection()
     "io" -> ImportExportSection()
+    "about" -> AboutSection()
     "danger" -> DangerZoneSection(onReset = onReload)
     else -> Column {}
   }

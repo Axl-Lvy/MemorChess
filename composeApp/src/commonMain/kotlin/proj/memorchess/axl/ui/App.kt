@@ -17,6 +17,7 @@ import org.koin.compose.koinInject
 import org.koin.dsl.koinConfiguration
 import proj.memorchess.axl.core.config.MINIMUM_LOADING_TIME_SETTING
 import proj.memorchess.axl.core.sync.SyncEngine
+import proj.memorchess.axl.core.update.AppUpdateController
 import proj.memorchess.axl.initKoinModules
 import proj.memorchess.axl.ui.components.loading.LoadingWidget
 import proj.memorchess.axl.ui.components.navigation.BottomNavigationBar
@@ -24,6 +25,7 @@ import proj.memorchess.axl.ui.components.navigation.KineticDesktopRail
 import proj.memorchess.axl.ui.components.navigation.KineticSideBar
 import proj.memorchess.axl.ui.components.navigation.KineticTopBar
 import proj.memorchess.axl.ui.components.navigation.NavigationBarItemContent
+import proj.memorchess.axl.ui.components.update.UpdateDialog
 import proj.memorchess.axl.ui.layout.MainLayout
 import proj.memorchess.axl.ui.pages.navigation.DelegateNavigator
 import proj.memorchess.axl.ui.pages.navigation.LocalNavigator
@@ -52,6 +54,8 @@ fun App(startRoute: Route = Route.TodayRoute, onNavHostReady: suspend (Navigator
   MINIMUM_LOADING_TIME_SETTING.setValue(Duration.ZERO)
   val syncEngine: SyncEngine = koinInject()
   LaunchedEffect(Unit) { syncEngine.start() }
+  val updateController: AppUpdateController = koinInject()
+  LaunchedEffect(Unit) { updateController.checkOnStart() }
   // Acknowledge on resume so the tombstone watermark keeps moving, on every platform.
   LifecycleResumeEffect(Unit) {
     syncEngine.onAppForeground()
@@ -110,6 +114,7 @@ fun App(startRoute: Route = Route.TodayRoute, onNavHostReady: suspend (Navigator
           )
         }
       }
+      UpdateDialog(updateController)
       LaunchedEffect(navigator) { onNavHostReady(navigator) }
     }
   }
