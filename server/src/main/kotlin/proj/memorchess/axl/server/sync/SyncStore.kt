@@ -168,7 +168,7 @@ internal class SyncStore(
       applyAll(userId, NODES, nodes.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })) {
         positionIds.getValue(it.positionKey)
       } +
-        applyAll(userId, EDGES, edges.sortedBy { it.edgeId() }) {
+        applyAll(userId, EDGES, edges.sortedWith(EDGE_ORDER)) {
           allEdgeIds.getValue(it.origin to it.destination)
         } +
         applyAll(userId, SETTINGS, settings.sortedBy { it.key }) { it.key } +
@@ -176,7 +176,7 @@ internal class SyncStore(
         applyAll(
           userId,
           TAGS,
-          tags.sortedBy { it.tagId() },
+          tags.sortedWith(TAG_ORDER),
         ) {
           allEdgeIds.getValue(it.origin to it.destination) to it.repertoireId
         }
@@ -1532,6 +1532,17 @@ private fun EdgeRepertoireTagSyncRow.cutOffAt(cutoff: EraseCutoff) =
       originDevice = DeviceId.ERASE_ORIGIN,
       deviceSeq = DeviceSeq.ERASE,
     )
+
+/** Lock order of edge rows: by origin, then destination, in [PositionKey.ORDER]. */
+private val EDGE_ORDER =
+  compareBy<EdgeSyncRow, PositionKey>(PositionKey.ORDER) { it.origin }
+    .thenBy(PositionKey.ORDER) { it.destination }
+
+/** Lock order of tag rows: by move, as [EDGE_ORDER], then repertoire. */
+private val TAG_ORDER =
+  compareBy<EdgeRepertoireTagSyncRow, PositionKey>(PositionKey.ORDER) { it.origin }
+    .thenBy(PositionKey.ORDER) { it.destination }
+    .thenBy { it.repertoireId }
 
 /** Stable identifier for an edge in a rejection report, matching what the client can compute. */
 internal fun EdgeSyncRow.edgeId(): String = "$origin|$destination"

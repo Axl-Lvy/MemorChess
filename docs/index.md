@@ -63,8 +63,7 @@ The tests follow the same layout: `commonTest`, `nonJsTest`, `jvmTest` and `wasm
 3. [Database schemas](database.md): the Room, IndexedDB and server tables that hold the graph, the review state and the sync bookkeeping.
 4. [Training & scheduling](training.md): what one flashcard is, when it comes back, and how the next card is picked.
 5. [Sync](sync.md): how changes leave a device, how the server merges them, and how other devices catch up.
-
-The [Decisions](adr/0001-three-tier-ci-checks.md) section holds the architecture decision records.
+6. [CI](ci.md): which workflows run on a pull request, on master and every night, and how the checks pick what to run.
 
 ## Running the project
 
