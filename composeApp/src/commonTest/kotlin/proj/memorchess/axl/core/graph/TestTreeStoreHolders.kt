@@ -7,6 +7,8 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TaggedEdge
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -113,5 +115,38 @@ class TestTreeStoreHolders {
     reinstalled.ownIsGood shouldBe null
     tombstone.holdStamp shouldNotBe null
     reinstalled.holdStamp shouldBe tombstone.holdStamp
+  }
+
+  @Test
+  fun addingAGoodMoveWritesAHoldWithTheMovesStamp() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+
+    store.addMove(start, "e4", posA, isGood = false, fromDepth = 0)
+
+    val hold = database.getHold(start, posA)!!
+    hold.isGood shouldBe false
+    WriteStamp(hold.originDevice, hold.deviceSeq) shouldBe database.move(start, "e4").holdStamp
+  }
+
+  @Test
+  fun anExplorationMoveWritesNoHold() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+
+    store.addMove(start, "e4", posA, isGood = null, fromDepth = 0)
+
+    database.getHoldIncludingDeleted(start, posA) shouldBe null
+  }
+
+  @Test
+  fun holdManuallyWritesAHoldForAnInstalledMove() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    store.install("a", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
+
+    store.holdManually(listOf(TaggedEdge(start, posA, "e4")))
+
+    database.getHold(start, posA)!!.isGood shouldBe true
   }
 }

@@ -180,4 +180,19 @@ class TestTreeStoreImport {
     resolutionFromA.row.originDevice shouldBe nodeB.originDevice
     resolutionFromB.row.originDevice shouldBe nodeB.originDevice
   }
+
+  @Test
+  fun importingAFileWritesOneHoldPerEdgeWithTheFilesUpdatedAt() = runTest {
+    val database = TestDatabases.empty()
+    val identity = DeviceIdentity.ephemeral()
+    val store = testTreeStore(database, deviceIdentity = identity)
+    val fileTime = Instant.parse("2026-01-01T00:00:00Z")
+
+    store.importGraph(GraphSerializer.parse(importedGraph(fileTime)))
+
+    val hold = database.getHold(start, posA)!!
+    hold.isGood shouldBe true
+    hold.updatedAt shouldBe fileTime
+    hold.originDevice shouldBe identity.originDevice
+  }
 }

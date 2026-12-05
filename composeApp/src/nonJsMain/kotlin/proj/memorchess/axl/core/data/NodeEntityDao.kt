@@ -103,8 +103,37 @@ interface NodeEntityDao {
   ) {
     val destination = liveMoveDestination(origin, move) ?: return
     softDeleteMove(origin, move, updatedAt, originDevice, deviceSeq)
-    markMovePending(origin, destination, deviceSeq)
+    tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
   }
+
+  /** Writes a hold tombstone on [origin] to [destination] and queues its edge for push. */
+  suspend fun tombstoneHoldAndMarkDirty(
+    origin: ByteArray,
+    destination: ByteArray,
+    move: String,
+    updatedAt: Instant,
+    originDevice: String,
+    deviceSeq: Long,
+  ) {
+    insertHoldAndMarkDirty(
+      ManualHoldEntity(
+        origin = origin,
+        destination = destination,
+        move = move,
+        isGood = false,
+        isDeleted = true,
+        updatedAt = updatedAt,
+        originDevice = originDevice,
+        deviceSeq = deviceSeq,
+      ),
+    )
+  }
+
+  /** Every live move leaving or reaching [position]. */
+  @Query(
+    "SELECT * FROM MoveEntity WHERE isDeleted = 0 AND (origin = :position OR destination = :position)",
+  )
+  suspend fun liveMovesTouching(position: ByteArray): List<MoveEntity>
 
   /** Soft deletes every move leaving [origin], stamping the sync fields. */
   @Query(
@@ -151,10 +180,6 @@ interface NodeEntityDao {
     deviceSeq: Long,
   ): Int
 
-  /** Live origins of every non deleted move arriving at [destination]. */
-  @Query("SELECT origin FROM MoveEntity WHERE isDeleted = 0 AND destination = :destination")
-  suspend fun liveMoveOrigins(destination: ByteArray): List<ByteArray>
-
   /**
    * Soft deletes a position and its incident moves, queuing the changes for push. Live incident
    * edges are read before the flips so the outbox names exactly the edges tombstoned here.
@@ -166,14 +191,17 @@ interface NodeEntityDao {
     originDevice: String,
     deviceSeq: Long,
   ) {
-    val outgoing = childrenOf(positionKey)
-    val incoming = liveMoveOrigins(positionKey)
+    val edges =
+      liveMovesTouching(positionKey).map { Triple(it.origin, it.destination, it.move) } +
+        getHoldsTouching(positionKey).map { Triple(it.origin, it.destination, it.move) }
     val nodeChanged = softDeleteNode(positionKey, updatedAt, originDevice, deviceSeq) > 0
     softDeleteMoveFrom(positionKey, updatedAt, originDevice, deviceSeq)
     softDeleteMoveTo(positionKey, updatedAt, originDevice, deviceSeq)
     if (nodeChanged) markNodePending(positionKey, deviceSeq)
-    for (destination in outgoing) markMovePending(positionKey, destination, deviceSeq)
-    for (origin in incoming) markMovePending(origin, positionKey, deviceSeq)
+    for ((origin, destination, move) in
+      edges.distinctBy { it.first.toList() to it.second.toList() }) {
+      tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
+    }
   }
 
   /** Hard wipes every node row. */

@@ -2,6 +2,7 @@ package proj.memorchess.axl.core.sync
 
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -298,5 +299,50 @@ class TestSyncApplier {
     applier.applyNode(row(AFTER_D4, deviceSeq = 3L))
 
     database.depthOf(AFTER_D4) shouldBe Int.MAX_VALUE
+  }
+
+  private fun edgeRow(
+    isGood: Boolean,
+    updatedAt: Instant,
+    device: String = "remote",
+    seq: Long = 1L,
+  ) =
+    EdgeSyncRow(
+      origin = AFTER_E4,
+      destination = AFTER_E4_E5,
+      move = "e5",
+      isGood = isGood,
+      isDeleted = false,
+      updatedAt = updatedAt,
+      originDevice = DeviceId(device),
+      deviceSeq = DeviceSeq(seq),
+    )
+
+  @Test
+  fun aWinningPulledEdgeIsStoredAsAHold() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = applier(database)
+    applier.applyNode(row(AFTER_E4))
+    applier.applyNode(row(AFTER_E4_E5))
+
+    applier.applyMove(edgeRow(isGood = false, updatedAt = now, seq = 4L))
+
+    database.getHold(AFTER_E4, AFTER_E4_E5) shouldBe
+      edgeRow(isGood = false, updatedAt = now, seq = 4L).toDataManualHold()
+  }
+
+  @Test
+  fun aLosingPulledEdgeLeavesTheHoldAsItIs() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = applier(database)
+    applier.applyNode(row(AFTER_E4))
+    applier.applyNode(row(AFTER_E4_E5))
+    applier.applyMove(edgeRow(isGood = true, updatedAt = now, seq = 4L))
+
+    val outcome =
+      applier.applyMove(edgeRow(isGood = false, updatedAt = now - 1.hours, device = "other"))
+
+    outcome shouldBe ResolutionSource.LOCAL
+    database.getHold(AFTER_E4, AFTER_E4_E5)!!.isGood shouldBe true
   }
 }

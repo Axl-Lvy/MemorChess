@@ -143,6 +143,10 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
         previousAndNextMoves = stampedMoves,
       )
     mark(DirtyKey.NodeKey(position), deviceSeq)
+    for (hold in holds.values.toList()) {
+      if (hold.isDeleted || (hold.origin != position && hold.destination != position)) continue
+      tombstoneHold(hold.origin, hold.destination, hold.move, originDevice, deviceSeq, updatedAt)
+    }
     for ((move, edge) in node.previousAndNextMoves.nextMoves) {
       if (edge.isDeleted) continue
       tombstoneInNeighbor(
@@ -153,13 +157,36 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
         deviceSeq,
         updatedAt,
       )
-      mark(DirtyKey.EdgeKey(position, edge.destination), deviceSeq)
+      tombstoneHold(position, edge.destination, move, originDevice, deviceSeq, updatedAt)
     }
     for ((move, edge) in node.previousAndNextMoves.previousMoves) {
       if (edge.isDeleted) continue
       tombstoneInNeighbor(edge.origin, move, isNext = true, originDevice, deviceSeq, updatedAt)
-      mark(DirtyKey.EdgeKey(edge.origin, position), deviceSeq)
+      tombstoneHold(edge.origin, position, move, originDevice, deviceSeq, updatedAt)
     }
+  }
+
+  /** Writes a hold tombstone on the edge from [origin] to [destination] and queues it. */
+  private fun tombstoneHold(
+    origin: PositionKey,
+    destination: PositionKey,
+    move: String,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
+    updatedAt: Instant,
+  ) {
+    holds[origin to destination] =
+      DataManualHold(
+        origin = origin,
+        destination = destination,
+        move = move,
+        isGood = false,
+        isDeleted = true,
+        updatedAt = updatedAt,
+        originDevice = originDevice,
+        deviceSeq = deviceSeq,
+      )
+    mark(DirtyKey.EdgeKey(origin, destination), deviceSeq)
   }
 
   /** Tombstones every move in [moves], for the deleted node's own denormalized copy. */
@@ -238,6 +265,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     val edge = node.previousAndNextMoves.nextMoves[move] ?: return
     if (edge.isDeleted) return
     val destination = edge.destination
+    tombstoneHold(origin, destination, move, originDevice, deviceSeq, updatedAt)
     nodes[origin] =
       node.copy(
         previousAndNextMoves =
@@ -254,7 +282,6 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
             updatedAt,
           ),
       )
-    mark(DirtyKey.EdgeKey(origin, destination), deviceSeq)
   }
 
   override suspend fun eraseAll() {

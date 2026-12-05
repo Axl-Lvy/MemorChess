@@ -68,6 +68,7 @@ class SyncApplier(
     val stored = storedMove(originKey, destinationKey)
     val resolution = resolve(stored?.toEdgeSyncRow(), remote)
     if (resolution.source == ResolutionSource.REMOTE) {
+      database.applyRemoteHold(remote.toDataManualHold())
       val pulled = remote.toDataMove()
       database.applyRemoteMove(
         stored?.copy(

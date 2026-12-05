@@ -2,10 +2,10 @@ package proj.memorchess.axl.core.graph
 
 import co.touchlab.kermit.Logger
 import proj.memorchess.axl.core.data.DESCENDANT_COUNT_CAP
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
-import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PruneImpact
 import proj.memorchess.axl.core.data.TaggedEdge
@@ -13,7 +13,6 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceIdentity
-import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.core.sync.toDataMove
 import proj.memorchess.axl.core.sync.toDataNode
@@ -40,6 +39,7 @@ class TreeStore(
 ) {
 
   private val cleanup = HolderCleanup(database)
+  private val holdStore = ManualHoldStore(database, deviceIdentity)
   private val depths = DepthSettler(database, cache)
 
   /** Resolves the node at [positionKey] through the cache, prefetching neighbours on a miss. */
@@ -86,7 +86,7 @@ class TreeStore(
     val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
     // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
     // no seq.
-    val stamp = isGood?.let { deviceIdentity.nextStamp() }
+    val stamp = isGood?.let { holdStore.write(from, to, move, it) }
     val edge =
       Edge(
         from = from,
@@ -106,8 +106,6 @@ class TreeStore(
       persistNode(from)
       persistNode(to)
       depths.lowerBelow(storedDepths.filter { (key, stored) -> cachedDepth(key) < stored }.keys)
-      // An edge is not a row of its own, so it is marked dirty apart from the two node persists.
-      database.markDirty(DirtyKey.EdgeKey(from, to), stamp.deviceSeq)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
       trainable.recompute(from)
       notifyDirty()
@@ -120,10 +118,12 @@ class TreeStore(
     if (moves.isEmpty()) return
     val now = DateUtil.now()
     val staging = BatchStaging()
-    val dirtyEdges = mutableListOf<Pair<DirtyKey.EdgeKey, DeviceSeq>>()
     for (insertion in moves) {
       val createdAt = node(insertion.from)?.outgoing?.get(insertion.move)?.createdAt ?: now
-      val stamp = insertion.isGood?.let { deviceIdentity.nextStamp() }
+      val stamp =
+        insertion.isGood?.let {
+          holdStore.write(insertion.from, insertion.to, insertion.move, it, now)
+        }
       val edge =
         Edge(
           from = insertion.from,
@@ -139,14 +139,11 @@ class TreeStore(
         cache.upsertEdge(edge, insertion.fromDepth)
       } else {
         staging.upsertEdge(edge, insertion.fromDepth)
-        dirtyEdges += DirtyKey.EdgeKey(insertion.from, insertion.to) to stamp.deviceSeq
       }
     }
     if (staging.isEmpty()) return
-    // insertNodes queues each node's own outbox entry; only the edges need marking here.
     val touched = staging.persist()
     depths.lowerBelow(staging.lowered())
-    for ((edgeKey, seq) in dirtyEdges) database.markDirty(edgeKey, seq)
     for (origin in touched) trainable.recompute(origin)
     notifyDirty()
   }
@@ -339,10 +336,9 @@ class TreeStore(
    * Imports [graph], a file read by [GraphSerializer.parse], as manual holds stamped with this
    * device's identity, so the same file imported on two devices converges.
    *
-   * Each edge appears in both endpoint nodes but carries one stamp, and is marked dirty at it,
-   * since [DataMove] rows are not covered by the node's outbox entry. `updatedAt` stays as the file
-   * recorded it, so a restore still loses to a newer edit, and a timestamp tie resolves by
-   * `originDevice`.
+   * Each edge appears in both endpoint nodes but carries one stamp, which its manual hold row
+   * takes. `updatedAt` stays as the file recorded it, so a restore still loses to a newer edit, and
+   * a timestamp tie resolves by `originDevice`.
    */
   suspend fun importGraph(graph: ParsedGraph) {
     val nodes = graph.toDataNodes(deviceIdentity::nextStamp)
@@ -357,7 +353,19 @@ class TreeStore(
         .distinctBy { EdgeIdentity(it.origin, it.destination, it.move) }
     for (edge in edges) {
       val stamp = checkNotNull(edge.holdStamp) { "GraphSerializer stamps every imported move" }
-      database.markDirty(DirtyKey.EdgeKey(edge.origin, edge.destination), stamp.deviceSeq)
+      val own = edge.ownIsGood
+      database.insertHold(
+        DataManualHold(
+          origin = edge.origin,
+          destination = edge.destination,
+          move = edge.move,
+          isGood = own ?: false,
+          isDeleted = own == null,
+          updatedAt = edge.updatedAt,
+          originDevice = stamp.originDevice,
+          deviceSeq = stamp.deviceSeq,
+        ),
+      )
     }
     // Invalidate after the durable write, or a retry would read the superseded row.
     for (node in nodes) cache.invalidate(node.positionKey)

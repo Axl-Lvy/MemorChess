@@ -609,7 +609,13 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(NODES_STORE, MOVES_STORE, PENDING_NODES_STORE, PENDING_MOVES_STORE) {
+    database.writeTransaction(
+      NODES_STORE,
+      MOVES_STORE,
+      MANUAL_HOLDS_STORE,
+      PENDING_NODES_STORE,
+      PENDING_MOVES_STORE,
+    ) {
       val originMoves: List<JsMoveEntity> =
         objectStore(MOVES_STORE).index("origin").getAll(Key(position.toJsKey())).toList()
       val destMoves: List<JsMoveEntity> =
@@ -638,6 +644,22 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       nodesStore.put(jsNode)
       markPending(DirtyKey.NodeKey(position), deviceSeq)
     }
+    val holdsStore = objectStore(MANUAL_HOLDS_STORE)
+    val key = Key(position.toJsKey())
+    val liveHolds =
+      (holdsStore.index("origin").getAll(key).toList<JsManualHoldEntity>() +
+          holdsStore.index("destination").getAll(key).toList<JsManualHoldEntity>())
+        .filter { !it.isDeleted }
+    for (hold in liveHolds) {
+      putHoldTombstone(
+        hold.origin.toPositionKey(),
+        hold.destination.toPositionKey(),
+        hold.move,
+        originDevice,
+        deviceSeq,
+        updatedAt,
+      )
+    }
     for (move in incidentMoves) {
       if (move.isDeleted) continue
       move.isDeleted = true
@@ -646,11 +668,41 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       move.originDevice = originDevice.value
       move.deviceSeq = deviceSeq.value.toDouble()
       movesStore.put(move)
-      markPending(
-        DirtyKey.EdgeKey(move.origin.toPositionKey(), move.destination.toPositionKey()),
+      putHoldTombstone(
+        move.origin.toPositionKey(),
+        move.destination.toPositionKey(),
+        move.move,
+        originDevice,
         deviceSeq,
+        updatedAt,
       )
     }
+  }
+
+  /** Writes a hold tombstone on [origin] to [destination] and queues its edge for push. */
+  private suspend fun com.juul.indexeddb.WriteTransaction.putHoldTombstone(
+    origin: PositionKey,
+    destination: PositionKey,
+    move: String,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
+    updatedAt: Instant,
+  ) {
+    objectStore(MANUAL_HOLDS_STORE)
+      .put(
+        DataManualHold(
+            origin = origin,
+            destination = destination,
+            move = move,
+            isGood = false,
+            isDeleted = true,
+            updatedAt = updatedAt,
+            originDevice = originDevice,
+            deviceSeq = deviceSeq,
+          )
+          .toJsManualHoldEntity(),
+      )
+    markPending(DirtyKey.EdgeKey(origin, destination), deviceSeq)
   }
 
   override suspend fun deleteMove(
@@ -661,7 +713,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(MOVES_STORE, PENDING_MOVES_STORE) {
+    database.writeTransaction(MOVES_STORE, MANUAL_HOLDS_STORE, PENDING_MOVES_STORE) {
       val movesStore = objectStore(MOVES_STORE)
       val moves: List<JsMoveEntity> =
         movesStore.index("origin").getAll(Key(origin.toJsKey())).toList()
@@ -673,7 +725,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         m.originDevice = originDevice.value
         m.deviceSeq = deviceSeq.value.toDouble()
         movesStore.put(m)
-        markPending(DirtyKey.EdgeKey(origin, m.destination.toPositionKey()), deviceSeq)
+        putHoldTombstone(
+          origin,
+          m.destination.toPositionKey(),
+          move,
+          originDevice,
+          deviceSeq,
+          updatedAt,
+        )
       }
     }
   }
