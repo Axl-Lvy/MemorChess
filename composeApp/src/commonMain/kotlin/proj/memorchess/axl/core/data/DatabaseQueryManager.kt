@@ -46,7 +46,7 @@ interface DatabaseQueryManager {
     updatedAt: Instant = DateUtil.now(),
   )
 
-  /** Hard wipe of every node, move, repertoire, and edge to repertoire tag. */
+  /** Hard wipe of every node, move, manual hold, repertoire, and edge to repertoire tag. */
   suspend fun eraseAll()
 
   /** Inserts or merges positions, queuing each for the next sync push. */
@@ -151,6 +151,26 @@ interface DatabaseQueryManager {
    * marking changed. Silently dropped if an endpoint node does not exist yet, so apply nodes first.
    */
   suspend fun applyRemoteMove(move: DataMove)
+
+  /** The live manual hold on the edge from [origin] to [destination], or `null`. */
+  suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold?
+
+  /**
+   * [getHold] including tombstones, for [proj.memorchess.axl.core.sync.SyncApplier] and the push.
+   */
+  suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold?
+
+  /** Every live manual hold on an edge from or to [position]. */
+  suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold>
+
+  /** Inserts or replaces a manual hold, queuing its edge for push in the same transaction. */
+  suspend fun insertHold(hold: DataManualHold)
+
+  /** Writes [hold] as a resolved sync winner, without queuing an outbox entry. */
+  suspend fun applyRemoteHold(hold: DataManualHold)
 
   /** Retrieves a repertoire registry row, or `null` when missing or soft deleted. */
   suspend fun getRepertoire(id: String): DataRepertoire?

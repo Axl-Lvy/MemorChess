@@ -123,6 +123,18 @@ private external interface JsEdgeRepertoireTagEntity : JsAny {
   var deviceSeq: Double // avoids Long→BigInt
 }
 
+/** JS object stored in the "manualHolds" object store. */
+private external interface JsManualHoldEntity : JsAny {
+  var origin: Uint8Array
+  var destination: Uint8Array
+  var move: String
+  var isGood: Boolean
+  var isDeleted: Boolean
+  var updatedAt: Double // epoch seconds
+  var originDevice: String
+  var deviceSeq: Double // avoids Long→BigInt
+}
+
 /** JS object stored in the "nodeRepertoireTrainable" object store. */
 private external interface JsNodeRepertoireTrainableEntity : JsAny {
   var positionKey: Uint8Array
@@ -318,6 +330,32 @@ private fun JsRepertoireEntity.toDataRepertoire(): DataRepertoire =
     deviceSeq = DeviceSeq(deviceSeq.toLong()),
   )
 
+private fun DataManualHold.toJsManualHoldEntity(): JsManualHoldEntity {
+  val hold = this
+  return emptyObject<JsManualHoldEntity>().apply {
+    origin = hold.origin.toJsKey()
+    destination = hold.destination.toJsKey()
+    move = hold.move
+    isGood = hold.isGood
+    isDeleted = hold.isDeleted
+    updatedAt = hold.updatedAt.epochSeconds.toDouble()
+    originDevice = hold.originDevice.value
+    deviceSeq = hold.deviceSeq.value.toDouble()
+  }
+}
+
+private fun JsManualHoldEntity.toDataManualHold(): DataManualHold =
+  DataManualHold(
+    origin = origin.toPositionKey(),
+    destination = destination.toPositionKey(),
+    move = move,
+    isGood = isGood,
+    isDeleted = isDeleted,
+    updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
+    originDevice = DeviceId(originDevice),
+    deviceSeq = DeviceSeq(deviceSeq.toLong()),
+  )
+
 private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoireTagEntity {
   val tag = this
   return emptyObject<JsEdgeRepertoireTagEntity>().apply {
@@ -432,9 +470,10 @@ internal val PENDING_STORES =
 internal const val DAILY_ACTIVITY_STORE = "dailyActivity"
 internal const val REPERTOIRES_STORE = "repertoires"
 internal const val TAGS_STORE = "edgeRepertoireTags"
+internal const val MANUAL_HOLDS_STORE = "manualHolds"
 internal const val NODE_REPERTOIRE_TRAINABLE_STORE = "nodeRepertoireTrainable"
 internal const val DB_NAME = "memorchess"
-internal const val DB_VERSION = 17
+internal const val DB_VERSION = 18
 
 /** Compound-key value for `hasGoodOutgoing = true`. */
 private val GOOD: JsAny = 1.toJsKey()
@@ -646,12 +685,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       MOVES_STORE,
       REPERTOIRES_STORE,
       TAGS_STORE,
+      MANUAL_HOLDS_STORE,
       *PENDING_STORES,
     ) {
       objectStore(MOVES_STORE).clear()
       objectStore(NODES_STORE).clear()
       objectStore(REPERTOIRES_STORE).clear()
       objectStore(TAGS_STORE).clear()
+      objectStore(MANUAL_HOLDS_STORE).clear()
       for (store in PENDING_STORES) objectStore(store).clear()
     }
   }
@@ -1140,6 +1181,49 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val database = db()
     database.writeTransaction(TAGS_STORE) {
       objectStore(TAGS_STORE).put(tag.toJsEdgeRepertoireTagEntity())
+    }
+  }
+
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    getHoldIncludingDeleted(origin, destination)?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? {
+    val database = db()
+    return database.transaction(MANUAL_HOLDS_STORE) {
+      objectStore(MANUAL_HOLDS_STORE)
+        .get(Key(origin.toJsKey(), destination.toJsKey()))
+        ?.unsafeCast<JsManualHoldEntity>()
+        ?.toDataManualHold()
+    }
+  }
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> {
+    val database = db()
+    return database.transaction(MANUAL_HOLDS_STORE) {
+      val store = objectStore(MANUAL_HOLDS_STORE)
+      val key = Key(position.toJsKey())
+      val rows: List<JsManualHoldEntity> =
+        store.index("origin").getAll(key).toList<JsManualHoldEntity>() +
+          store.index("destination").getAll(key).toList<JsManualHoldEntity>()
+      rows.filter { !it.isDeleted }.map { it.toDataManualHold() }.distinct()
+    }
+  }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    val database = db()
+    database.writeTransaction(MANUAL_HOLDS_STORE, PENDING_MOVES_STORE) {
+      objectStore(MANUAL_HOLDS_STORE).put(hold.toJsManualHoldEntity())
+      markPending(DirtyKey.EdgeKey(hold.origin, hold.destination), hold.deviceSeq)
+    }
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    val database = db()
+    database.writeTransaction(MANUAL_HOLDS_STORE) {
+      objectStore(MANUAL_HOLDS_STORE).put(hold.toJsManualHoldEntity())
     }
   }
 

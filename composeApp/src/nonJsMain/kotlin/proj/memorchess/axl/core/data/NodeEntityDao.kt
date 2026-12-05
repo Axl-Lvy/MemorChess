@@ -10,7 +10,7 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 
 private val IN_SESSION_PHASE_NAMES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
 
-/** DAO for managing [NodeEntity] and [MoveEntity] (linked by [NodeWithMoves]). */
+/** DAO for [NodeEntity], [MoveEntity] (linked by [NodeWithMoves]) and [ManualHoldEntity]. */
 @Dao
 interface NodeEntityDao {
 
@@ -38,6 +38,30 @@ interface NodeEntityDao {
       "ON CONFLICT(origin, destination) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
   )
   suspend fun markMovePending(origin: ByteArray, destination: ByteArray, deviceSeq: Long)
+
+  /** Inserts or replaces a manual hold row. */
+  @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertHold(item: ManualHoldEntity)
+
+  /** Inserts a manual hold, queuing its edge for push in the same transaction. */
+  @Transaction
+  suspend fun insertHoldAndMarkDirty(item: ManualHoldEntity) {
+    insertHold(item)
+    markMovePending(item.origin, item.destination, item.deviceSeq)
+  }
+
+  /** The manual hold on [origin] to [destination], tombstones included. */
+  @Query("SELECT * FROM ManualHoldEntity WHERE origin = :origin AND destination = :destination")
+  suspend fun getHoldIncludingDeleted(origin: ByteArray, destination: ByteArray): ManualHoldEntity?
+
+  /** Every live manual hold on an edge from or to [position]. */
+  @Query(
+    "SELECT * FROM ManualHoldEntity WHERE isDeleted IS FALSE " +
+      "AND (origin = :position OR destination = :position)",
+  )
+  suspend fun getHoldsTouching(position: ByteArray): List<ManualHoldEntity>
+
+  /** Hard wipes every manual hold row. */
+  @Query("DELETE FROM ManualHoldEntity") suspend fun eraseAllHolds()
 
   /** Inserts a node, replacing any existing row with the same key. */
   @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertNode(item: NodeEntity)

@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
@@ -257,5 +258,40 @@ class TestSyncRowMappers {
       )
 
     node.cardState.phase shouldBe CardPhase.NEW
+  }
+
+  private fun hold(isDeleted: Boolean = false, isGood: Boolean = true) =
+    DataManualHold(
+      origin = AFTER_E4,
+      destination = AFTER_E4_E5,
+      move = "e5",
+      isGood = isGood,
+      isDeleted = isDeleted,
+      updatedAt = now,
+      originDevice = TEST_DEVICE,
+      deviceSeq = DeviceSeq(3L),
+    )
+
+  @Test
+  fun aHoldMapsToAnEdgeRowWithItsStamp() {
+    val row = hold(isGood = false).toEdgeSyncRow()
+
+    row shouldBe
+      EdgeSyncRow(AFTER_E4, AFTER_E4_E5, "e5", false, false, now, TEST_DEVICE, DeviceSeq(3L))
+  }
+
+  @Test
+  fun aHoldTombstoneMapsToADeletedEdgeRow() {
+    val row = hold(isDeleted = true, isGood = false).toEdgeSyncRow()
+
+    row.isDeleted shouldBe true
+    row.isGood shouldBe false
+  }
+
+  @Test
+  fun aPulledEdgeRowRebuildsTheHold() {
+    val row = EdgeSyncRow(AFTER_E4, AFTER_E4_E5, "e5", true, false, now, TEST_DEVICE, DeviceSeq(3L))
+
+    row.toDataManualHold() shouldBe hold()
   }
 }

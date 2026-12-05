@@ -2,6 +2,7 @@ package proj.memorchess.axl.core.sync
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
@@ -96,6 +97,32 @@ fun EdgeSyncRow.toDataMove(): DataMove =
     createdAt = updatedAt,
     updatedAt = updatedAt,
     holdStamp = WriteStamp(originDevice, deviceSeq),
+  )
+
+/** The wire shape of a [DataManualHold]. A tombstone sends `isGood = false`. */
+fun DataManualHold.toEdgeSyncRow(): EdgeSyncRow =
+  EdgeSyncRow(
+    origin = origin,
+    destination = destination,
+    move = move,
+    isGood = isGood && !isDeleted,
+    isDeleted = isDeleted,
+    updatedAt = updatedAt,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
+  )
+
+/** Rebuilds a [DataManualHold] from a pulled [EdgeSyncRow]. */
+fun EdgeSyncRow.toDataManualHold(): DataManualHold =
+  DataManualHold(
+    origin = origin,
+    destination = destination,
+    move = move,
+    isGood = isGood,
+    isDeleted = isDeleted,
+    updatedAt = updatedAt,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /** The wire shape of a [DataRepertoire]. */

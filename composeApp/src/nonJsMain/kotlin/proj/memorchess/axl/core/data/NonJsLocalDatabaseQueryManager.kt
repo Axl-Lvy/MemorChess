@@ -81,6 +81,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   override suspend fun eraseAll() {
     val dao = database.getNodeEntityDao()
     dao.eraseAllMoves()
+    dao.eraseAllHolds()
     dao.eraseAllNodes()
     database.getPendingDao().eraseAll()
     database.getRepertoireDao().eraseAllTrainable()
@@ -291,6 +292,29 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
 
   override suspend fun applyRemoteTag(tag: DataEdgeRepertoireTag) {
     database.getRepertoireDao().insertTag(EdgeRepertoireTagEntity.convertToEntity(tag))
+  }
+
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    getHoldIncludingDeleted(origin, destination)?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? =
+    database
+      .getNodeEntityDao()
+      .getHoldIncludingDeleted(origin.toBytes(), destination.toBytes())
+      ?.toDataManualHold()
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> =
+    database.getNodeEntityDao().getHoldsTouching(position.toBytes()).map { it.toDataManualHold() }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    database.getNodeEntityDao().insertHoldAndMarkDirty(ManualHoldEntity.convertToEntity(hold))
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    database.getNodeEntityDao().insertHold(ManualHoldEntity.convertToEntity(hold))
   }
 
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> =

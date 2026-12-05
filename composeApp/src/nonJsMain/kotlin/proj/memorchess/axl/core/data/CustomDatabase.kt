@@ -20,6 +20,7 @@ import proj.memorchess.axl.core.sync.SyncJobStore
     [
       NodeEntity::class,
       MoveEntity::class,
+      ManualHoldEntity::class,
       ExplorerCacheEntity::class,
       PendingNodeEntity::class,
       PendingMoveEntity::class,

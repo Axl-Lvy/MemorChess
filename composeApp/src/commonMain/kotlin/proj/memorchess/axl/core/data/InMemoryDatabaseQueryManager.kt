@@ -28,6 +28,9 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private val tags: MutableMap<Triple<PositionKey, PositionKey, String>, DataEdgeRepertoireTag> =
     mutableMapOf()
 
+  /** Backing store for manual holds, keyed by the edge's endpoints. Tombstones stay here. */
+  private val holds: MutableMap<Pair<PositionKey, PositionKey>, DataManualHold> = mutableMapOf()
+
   /** Trainable membership keyed by position and repertoire. */
   private val trainable: MutableMap<Pair<PositionKey, String>, Instant?> = mutableMapOf()
 
@@ -259,6 +262,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     outbox.clear()
     repertoires.clear()
     tags.clear()
+    holds.clear()
     trainable.clear()
   }
 
@@ -530,6 +534,26 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun applyRemoteTag(tag: DataEdgeRepertoireTag) {
     tags[Triple(tag.origin, tag.destination, tag.repertoireId)] = tag
+  }
+
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    holds[origin to destination]?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? = holds[origin to destination]
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> =
+    holds.values.filter { (it.origin == position || it.destination == position) && !it.isDeleted }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    holds[hold.origin to hold.destination] = hold
+    mark(DirtyKey.EdgeKey(hold.origin, hold.destination), hold.deviceSeq)
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    holds[hold.origin to hold.destination] = hold
   }
 
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> =

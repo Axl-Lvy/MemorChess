@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.data
 
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import io.kotest.matchers.shouldBe
@@ -55,5 +56,55 @@ class TestDatabaseMigrations {
       it.getLong(0) shouldBe 1
     }
     migrated.close()
+  }
+
+  @Test
+  fun migrationTurnsEveryStampedMoveIntoAHold() {
+    val connection = helper.createDatabase(1)
+    for (key in listOf("01", "02", "03", "04", "05")) {
+      connection.execSQL(
+        "INSERT INTO NodeEntity (positionKey, dueDate, lastReview, firstReview, stability, " +
+          "difficulty, reps, lapses, phase, step, depth, hasGoodOutgoing, createdAt, isDeleted, " +
+          "updatedAt, originDevice, deviceSeq) " +
+          "VALUES (x'$key', 0, NULL, NULL, 0.0, 0.0, 0, 0, 'NEW', 0, 0, 0, 0, 0, 0, 'device', 1)",
+      )
+    }
+    insertV1Move(connection, "02", ownIsGood = "1", isDeleted = 0, device = "d", seq = 3)
+    insertV1Move(connection, "03", ownIsGood = "NULL", isDeleted = 0, device = "d", seq = 4)
+    insertV1Move(connection, "04", ownIsGood = "1", isDeleted = 1, device = "d", seq = 5)
+    insertV1Move(connection, "05", ownIsGood = "NULL", isDeleted = 0, device = "", seq = 0)
+    connection.close()
+
+    val migrated = helper.runMigrationsAndValidate(DATABASE_VERSION, ALL_MIGRATIONS)
+
+    val holds = mutableListOf<List<Long>>()
+    migrated
+      .prepare(
+        "SELECT hex(destination), isGood, isDeleted, deviceSeq FROM ManualHoldEntity " +
+          "ORDER BY destination",
+      )
+      .use {
+        while (it.step()) {
+          holds += listOf(it.getText(0).toLong(16), it.getLong(1), it.getLong(2), it.getLong(3))
+        }
+      }
+    holds shouldBe listOf(listOf(2L, 1L, 0L, 3L), listOf(3L, 0L, 1L, 4L), listOf(4L, 1L, 1L, 5L))
+    migrated.close()
+  }
+
+  private fun insertV1Move(
+    connection: SQLiteConnection,
+    destination: String,
+    ownIsGood: String,
+    isDeleted: Int,
+    device: String,
+    seq: Long,
+  ) {
+    connection.execSQL(
+      "INSERT INTO MoveEntity (origin, destination, move, isGood, ownIsGood, isDeleted, " +
+        "createdAt, updatedAt, originDevice, deviceSeq) " +
+        "VALUES (x'01', x'$destination', 'm$destination', 1, $ownIsGood, $isDeleted, 0, 0, " +
+        "'$device', $seq)",
+    )
   }
 }
