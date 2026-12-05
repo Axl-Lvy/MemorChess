@@ -60,7 +60,7 @@ class TestIndexedDbApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
+  fun writeDerivedMoveWritesWithoutQueuingOutbox() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))

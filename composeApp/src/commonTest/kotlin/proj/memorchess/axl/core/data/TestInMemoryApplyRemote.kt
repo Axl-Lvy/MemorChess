@@ -83,7 +83,7 @@ class TestInMemoryApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
+  fun writeDerivedMoveWritesWithoutQueuingOutbox() = runTest {
     val db = InMemoryDatabaseQueryManager()
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
@@ -103,7 +103,7 @@ class TestInMemoryApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWithMissingEndpointIsANoop() = runTest {
+  fun writeDerivedMoveWithMissingEndpointIsANoop() = runTest {
     val db = InMemoryDatabaseQueryManager()
     db.insertNodes(node(AFTER_E4))
 

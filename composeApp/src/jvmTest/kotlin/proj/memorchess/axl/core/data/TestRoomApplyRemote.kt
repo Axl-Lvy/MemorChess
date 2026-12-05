@@ -92,7 +92,7 @@ class TestRoomApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
+  fun writeDerivedMoveWritesWithoutQueuingOutbox() = runTest {
     manager.applyRemoteNode(node(AFTER_E4))
     manager.applyRemoteNode(node(AFTER_E4_E5))
 
