@@ -120,7 +120,7 @@ class TestSyncApplier {
     applier.applyNode(row(AFTER_E4_E5))
 
     val outcome =
-      applier.applyMove(
+      applier.applyHold(
         EdgeSyncRow(
           origin = AFTER_E4,
           destination = AFTER_E4_E5,
@@ -187,8 +187,8 @@ class TestSyncApplier {
     val applier = applier(database)
     listOf(start, AFTER_E4, AFTER_E4_E5).forEach { applier.applyNode(row(it)) }
 
-    applier.applyMove(edge(start, AFTER_E4, "e4"))
-    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyHold(edge(start, AFTER_E4, "e4"))
+    applier.applyHold(edge(AFTER_E4, AFTER_E4_E5, "e5"))
 
     listOf(start, AFTER_E4, AFTER_E4_E5).map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
   }
@@ -199,8 +199,8 @@ class TestSyncApplier {
     val applier = applier(database)
     listOf(start, AFTER_E4, AFTER_E4_E5).forEach { applier.applyNode(row(it)) }
 
-    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
-    applier.applyMove(edge(start, AFTER_E4, "e4"))
+    applier.applyHold(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyHold(edge(start, AFTER_E4, "e4"))
 
     listOf(start, AFTER_E4, AFTER_E4_E5).map { database.depthOf(it) } shouldBe listOf(0, 1, 2)
   }
@@ -221,12 +221,12 @@ class TestSyncApplier {
     listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
       applier.applyNode(row(it))
     }
-    applier.applyMove(edge(start, AFTER_E4, "e4"))
-    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
-    applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
-    applier.applyMove(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
+    applier.applyHold(edge(start, AFTER_E4, "e4"))
+    applier.applyHold(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyHold(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
+    applier.applyHold(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
 
-    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4"))
+    applier.applyHold(edge(start, AFTER_E4_E5_NF3, "d4"))
 
     listOf(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).map { database.depthOf(it) } shouldBe listOf(1, 2)
   }
@@ -261,13 +261,13 @@ class TestSyncApplier {
     listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).forEach {
       applier.applyNode(row(it))
     }
-    applier.applyMove(edge(start, AFTER_E4, "e4"))
-    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
-    applier.applyMove(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
-    applier.applyMove(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
-    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4"))
+    applier.applyHold(edge(start, AFTER_E4, "e4"))
+    applier.applyHold(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyHold(edge(AFTER_E4_E5, AFTER_E4_E5_NF3, "Nf3"))
+    applier.applyHold(edge(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6, "Nc6"))
+    applier.applyHold(edge(start, AFTER_E4_E5_NF3, "d4"))
 
-    applier.applyMove(edge(start, AFTER_E4_E5_NF3, "d4", isDeleted = true, deviceSeq = 2L))
+    applier.applyHold(edge(start, AFTER_E4_E5_NF3, "d4", isDeleted = true, deviceSeq = 2L))
 
     listOf(AFTER_E4_E5_NF3, AFTER_E4_E5_NF3_NC6).map { database.depthOf(it) } shouldBe listOf(3, 4)
   }
@@ -277,13 +277,13 @@ class TestSyncApplier {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
     listOf(start, AFTER_E4, AFTER_E4_E5, AFTER_D4).forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, AFTER_E4, "e4"))
-    applier.applyMove(edge(AFTER_E4, AFTER_E4_E5, "e5"))
-    applier.applyMove(edge(start, AFTER_D4, "d4"))
-    applier.applyMove(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
+    applier.applyHold(edge(start, AFTER_E4, "e4"))
+    applier.applyHold(edge(AFTER_E4, AFTER_E4_E5, "e5"))
+    applier.applyHold(edge(start, AFTER_D4, "d4"))
+    applier.applyHold(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
     database.getPosition(AFTER_D4) shouldBe null
 
-    applier.applyMove(edge(AFTER_E4_E5, AFTER_D4, "Nf3"))
+    applier.applyHold(edge(AFTER_E4_E5, AFTER_D4, "Nf3"))
 
     database.depthOf(AFTER_D4) shouldBe 3
   }
@@ -293,8 +293,8 @@ class TestSyncApplier {
     val database = InMemoryDatabaseQueryManager()
     val applier = applier(database)
     listOf(start, AFTER_D4).forEach { applier.applyNode(row(it)) }
-    applier.applyMove(edge(start, AFTER_D4, "d4"))
-    applier.applyMove(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
+    applier.applyHold(edge(start, AFTER_D4, "d4"))
+    applier.applyHold(edge(start, AFTER_D4, "d4", isDeleted = true, deviceSeq = 2L))
 
     applier.applyNode(row(AFTER_D4, deviceSeq = 3L))
 
@@ -325,7 +325,7 @@ class TestSyncApplier {
     applier.applyNode(row(AFTER_E4))
     applier.applyNode(row(AFTER_E4_E5))
 
-    applier.applyMove(edgeRow(isGood = false, updatedAt = now, seq = 4L))
+    applier.applyHold(edgeRow(isGood = false, updatedAt = now, seq = 4L))
 
     database.getHold(AFTER_E4, AFTER_E4_E5) shouldBe
       edgeRow(isGood = false, updatedAt = now, seq = 4L).toDataManualHold()
@@ -337,10 +337,10 @@ class TestSyncApplier {
     val applier = applier(database)
     applier.applyNode(row(AFTER_E4))
     applier.applyNode(row(AFTER_E4_E5))
-    applier.applyMove(edgeRow(isGood = true, updatedAt = now, seq = 4L))
+    applier.applyHold(edgeRow(isGood = true, updatedAt = now, seq = 4L))
 
     val outcome =
-      applier.applyMove(edgeRow(isGood = false, updatedAt = now - 1.hours, device = "other"))
+      applier.applyHold(edgeRow(isGood = false, updatedAt = now - 1.hours, device = "other"))
 
     outcome shouldBe ResolutionSource.LOCAL
     database.getHold(AFTER_E4, AFTER_E4_E5)!!.isGood shouldBe true

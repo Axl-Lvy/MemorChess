@@ -134,7 +134,7 @@ class TestMoveHoldersE2e {
         return
       }
       for (node in page.nodes) device.applier.applyNode(node)
-      for (edge in page.edges) device.applier.applyMove(edge)
+      for (edge in page.edges) device.applier.applyHold(edge)
       for (repertoire in page.repertoires) device.applier.applyRepertoire(repertoire)
       for (tag in page.tags) device.applier.applyTag(tag)
       ack = page.pageToken
