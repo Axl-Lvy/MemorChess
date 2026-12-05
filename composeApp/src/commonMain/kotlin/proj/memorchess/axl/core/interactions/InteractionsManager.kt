@@ -79,13 +79,13 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
   }
 
   /** Whether the piece on [from] can be dragged: the game is open and it is that piece's turn. */
-  fun canDrag(from: BoardLocation): Boolean =
+  internal fun canDrag(from: BoardLocation): Boolean =
     !isBlocked && !needPromotion.value && getPlayerAt(from.toPair()) == engine.playerTurn
 
   /**
    * Selects the piece on [from] for a drag. Returns `false`, changing nothing, unless [canDrag].
    */
-  fun startDrag(from: BoardLocation): Boolean {
+  internal fun startDrag(from: BoardLocation): Boolean {
     if (!canDrag(from)) return false
     select(from.toPair())
     return true
@@ -95,7 +95,7 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
    * Plays the piece dropped from [from] on [to], or opens the promotion choice. Returns `false`,
    * changing nothing, when the game is blocked, a promotion is pending, or the move is illegal.
    */
-  suspend fun dropPiece(from: BoardLocation, to: BoardLocation): Boolean {
+  internal suspend fun dropPiece(from: BoardLocation, to: BoardLocation): Boolean {
     if (isBlocked || needPromotion.value || to !in engine.legalDestinations(from)) return false
     LOGGER.i {
       "Dropped ${BoardUtils.tileName(from.row, from.col)} on ${BoardUtils.tileName(to.row, to.col)}"
@@ -106,7 +106,7 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
   }
 
   /** Clears the selection. */
-  fun clearSelection() {
+  internal fun clearSelection() {
     select(null)
   }
 

@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +16,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -56,6 +57,9 @@ private const val TOUCH_DRAG_SCALE = 1.5f
 
 /** Opacity of the fill on the square under a dragged piece. */
 private const val HOVER_FILL_ALPHA = 0.3f
+
+/** Share of the touch slop a mouse must move to start a drag, as Compose uses for mouse drags. */
+private const val MOUSE_SLOP_FRACTION = 0.125f
 
 /**
  * Displays the chess board grid with interactive tiles and animated pieces.
@@ -265,7 +269,7 @@ private fun DrawScope.drawTilesAndOverlays(
   }
   drawLastMove(state, colors)
   val held = state.drag
-  val hovered = if (held == null) null else state.locationAt(state.dragPointer)
+  val hovered = if (held == null || held.isReturning) null else state.locationAt(state.dragPointer)
   for (index in 0..63) {
     val location = state.getBoardLocationAt(index)
     val topLeft = Offset(index % 8 * tileSize, index / 8 * tileSize)
@@ -478,9 +482,10 @@ private suspend fun PointerInputScope.dragPieces(state: BoardGridState, scope: C
     val down = awaitFirstDown(requireUnconsumed = false)
     val from = state.locationAt(down.position.toGrid()) ?: return@awaitEachGesture
     if (!state.canDrag(from)) return@awaitEachGesture
-    val slop =
-      awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-        ?: return@awaitEachGesture
+    val slopPx =
+      if (down.type == PointerType.Mouse) viewConfiguration.touchSlop * MOUSE_SLOP_FRACTION
+      else viewConfiguration.touchSlop
+    val slop = awaitDragSlop(down, slopPx) ?: return@awaitEachGesture
     val isTouch = down.type == PointerType.Touch
     if (!state.startDrag(from, slop.position.toGrid(), isTouch)) return@awaitEachGesture
     var last: Offset? = slop.position
@@ -492,13 +497,36 @@ private suspend fun PointerInputScope.dragPieces(state: BoardGridState, scope: C
         last = null
         break
       }
+      if (!change.pressed) {
+        // A cancelled pointer arrives as a release already consumed: the piece goes back.
+        if (change.isConsumed) last = null
+        change.consume()
+        break
+      }
       change.consume()
-      if (!change.pressed) break
       last = change.position
       state.moveDrag(change.position.toGrid())
     }
     val target = last?.let { state.locationAt(it.toGrid()) }
     scope.launch { state.drop(target) }
+  }
+}
+
+/**
+ * Waits until the pointer pressed in [down] moves past [slopPx], and returns that move. Returns
+ * `null` for a release or a move another handler consumed: the press stays a tap.
+ */
+private suspend fun AwaitPointerEventScope.awaitDragSlop(
+  down: PointerInputChange,
+  slopPx: Float,
+): PointerInputChange? {
+  while (true) {
+    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return null
+    if (!change.pressed || change.isConsumed) return null
+    if ((change.position - down.position).getDistance() > slopPx) {
+      change.consume()
+      return change
+    }
   }
 }
 
@@ -513,8 +541,8 @@ private fun DraggedPiece(state: BoardGridState, tileSize: Dp) {
     formatSingleArgTemplate(stringResource(Res.string.description_board_piece), "${held.piece}")
   Piece(
     held.piece,
+    // The tag comes last, so the semantics bounds are where the piece is drawn, at its scale.
     Modifier.size(tileSize)
-      .testTag("Dragged ${held.piece}")
       .offset {
         val tilePx = tileSize.toPx()
         val pointer = state.dragPointer
@@ -524,10 +552,11 @@ private fun DraggedPiece(state: BoardGridState, tileSize: Dp) {
         )
       }
       .graphicsLayer {
-        val scale = if (held.isTouch) TOUCH_DRAG_SCALE else 1f
+        val scale = if (held.isTouch && !held.isReturning) TOUCH_DRAG_SCALE else 1f
         scaleX = scale
         scaleY = scale
-      },
+      }
+      .testTag("Dragged ${held.piece}"),
     contentDescription = description,
   )
 }

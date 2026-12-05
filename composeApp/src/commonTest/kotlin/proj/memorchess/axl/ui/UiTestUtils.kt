@@ -19,6 +19,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import co.touchlab.kermit.Logger
@@ -362,6 +363,27 @@ suspend fun ComposeUiTest.holdPieceAbove(fromTile: String) {
 /** Lifts the finger that [holdPieceAbove] pressed. */
 suspend fun ComposeUiTest.releasePiece() {
   onRoot().performTouchInput { up() }
+  awaitIdle()
+}
+
+/**
+ * Presses the primary mouse button on [fromTile] and moves right by [tileFraction] of a tile,
+ * without releasing it.
+ */
+suspend fun ComposeUiTest.holdPieceWithMouse(fromTile: String, tileFraction: Float) {
+  val start = tileCenter(fromTile)
+  val width = waitUntilTileAppears(fromTile).fetchSemanticsNode().boundsInRoot.width
+  onRoot().performMouseInput {
+    moveTo(start)
+    press()
+    moveTo(Offset(start.x + width * tileFraction, start.y))
+  }
+  awaitIdle()
+}
+
+/** Releases the mouse button that [holdPieceWithMouse] pressed. */
+suspend fun ComposeUiTest.releaseMouse() {
+  onRoot().performMouseInput { release() }
   awaitIdle()
 }
 

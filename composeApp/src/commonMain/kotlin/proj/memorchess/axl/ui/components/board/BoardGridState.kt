@@ -102,6 +102,7 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
    * nothing, when that piece cannot be dragged.
    */
   internal fun startDrag(from: BoardLocation, pointer: Offset, isTouch: Boolean): Boolean {
+    settleReturn()
     val piece = displayedPieces[from] ?: return false
     if (!interactionsManager.startDrag(from)) return false
     drag = PieceDrag(from, piece, isTouch)
@@ -112,7 +113,7 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
 
   /** Moves the held piece to [pointer], in grid units. */
   internal fun moveDrag(pointer: Offset) {
-    if (drag != null) dragPointer = pointer
+    if (drag?.isReturning == false) dragPointer = pointer
   }
 
   /**
@@ -120,7 +121,7 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
    * played with the piece already on [target]. Any other square sends the piece back to its origin.
    */
   internal suspend fun drop(target: BoardLocation?) {
-    val held = drag ?: return
+    val held = drag?.takeUnless { it.isReturning } ?: return
     when {
       target == held.from -> {
         drag = null
@@ -144,7 +145,11 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
     }
   }
 
-  private suspend fun returnToOrigin(held: PieceDrag) {
+  private suspend fun returnToOrigin(dropped: PieceDrag) {
+    // Cleared now, not after the glide, so a tap during the glide keeps its own selection.
+    interactionsManager.clearSelection()
+    val held = dropped.copy(isReturning = true)
+    drag = held
     val duration = KineticMotion.pieceSlideDuration()
     if (duration > Duration.ZERO) {
       val origin = squareIndexOf(held.from)
@@ -161,11 +166,15 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
         if (drag === held) dragPointer = value
       }
     }
-    // A new position during the glide already ended the drag and synced the board.
-    if (drag !== held) return
+    // A new position, drag, or tap during the glide already settled it.
+    if (drag === held) settleReturn()
+  }
+
+  /** Ends a glide back at once, with the piece on its origin. */
+  private fun settleReturn() {
+    val held = drag?.takeIf { it.isReturning } ?: return
     drag = null
     displayedPieces[held.from] = tileToPiece[held.from]
-    interactionsManager.clearSelection()
   }
 
   /**
@@ -174,6 +183,7 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
    * @param coords The coordinates of the clicked tile.
    */
   suspend fun onTileClick(coords: Pair<Int, Int>) {
+    settleReturn()
     interactionsManager.clickOnTile(coords)
   }
 

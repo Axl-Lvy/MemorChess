@@ -9,6 +9,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import io.kotest.matchers.floats.plusOrMinus
+import io.kotest.matchers.shouldBe
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -20,6 +22,7 @@ import proj.memorchess.axl.core.engine.PieceKind
 import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.interactions.InteractionsManager
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.test_util.getTileDescription
 import proj.memorchess.axl.ui.assertPieceMoved
 import proj.memorchess.axl.ui.assertTileContainsPiece
 import proj.memorchess.axl.ui.assertTileIsEmpty
@@ -27,9 +30,12 @@ import proj.memorchess.axl.ui.clickOnTile
 import proj.memorchess.axl.ui.dragPiece
 import proj.memorchess.axl.ui.dragPieceOffBoard
 import proj.memorchess.axl.ui.holdPieceAbove
+import proj.memorchess.axl.ui.holdPieceWithMouse
 import proj.memorchess.axl.ui.playMove
+import proj.memorchess.axl.ui.releaseMouse
 import proj.memorchess.axl.ui.releasePiece
 import proj.memorchess.axl.ui.setKineticContent
+import proj.memorchess.axl.ui.util.hasClickLabel
 
 /** Dragging pieces on [BoardGrid] with a finger. */
 @OptIn(ExperimentalTestApi::class)
@@ -142,6 +148,101 @@ class TestBoardDrag : TestWithKoin() {
     assertPieceMoved("e2", "e4", whitePawn)
   }
 
+  @Test
+  fun aPieceDraggedWhileAnotherGlidesBackStaysVisible() = runComposeUiTest {
+    showBoard()
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NORMAL)
+    mainClock.autoAdvance = false
+    dragPiece("e2", "e5")
+    mainClock.advanceTimeBy(FRAME_MILLIS)
+
+    dragPiece("d2", "d5")
+    mainClock.advanceTimeBy(GLIDE_MILLIS)
+    mainClock.autoAdvance = true
+
+    assertTileContainsPiece("e2", whitePawn)
+    assertTileContainsPiece("d2", whitePawn)
+  }
+
+  @Test
+  fun aPieceCanBeGrabbedAgainWhileItGlidesBack() = runComposeUiTest {
+    showBoard()
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NORMAL)
+    mainClock.autoAdvance = false
+    dragPiece("e2", "e5")
+    mainClock.advanceTimeBy(FRAME_MILLIS)
+
+    dragPiece("e2", "e4")
+    mainClock.advanceTimeBy(GLIDE_MILLIS)
+    mainClock.autoAdvance = true
+
+    assertPieceMoved("e2", "e4", whitePawn)
+  }
+
+  @Test
+  fun aTapWhileAPieceGlidesBackKeepsItsSelection() = runComposeUiTest {
+    showBoard()
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NORMAL)
+    mainClock.autoAdvance = false
+    dragPiece("e2", "e5")
+    mainClock.advanceTimeBy(FRAME_MILLIS)
+
+    clickOnTile("g1")
+    mainClock.advanceTimeBy(GLIDE_MILLIS)
+    mainClock.autoAdvance = true
+    clickOnTile("f3")
+
+    assertPieceMoved("g1", "f3", whiteKnight)
+  }
+
+  @Test
+  fun aPieceGlidingBackDrawsAtTheTileSize() = runComposeUiTest {
+    showBoard()
+    MOVE_ANIMATION_SPEED_SETTING.setValue(MoveAnimationSpeed.NORMAL)
+    mainClock.autoAdvance = false
+
+    dragPiece("e2", "e5")
+    mainClock.advanceTimeBy(FRAME_MILLIS)
+
+    draggedWidth() shouldBe (tileWidth() plusOrMinus 1f)
+  }
+
+  @Test
+  fun aPieceHeldByAFingerDrawsLarger() = runComposeUiTest {
+    showBoard()
+
+    holdPieceAbove("e2")
+
+    draggedWidth() shouldBe (tileWidth() * 1.5f plusOrMinus 1f)
+    releasePiece()
+  }
+
+  @Test
+  fun aPieceHeldByTheMouseKeepsTheTileSize() = runComposeUiTest {
+    showBoard()
+
+    holdPieceWithMouse("e2", tileFraction = 2f)
+
+    draggedWidth() shouldBe (tileWidth() plusOrMinus 1f)
+    releaseMouse()
+  }
+
+  @Test
+  fun aMouseDragStartsBeforeTheTouchSlop() = runComposeUiTest {
+    showBoard()
+
+    holdPieceWithMouse("e2", tileFraction = 0.15f)
+
+    onNodeWithTag("Dragged P").assertExists()
+    releaseMouse()
+  }
+
+  private fun ComposeUiTest.draggedWidth(): Float =
+    onNodeWithTag("Dragged P").fetchSemanticsNode().boundsInRoot.width
+
+  private fun ComposeUiTest.tileWidth(): Float =
+    onNode(hasClickLabel(getTileDescription("a1"))).fetchSemanticsNode().boundsInRoot.width
+
   /** Shows a board in a larger box, so a drop can land below it. */
   private suspend fun ComposeUiTest.showBoard(inverted: Boolean = false): InteractionsManager {
     val manager = TestInteractionsManager()
@@ -156,5 +257,10 @@ class TestBoardDrag : TestWithKoin() {
     override suspend fun afterPlayMove(move: String) {
       callCallBacks()
     }
+  }
+
+  private companion object {
+    const val FRAME_MILLIS = 50L
+    const val GLIDE_MILLIS = 600L
   }
 }
