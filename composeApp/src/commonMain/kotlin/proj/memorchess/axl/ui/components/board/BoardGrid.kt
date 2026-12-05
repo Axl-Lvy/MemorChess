@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,6 +17,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -43,6 +50,12 @@ private const val RING_MAX_RADIUS_FRACTION = 0.75f
 
 /** How far [KineticMotion.Celebratory.correctAnswer]'s scale pop grows a played square. */
 private const val SQUARE_POP_SCALE = 1.14f
+
+/** How much larger a piece held by a finger draws, so the finger does not hide it. */
+private const val TOUCH_DRAG_SCALE = 1.5f
+
+/** Opacity of the fill on the square under a dragged piece. */
+private const val HOVER_FILL_ALPHA = 0.3f
 
 /**
  * Displays the chess board grid with interactive tiles and animated pieces.
@@ -85,12 +98,17 @@ fun BoardGrid(
     // Reduced motion, a wrong answer, or no move yet: the animatables are already at rest.
   }
 
-  BoxWithConstraints(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
+  BoxWithConstraints(
+    modifier = modifier.aspectRatio(1f).pointerInput(state) { dragPieces(state, scope) },
+    contentAlignment = Alignment.Center,
+  ) {
     // One measurement instead of a BoxWithConstraints per tile, which made board screens hitch.
     val tileSize = maxWidth / 8
     DrawTileGrid(state, scope, feedback)
     DrawPieceGrid(state, animationDuration, tileSize)
     BestMoveArrow(bestMoveArrow, state.inverted, Modifier.fillMaxSize())
+    // After the arrow, so nothing covers the piece in the player's hand.
+    Box(Modifier.fillMaxSize()) { DraggedPiece(state, tileSize) }
     val playedSquare = feedback.playedSquare
     if (
       feedback.isCorrect == true &&
@@ -246,11 +264,20 @@ private fun DrawScope.drawTilesAndOverlays(
     )
   }
   drawLastMove(state, colors)
+  val held = state.drag
+  val hovered = if (held == null) null else state.locationAt(state.dragPointer)
   for (index in 0..63) {
     val location = state.getBoardLocationAt(index)
     val topLeft = Offset(index % 8 * tileSize, index / 8 * tileSize)
     val isSelected =
       selected != null && selected.first == location.row && selected.second == location.col
+    if (location == hovered && location != held?.from) {
+      drawRect(
+        color = colors.selectedBorderColor.copy(alpha = HOVER_FILL_ALPHA),
+        topLeft = topLeft,
+        size = Size(tileSize, tileSize),
+      )
+    }
     // Hint outline first, so the selection border still shows on a hinted square.
     if (location in feedback.hintSquares) {
       drawRect(
@@ -438,6 +465,71 @@ private fun SlidingPiece(
     )
     state.finishSlide(slide)
   }
+}
+
+/**
+ * Lets the player drag a piece of the side to move. Any other press stays a tap for the tile
+ * clickables, which carry the click semantics. Positions go to [state] in grid units.
+ */
+private suspend fun PointerInputScope.dragPieces(state: BoardGridState, scope: CoroutineScope) {
+  fun Offset.toGrid() = Offset(x * 8f / size.width, y * 8f / size.height)
+  awaitEachGesture {
+    // The tile clickable consumes the press, so it cannot be required unconsumed here.
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val from = state.locationAt(down.position.toGrid()) ?: return@awaitEachGesture
+    if (!state.canDrag(from)) return@awaitEachGesture
+    val slop =
+      awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+        ?: return@awaitEachGesture
+    val isTouch = down.type == PointerType.Touch
+    if (!state.startDrag(from, slop.position.toGrid(), isTouch)) return@awaitEachGesture
+    var last: Offset? = slop.position
+    while (true) {
+      // The initial pass consumes before the tile clickable sees the event, so it drops its tap.
+      val change =
+        awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+      if (change == null) {
+        last = null
+        break
+      }
+      change.consume()
+      if (!change.pressed) break
+      last = change.position
+      state.moveDrag(change.position.toGrid())
+    }
+    val target = last?.let { state.locationAt(it.toGrid()) }
+    scope.launch { state.drop(target) }
+  }
+}
+
+/**
+ * Draws the piece the player holds at the pointer, larger under a finger, or nothing when no drag
+ * runs. The pointer is read in the placement and layer lambdas, so a drag never recomposes.
+ */
+@Composable
+private fun DraggedPiece(state: BoardGridState, tileSize: Dp) {
+  val held = state.drag ?: return
+  val description =
+    formatSingleArgTemplate(stringResource(Res.string.description_board_piece), "${held.piece}")
+  Piece(
+    held.piece,
+    Modifier.size(tileSize)
+      .testTag("Dragged ${held.piece}")
+      .offset {
+        val tilePx = tileSize.toPx()
+        val pointer = state.dragPointer
+        IntOffset(
+          ((pointer.x - 0.5f) * tilePx).roundToInt(),
+          ((pointer.y - 0.5f) * tilePx).roundToInt(),
+        )
+      }
+      .graphicsLayer {
+        val scale = if (held.isTouch) TOUCH_DRAG_SCALE else 1f
+        scaleX = scale
+        scaleY = scale
+      },
+    contentDescription = description,
+  )
 }
 
 /**

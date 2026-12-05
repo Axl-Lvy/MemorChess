@@ -146,6 +146,15 @@ class TestTraining : TestWithKoin() {
   }
 
   @Test
+  fun `dragging the expected move succeeds`() = runTestFromSetup {
+    assertNodeWithTextDoesNotExists(BRAVO_TEXT)
+
+    dragPiece("e2", "e4")
+
+    assertNodeWithTextExists(BRAVO_TEXT)
+  }
+
+  @Test
   fun `the milestone pill outlives the switch to the finished screen`() = runTestFromSetup {
     playMove("e2", "e4")
     assertNodeWithTextExists(FIRST_DAY_TEXT)
