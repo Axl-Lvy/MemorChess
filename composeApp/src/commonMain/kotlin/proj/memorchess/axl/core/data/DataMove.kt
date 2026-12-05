@@ -23,9 +23,6 @@ data class DataMove(
    */
   val isGood: Boolean? = null,
 
-  /** Whether the move has been deleted. */
-  val isDeleted: Boolean = false,
-
   /** When the move was first added. Excluded from equality. */
   val createdAt: Instant = DateUtil.now(),
 ) {
@@ -43,7 +40,6 @@ data class DataMove(
     val destination: PositionKey,
     val move: String,
     val isGood: Boolean?,
-    val isDeleted: Boolean,
   ) {
     constructor(
       storedNode: DataMove,
@@ -52,7 +48,6 @@ data class DataMove(
       storedNode.destination,
       storedNode.move,
       storedNode.isGood,
-      storedNode.isDeleted,
     )
   }
 }

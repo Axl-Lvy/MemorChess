@@ -122,9 +122,7 @@ class SingleMoveTrainer(
   fun updateNode(newNode: Node, arrivedFrom: PositionKey? = null) {
     if (newNode.positionKey != node.positionKey || newNode.positionKey != engine.toPositionKey()) {
       node = newNode
-      arrival = arrivedFrom?.let { from ->
-        newNode.incoming.values.firstOrNull { !it.isDeleted && it.from == from }
-      }
+      arrival = arrivedFrom?.let { from -> newNode.incoming.values.firstOrNull { it.from == from } }
       engine = engineAtCard()
       failed = false
       answered = false

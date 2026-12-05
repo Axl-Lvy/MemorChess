@@ -115,7 +115,7 @@ class SyncApplier(
     if (!node.isDeleted) return
     val moves = node.previousAndNextMoves
     for (move in moves.previousMoves.values + moves.nextMoves.values) {
-      if (!move.isDeleted) recomputeHolders(move.origin, move.destination, move.move)
+      recomputeHolders(move.origin, move.destination, move.move)
     }
   }
 
@@ -125,7 +125,7 @@ class SyncApplier(
     cache.clear()
   }
 
-  /** The stored move from [origin] to [destination], live or deleted, or `null` when unknown. */
+  /** The stored move from [origin] to [destination], or `null` when there is none. */
   private suspend fun storedMove(origin: PositionKey, destination: PositionKey): DataMove? =
     database
       .getPositionIncludingDeleted(origin)
@@ -134,31 +134,15 @@ class SyncApplier(
       ?.values
       ?.firstOrNull { it.destination == destination }
 
-  /** [recomputeHolders] for a move whose stored row the caller has not written yet. */
-  private suspend fun recomputeHolders(
-    origin: PositionKey,
-    destination: PositionKey,
-    move: String,
-  ) =
-    recomputeHolders(
-      origin,
-      destination,
-      move,
-      wasLive = storedMove(origin, destination)?.isDeleted == false,
-    )
-
   /**
    * Re-derives a move's marking and existence from its manual hold row and its tags, without an
    * outbox entry. A move with no stored row is created when it has a holder and both endpoints
-   * exist.
-   *
-   * @param wasLive Whether the move was live before the pulled row that triggers this was written.
+   * exist. A stored move left without a holder is removed.
    */
   private suspend fun recomputeHolders(
     origin: PositionKey,
     destination: PositionKey,
     move: String,
-    wasLive: Boolean,
   ) {
     val stored = storedMove(origin, destination)
     val hold = database.getHold(origin, destination)
@@ -169,9 +153,8 @@ class SyncApplier(
       )
     val updated =
       when {
-        stored != null && effective == null -> stored.copy(isDeleted = true)
-        stored != null -> stored.copy(isGood = effective, isDeleted = false)
         effective == null -> null
+        stored != null -> stored.copy(isGood = effective)
         database.getPositionIncludingDeleted(destination) == null -> null
         database.getPositionIncludingDeleted(origin) == null -> null
         else ->
@@ -183,16 +166,14 @@ class SyncApplier(
             createdAt = DateUtil.now(),
           )
       }
-    if (updated != null && !updated.isDeleted) {
+    if (updated != null) {
       reviveIfDeleted(origin)
       reviveIfDeleted(destination)
-    }
-    if (updated != null && updated != stored) database.applyRemoteMove(updated)
-    if (updated?.isDeleted == false) {
+      if (updated != stored) database.writeDerivedMove(updated)
       depths.lower(origin)
       depths.lower(destination)
-    }
-    if (wasLive && updated?.isDeleted == true) {
+    } else if (stored != null) {
+      database.removeDerivedMove(origin, destination)
       pruneIfOrphaned(origin)
       pruneIfOrphaned(destination)
       depths.raise(listOf(destination))
@@ -203,12 +184,12 @@ class SyncApplier(
     trainable.recompute(origin)
   }
 
-  /** Deletes [position] when it is live, is not the start, and has no live move left. */
+  /** Deletes [position] when it is live, is not the start, and has no move left. */
   private suspend fun pruneIfOrphaned(position: PositionKey) {
     if (position == PositionKey.START_POSITION) return
     val node = database.getPosition(position) ?: return
     val moves = node.previousAndNextMoves
-    if ((moves.previousMoves.values + moves.nextMoves.values).any { !it.isDeleted }) return
+    if (moves.previousMoves.isNotEmpty() || moves.nextMoves.isNotEmpty()) return
     database.applyRemoteNode(node.copy(isDeleted = true))
     trainable.clear(position)
     cache.invalidate(position)
@@ -229,8 +210,7 @@ class SyncApplier(
   /** Re-derives and re-persists [origin]'s [DataNode.hasGoodOutgoing] when it changed. */
   private suspend fun refreshHasGoodOutgoingIfChanged(origin: PositionKey) {
     val node = database.getPositionIncludingDeleted(origin) ?: return
-    val recomputed =
-      node.previousAndNextMoves.nextMoves.values.any { it.isGood == true && !it.isDeleted }
+    val recomputed = node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }
     if (recomputed != node.hasGoodOutgoing) {
       database.applyRemoteNode(node.copy(hasGoodOutgoing = recomputed))
     }

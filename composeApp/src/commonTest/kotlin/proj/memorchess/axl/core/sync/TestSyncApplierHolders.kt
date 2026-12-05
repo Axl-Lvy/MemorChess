@@ -92,7 +92,6 @@ class TestSyncApplierHolders {
     val move = database.move()!!
     move.isGood shouldBe false
     database.getHold(origin, destination)?.isGood shouldBe null
-    move.isDeleted shouldBe false
   }
 
   @Test
@@ -149,7 +148,6 @@ class TestSyncApplierHolders {
     applier.applyHold(edge(isGood = false, deleted = true, seq = 2L))
 
     val move = database.move()!!
-    move.isDeleted shouldBe false
     move.isGood shouldBe true
     database.getHold(origin, destination)?.isGood shouldBe null
   }
@@ -192,13 +190,14 @@ class TestSyncApplierHolders {
   }
 
   @Test
-  fun aMoveLeftWithNoHolderIsDeleted() = runTest {
+  fun aPulledHoldTombstoneRemovesAMoveNothingElseHolds() = runTest {
     val (database, applier) = withBothNodes()
     applier.applyHold(edge(isGood = true))
 
     applier.applyHold(edge(isGood = true, deleted = true, seq = 2L))
 
-    database.move()!!.isDeleted shouldBe true
+    database.move() shouldBe null
+    database.getPosition(destination) shouldBe null
   }
 
   @Test
@@ -221,7 +220,7 @@ class TestSyncApplierHolders {
 
     applier.applyTag(tag("a", isGood = true))
 
-    database.move()!!.isDeleted shouldBe false
+    database.move() shouldNotBe null
     val revived = database.getPosition(destination)!!
     revived.cardState.reps shouldBe 0
   }
@@ -300,7 +299,7 @@ class TestSyncApplierHolders {
 
     database.getPosition(destination) shouldNotBe null
     database.getPosition(destination)!!.cardState.reps shouldBe 0
-    database.move()!!.isDeleted shouldBe false
+    database.move() shouldNotBe null
   }
 
   @Test
@@ -314,7 +313,7 @@ class TestSyncApplierHolders {
   }
 
   @Test
-  fun aPulledNodeTombstoneOverMovesThatAreAllDeletedStaysDeleted() = runTest {
+  fun aPulledNodeTombstoneWithNoMoveLeftStaysDeleted() = runTest {
     val (database, applier) = withBothNodes()
     applier.applyHold(edge(isGood = true))
     applier.applyHold(edge(isGood = true, deleted = true, seq = 2L))
@@ -322,7 +321,7 @@ class TestSyncApplierHolders {
     applier.applyNode(node(destination, deleted = true, seq = 3L))
 
     database.getPosition(destination) shouldBe null
-    database.move()!!.isDeleted shouldBe true
+    database.move() shouldBe null
   }
 
   @Test

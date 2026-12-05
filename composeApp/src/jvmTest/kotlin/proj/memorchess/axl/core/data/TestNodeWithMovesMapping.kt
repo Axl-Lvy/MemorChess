@@ -92,13 +92,12 @@ class TestNodeWithMovesMapping {
       step = 0,
     )
 
-  private fun move(isGood: Boolean, isDeleted: Boolean = false) =
+  private fun move(isGood: Boolean) =
     DataMove(
       origin = AFTER_E4,
       destination = AFTER_E4_E5,
       move = "e4",
       isGood = isGood,
-      isDeleted = isDeleted,
     )
 
   private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {
@@ -118,7 +117,7 @@ class TestNodeWithMovesMapping {
    * derive it from the moves it holds.
    */
   @Test
-  fun aGoodNonDeletedNextMoveMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
+  fun aGoodNextMoveMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
     hasGoodOutgoingAfterConversion(listOf(move(isGood = true))) shouldBe true
   }
 
@@ -130,21 +129,6 @@ class TestNodeWithMovesMapping {
   @Test
   fun aBadNextMoveAloneMakesTheFlagFalse() {
     hasGoodOutgoingAfterConversion(listOf(move(isGood = false))) shouldBe false
-  }
-
-  @Test
-  fun aGoodButDeletedNextMoveMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = true, isDeleted = true))) shouldBe false
-  }
-
-  @Test
-  fun aMixOfDeletedGoodAndLiveGoodMovesMakesTheFlagTrue() {
-    hasGoodOutgoingAfterConversion(
-      listOf(move(isGood = true, isDeleted = true), move(isGood = false)),
-    ) shouldBe false
-    hasGoodOutgoingAfterConversion(
-      listOf(move(isGood = true, isDeleted = true), move(isGood = true)),
-    ) shouldBe true
   }
 
   @Test

@@ -17,7 +17,6 @@ import proj.memorchess.axl.core.date.DateUtil
     [
       Index(value = ["isGood"]),
       Index(value = ["destination"]),
-      Index(value = ["isDeleted"]),
     ],
 )
 data class MoveEntity(
@@ -25,9 +24,6 @@ data class MoveEntity(
   val destination: ByteArray,
   val move: String,
   val isGood: Boolean,
-
-  /** Soft delete flag. */
-  val isDeleted: Boolean = false,
 
   /** The date time at which the move was first added. */
   val createdAt: Instant = DateUtil.now(),
@@ -40,7 +36,6 @@ data class MoveEntity(
       destination.toPositionKey(),
       move,
       isGood,
-      isDeleted,
       createdAt,
     )
 
@@ -56,7 +51,6 @@ data class MoveEntity(
         dataMove.destination.toBytes(),
         dataMove.move,
         isGood,
-        dataMove.isDeleted,
         dataMove.createdAt,
       )
     }

@@ -15,5 +15,4 @@ data class Edge(
   val to: PositionKey,
   val isGood: Boolean?,
   val createdAt: Instant,
-  val isDeleted: Boolean = false,
 )

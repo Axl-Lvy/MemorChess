@@ -48,8 +48,7 @@ class TestRepertoireMoveImporter {
       .getPositionIncludingDeleted(move.from)
       ?.previousAndNextMoves
       ?.nextMoves
-      ?.get(move.move)
-      ?.isDeleted == false
+      ?.get(move.move) != null
 
   @Test
   fun importWritesEveryMoveWithTheAuthorMarking() = runTest {

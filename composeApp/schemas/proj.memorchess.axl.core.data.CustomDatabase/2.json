@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "c1951bb8964cf7be3162eea00d8b6136",
+    "identityHash": "5bc6ce4b51763d98a41bc8858747b4c6",
     "entities": [
       {
         "tableName": "NodeEntity",
@@ -180,7 +180,7 @@
       },
       {
         "tableName": "MoveEntity",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
         "fields": [
           {
             "fieldPath": "origin",
@@ -203,12 +203,6 @@
           {
             "fieldPath": "isGood",
             "columnName": "isGood",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "isDeleted",
-            "columnName": "isDeleted",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -244,15 +238,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_destination` ON `${TABLE_NAME}` (`destination`)"
-          },
-          {
-            "name": "index_MoveEntity_isDeleted",
-            "unique": false,
-            "columnNames": [
-              "isDeleted"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
           }
         ]
       },
@@ -754,7 +739,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c1951bb8964cf7be3162eea00d8b6136')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5bc6ce4b51763d98a41bc8858747b4c6')"
     ]
   }
 }

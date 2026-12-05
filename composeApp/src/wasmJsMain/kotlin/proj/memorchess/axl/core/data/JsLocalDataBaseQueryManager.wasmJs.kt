@@ -56,7 +56,6 @@ private external interface JsMoveEntity : JsAny {
   var destination: Uint8Array
   var move: String
   var isGood: Boolean
-  var isDeleted: Boolean
   var createdAt: Double // epoch seconds (Double avoids Long→BigInt)
 }
 
@@ -169,24 +168,18 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     destination = destination.toPositionKey(),
     move = move,
     isGood = isGood,
-    isDeleted = isDeleted,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
   )
 
 private fun JsNodeEntity.toDataNode(
   previousMoves: List<DataMove>,
   nextMoves: List<DataMove>,
-  includeDeletedMoves: Boolean = false,
 ): DataNode {
   val lastReviewSec = lastReview.toLong()
   val firstReviewSec = firstReview.toLong()
   return DataNode(
     positionKey = positionKey.toPositionKey(),
-    previousAndNextMoves =
-      PreviousAndNextMoves(
-        previousMoves.filter { includeDeletedMoves || !it.isDeleted },
-        nextMoves.filter { includeDeletedMoves || !it.isDeleted },
-      ),
+    previousAndNextMoves = PreviousAndNextMoves(previousMoves, nextMoves),
     cardState =
       CardState(
         dueDate = Instant.fromEpochSeconds(dueDate.toLong()),
@@ -261,7 +254,7 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
     step = node.cardState.step
     depth = node.depth
     hasGoodOutgoing =
-      if (node.previousAndNextMoves.nextMoves.values.any { it.isGood == true && !it.isDeleted }) {
+      if (node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }) {
         1
       } else {
         0
@@ -285,7 +278,6 @@ private fun DataMove.toJsMoveEntity(): JsMoveEntity {
     destination = dataMove.destination.toJsKey()
     move = dataMove.move
     isGood = isGoodValue
-    isDeleted = dataMove.isDeleted
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
   }
 }
@@ -536,7 +528,6 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       jsNode.toDataNode(
         previousMoves.map { it.toDataMove() },
         nextMoves.map { it.toDataMove() },
-        includeDeletedMoves = true,
       )
     }
   }
@@ -548,9 +539,16 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   }
 
   /** Writes [move]'s row directly, without queuing an outbox entry. */
-  override suspend fun applyRemoteMove(move: DataMove) {
+  override suspend fun writeDerivedMove(move: DataMove) {
     val database = db()
     database.writeTransaction(MOVES_STORE) { objectStore(MOVES_STORE).put(move.toJsMoveEntity()) }
+  }
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) {
+    val database = db()
+    database.writeTransaction(MOVES_STORE) {
+      objectStore(MOVES_STORE).delete(Key(origin.toJsKey(), destination.toJsKey()))
+    }
   }
 
   override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
@@ -611,7 +609,10 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
-  /** Flips [position]'s row and its [incidentMoves] to deleted, queuing their pending marks. */
+  /**
+   * Flips [position]'s row to deleted, removes its [incidentMoves] and tombstones the manual holds
+   * on their edges, queuing the pending marks.
+   */
   private suspend fun com.juul.indexeddb.WriteTransaction.softDeletePosition(
     position: PositionKey,
     incidentMoves: List<JsMoveEntity>,
@@ -647,9 +648,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       )
     }
     for (move in incidentMoves) {
-      if (move.isDeleted) continue
-      move.isDeleted = true
-      movesStore.put(move)
+      movesStore.delete(Key(move.origin, move.destination))
       putHoldTombstone(
         move.origin.toPositionKey(),
         move.destination.toPositionKey(),
@@ -700,9 +699,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       val moves: List<JsMoveEntity> =
         movesStore.index("origin").getAll(Key(origin.toJsKey())).toList()
       for (m in moves) {
-        if (m.move != move || m.isDeleted) continue
-        m.isDeleted = true
-        movesStore.put(m)
+        if (m.move != move) continue
+        movesStore.delete(Key(m.origin, m.destination))
         putHoldTombstone(
           origin,
           m.destination.toPositionKey(),
@@ -1013,17 +1011,17 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     return result
   }
 
-  /** Destinations of every non-deleted move leaving [origin]. */
+  /** Destinations of every move leaving [origin]. */
   private suspend fun childMoveDestinations(origin: Uint8Array): List<Uint8Array> {
     val database = db()
     return database.transaction(MOVES_STORE) {
       val moves: List<JsMoveEntity> =
         objectStore(MOVES_STORE).index("origin").getAll(Key(origin)).toList()
-      moves.filterNot { it.isDeleted }.map { it.destination }
+      moves.map { it.destination }
     }
   }
 
-  /** True when [child] is a live node reached by at most one non-deleted incoming edge. */
+  /** True when [child] is a live node reached by at most one incoming edge. */
   private suspend fun isLiveSingleParent(child: Uint8Array): Boolean {
     val database = db()
     return database.transaction(NODES_STORE, MOVES_STORE) {
@@ -1033,7 +1031,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       } else {
         val incoming: List<JsMoveEntity> =
           objectStore(MOVES_STORE).index("destination").getAll(Key(child)).toList()
-        incoming.count { !it.isDeleted } <= 1
+        incoming.size <= 1
       }
     }
   }
@@ -1249,7 +1247,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         .filter { !it.isDeleted }
         .mapNotNull { tag ->
           val move = movesStore.get(Key(tag.origin, tag.destination))?.unsafeCast<JsMoveEntity>()
-          if (move == null || move.isDeleted) null
+          if (move == null) null
           else TaggedEdge(tag.origin.toPositionKey(), tag.destination.toPositionKey(), move.move)
         }
     }

@@ -90,6 +90,28 @@ abstract class ManualHoldContract {
   }
 
   @Test
+  fun deletingAMoveRemovesItsRow() = runTest {
+    val manager = freshManager()
+    manager.insertUnheldE4()
+
+    manager.deleteMove(START, "e4", deleter, DeviceSeq(7L), now)
+
+    manager.getPositionIncludingDeleted(START)!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
+  }
+
+  @Test
+  fun removingADerivedMoveQueuesNothing() = runTest {
+    val manager = freshManager()
+    manager.insertUnheldE4()
+    manager.clearDirty(manager.getOutbox())
+
+    manager.removeDerivedMove(START, AFTER_E4)
+
+    manager.getPositionIncludingDeleted(START)!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
+    manager.getOutbox() shouldBe emptyList()
+  }
+
+  @Test
   fun deletingAPositionTombstonesTheHoldsOfItsMoves() = runTest {
     val manager = freshManager()
     manager.insertUnheldE4()

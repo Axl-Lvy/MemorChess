@@ -19,17 +19,18 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   }
 
   override suspend fun getPositionIncludingDeleted(positionKey: PositionKey): DataNode? =
-    database
-      .getNodeEntityDao()
-      .getNodeIncludingDeleted(positionKey.toBytes())
-      ?.toStoredNode(includeDeletedMoves = true)
+    database.getNodeEntityDao().getNodeIncludingDeleted(positionKey.toBytes())?.toStoredNode()
 
   override suspend fun applyRemoteNode(node: DataNode) {
     database.getNodeEntityDao().insertNode(NodeWithMoves.convertToEntity(node).node)
   }
 
-  override suspend fun applyRemoteMove(move: DataMove) {
+  override suspend fun writeDerivedMove(move: DataMove) {
     database.getNodeEntityDao().insertMoves(listOf(MoveEntity.convertToEntity(move)))
+  }
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) {
+    database.getNodeEntityDao().deleteMoveBetween(origin.toBytes(), destination.toBytes())
   }
 
   override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
@@ -68,7 +69,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   ) {
     database
       .getNodeEntityDao()
-      .softDeleteMoveAndMarkDirty(
+      .deleteMoveAndMarkDirty(
         origin.toBytes(),
         move,
         updatedAt,

@@ -3,7 +3,6 @@ package proj.memorchess.axl.core.data
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -80,13 +79,11 @@ class TestInMemoryDatabaseQueryManager {
     database.deletePosition(key2, originDevice = TEST_DEVICE, deviceSeq = DeviceSeq(1L))
     assertNull(database.getPosition(key2))
     // key0 never referenced key2, so its e4 move (to key1) survives the cascade untouched.
-    assertFalse(
-      database.getPosition(key0)!!.previousAndNextMoves.nextMoves.getValue("e4").isDeleted,
-    )
-    // key1 keeps its incoming e4 live but its outgoing e5, which pointed at key2, is tombstoned.
+    assertEquals(setOf("e4"), database.getPosition(key0)!!.previousAndNextMoves.nextMoves.keys)
+    // key1 keeps its incoming e4 but loses its outgoing e5, which pointed at key2.
     val key1Moves = database.getPosition(key1)!!.previousAndNextMoves
-    assertFalse(key1Moves.previousMoves.getValue("e4").isDeleted)
-    assertTrue(key1Moves.nextMoves.getValue("e5").isDeleted)
+    assertEquals(setOf("e4"), key1Moves.previousMoves.keys)
+    assertTrue(key1Moves.nextMoves.isEmpty())
   }
 
   @Test
@@ -111,13 +108,11 @@ class TestInMemoryDatabaseQueryManager {
   }
 
   @Test
-  fun softDeletingAMoveFlagsItOnBothEnds() = runTest {
+  fun deletingAMoveRemovesItFromBothEnds() = runTest {
     val database = seededLine()
     database.deleteMove(key1, "e5", originDevice = TEST_DEVICE, deviceSeq = DeviceSeq(1L))
-    assertTrue(database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5").isDeleted)
-    assertTrue(
-      database.getPosition(key2)!!.previousAndNextMoves.previousMoves.getValue("e5").isDeleted,
-    )
+    assertTrue(database.getPosition(key1)!!.previousAndNextMoves.nextMoves.isEmpty())
+    assertTrue(database.getPosition(key2)!!.previousAndNextMoves.previousMoves.isEmpty())
   }
 
   @Test
@@ -139,12 +134,12 @@ class TestInMemoryDatabaseQueryManager {
     // Only the origin exists; its e4 edge points at a key1 node that was never inserted.
     database.insertNodes(node(key0, previous = listOf(), next = listOf(moveE4)))
     database.deleteMove(key0, "e4", originDevice = TEST_DEVICE, deviceSeq = DeviceSeq(1L))
-    assertTrue(database.getPosition(key0)!!.previousAndNextMoves.nextMoves.getValue("e4").isDeleted)
+    assertTrue(database.getPosition(key0)!!.previousAndNextMoves.nextMoves.isEmpty())
     assertNull(database.getPosition(key1))
   }
 
   @Test
-  fun softDeletingOneOfSeveralMovesKeepsTheOthersLive() = runTest {
+  fun deletingOneOfSeveralMovesKeepsTheOthers() = runTest {
     val keyD4 = keyAfter("d4")
     val moveD4 = DataMove(key0, keyD4, "d4", isGood = true)
     val database = InMemoryDatabaseQueryManager()
@@ -154,13 +149,9 @@ class TestInMemoryDatabaseQueryManager {
       node(keyD4, previous = listOf(moveD4), next = listOf()),
     )
     database.deleteMove(key0, "e4", originDevice = TEST_DEVICE, deviceSeq = DeviceSeq(1L))
-    // d4 stays live. Only the matching e4 is tombstoned, on both of its ends.
-    val originMoves = database.getPosition(key0)!!.previousAndNextMoves.nextMoves
-    assertFalse(originMoves.getValue("d4").isDeleted)
-    assertTrue(originMoves.getValue("e4").isDeleted)
-    assertTrue(
-      database.getPosition(key1)!!.previousAndNextMoves.previousMoves.getValue("e4").isDeleted,
-    )
+    // d4 stays. Only the matching e4 is removed, from both of its ends.
+    assertEquals(setOf("d4"), database.getPosition(key0)!!.previousAndNextMoves.nextMoves.keys)
+    assertTrue(database.getPosition(key1)!!.previousAndNextMoves.previousMoves.isEmpty())
   }
 
   @Test
@@ -706,15 +697,6 @@ class TestInMemoryDatabaseQueryManager {
   }
 
   @Test
-  fun softDeletingAMoveLeavesATombstoneOnTheSurvivingEndpoint() = runTest {
-    val database = seededLine()
-    val stamp = Instant.fromEpochSeconds(999_999)
-    database.deleteMove(key1, "e5", DeviceId("device-a"), DeviceSeq(5L), stamp)
-    val tombstone = database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5")
-    assertTrue(tombstone.isDeleted)
-  }
-
-  @Test
   fun markDirtyThenGetOutboxReturnsTheKey() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val key = DirtyKey.NodeKey(key1)
@@ -838,21 +820,17 @@ class TestInMemoryDatabaseQueryManager {
   }
 
   @Test
-  fun softDeletingAPositionCascadesTheTombstoneToIncidentMovesOnBothEnds() = runTest {
+  fun deletingAPositionRemovesItsIncidentMovesFromTheNeighbours() = runTest {
     val database = seededLine()
     val stamp = Instant.fromEpochSeconds(1_234)
     database.deletePosition(key1, DeviceId("device-a"), DeviceSeq(5L), stamp)
-    // key1's own outgoing e5 and the surviving neighbours' copies of both incident edges are
-    // tombstoned, exactly like Room's softDeleteNode + softDeleteMoveFrom + softDeleteMoveTo.
-    assertTrue(database.getPosition(key0)!!.previousAndNextMoves.nextMoves.getValue("e4").isDeleted)
-    assertTrue(
-      database.getPosition(key2)!!.previousAndNextMoves.previousMoves.getValue("e5").isDeleted,
-    )
+    assertTrue(database.getPosition(key0)!!.previousAndNextMoves.nextMoves.isEmpty())
+    assertTrue(database.getPosition(key2)!!.previousAndNextMoves.previousMoves.isEmpty())
   }
 
   @Test
-  fun deletingMoveThroughTreeStorePersistDoesNotClobberTheTombstoneWrittenByDeleteMove() = runTest {
-    // A tombstone must survive a node persist made from a cache that no longer has the edge.
+  fun aNodePersistAfterDeleteMoveKeepsTheMoveRemoved() = runTest {
+    // The removal must survive a node persist made from a cache that no longer has the edge.
     val database = seededLine()
     database.deleteMove(
       key1,
@@ -864,12 +842,12 @@ class TestInMemoryDatabaseQueryManager {
     // Simulate TreeStore.deleteMove's follow up persistNode(from): the cache no longer has the
     // removed edge, so the re-inserted node's nextMoves is empty.
     database.insertNodes(node(key1, previous = listOf(moveE4), next = listOf()))
-    val tombstone = database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5")
-    assertTrue(tombstone.isDeleted)
+    assertTrue(database.getPosition(key1)!!.previousAndNextMoves.nextMoves.isEmpty())
+    assertTrue(database.getHoldIncludingDeleted(key1, key2)!!.isDeleted)
   }
 
   @Test
-  fun reAddingASoftDeletedMoveRevivesItAsLive() = runTest {
+  fun reAddingADeletedMoveStoresItAgain() = runTest {
     val database = seededLine()
     database.deleteMove(
       key1,
@@ -884,9 +862,7 @@ class TestInMemoryDatabaseQueryManager {
       node(key2, previous = listOf(moveE5), next = listOf()),
     )
 
-    assertTrue(
-      !database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5").isDeleted,
-    )
+    assertEquals(setOf("e5"), database.getPosition(key1)!!.previousAndNextMoves.nextMoves.keys)
   }
 
   @Test

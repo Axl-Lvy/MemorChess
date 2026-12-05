@@ -51,7 +51,7 @@ class TestInMemoryApplyRemote {
   fun applyRemoteNodePreservesExistingMoves() = runTest {
     val db = InMemoryDatabaseQueryManager()
     db.insertNodes(node(AFTER_E4), node(AFTER_E4_E5))
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
@@ -88,7 +88,7 @@ class TestInMemoryApplyRemote {
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
 
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
@@ -107,7 +107,7 @@ class TestInMemoryApplyRemote {
     val db = InMemoryDatabaseQueryManager()
     db.insertNodes(node(AFTER_E4))
 
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_C4,

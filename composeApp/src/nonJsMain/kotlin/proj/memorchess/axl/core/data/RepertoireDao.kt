@@ -68,7 +68,7 @@ interface RepertoireDao {
   @Query(
     "SELECT m.* FROM EdgeRepertoireTagEntity t JOIN MoveEntity m " +
       "ON t.origin = m.origin AND t.destination = m.destination " +
-      "WHERE t.repertoireId = :repertoireId AND t.isDeleted IS FALSE AND m.isDeleted IS FALSE",
+      "WHERE t.repertoireId = :repertoireId AND t.isDeleted IS FALSE",
   )
   suspend fun edgesTaggedWith(repertoireId: String): List<MoveEntity>
 

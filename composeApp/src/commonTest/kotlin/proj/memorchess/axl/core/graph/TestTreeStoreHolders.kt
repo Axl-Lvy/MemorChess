@@ -108,8 +108,7 @@ class TestTreeStoreHolders {
 
     store.install("a", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
 
-    val reinstalled = database.move(start, "e4")
-    reinstalled.isDeleted shouldBe false
+    database.move(start, "e4").isGood shouldBe true
     tombstone.isDeleted shouldBe true
     database.getHoldIncludingDeleted(start, posA) shouldBe tombstone
   }

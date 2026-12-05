@@ -97,7 +97,7 @@ object TestDatabases {
               storedNode.positionKey,
               PreviousAndNextMoves(previousMoves, newMoves),
               CardStateFactory.new(),
-              hasGoodOutgoing = newMoves.any { it.isGood == true && !it.isDeleted },
+              hasGoodOutgoing = newMoves.any { it.isGood == true },
               originDevice = TEST_DEVICE,
               deviceSeq = DeviceSeq(1L),
             )

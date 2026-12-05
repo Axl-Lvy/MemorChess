@@ -61,14 +61,7 @@ class TestDatabaseMigrations {
   @Test
   fun migrationTurnsEveryStampedMoveIntoAHold() {
     val connection = helper.createDatabase(1)
-    for (key in listOf("01", "02", "03", "04", "05")) {
-      connection.execSQL(
-        "INSERT INTO NodeEntity (positionKey, dueDate, lastReview, firstReview, stability, " +
-          "difficulty, reps, lapses, phase, step, depth, hasGoodOutgoing, createdAt, isDeleted, " +
-          "updatedAt, originDevice, deviceSeq) " +
-          "VALUES (x'$key', 0, NULL, NULL, 0.0, 0.0, 0, 0, 'NEW', 0, 0, 0, 0, 0, 0, 'device', 1)",
-      )
-    }
+    insertV1Nodes(connection, "01", "02", "03", "04", "05")
     insertV1Move(connection, "02", ownIsGood = "1", isDeleted = 0, device = "d", seq = 3)
     insertV1Move(connection, "03", ownIsGood = "NULL", isDeleted = 0, device = "d", seq = 4)
     insertV1Move(connection, "04", ownIsGood = "1", isDeleted = 1, device = "d", seq = 5)
@@ -96,6 +89,44 @@ class TestDatabaseMigrations {
     moveColumns.intersect(setOf("ownIsGood", "updatedAt", "originDevice", "deviceSeq")) shouldBe
       emptySet()
     migrated.close()
+  }
+
+  @Test
+  fun migrationDropsDeletedMovesAndKeepsLiveOnes() {
+    val connection = helper.createDatabase(1)
+    insertV1Nodes(connection, "01", "02", "03", "04")
+    insertV1Move(connection, "02", ownIsGood = "1", isDeleted = 0, device = "d", seq = 3)
+    insertV1Move(connection, "03", ownIsGood = "1", isDeleted = 1, device = "d", seq = 4)
+    insertV1Move(connection, "04", ownIsGood = "NULL", isDeleted = 1, device = "", seq = 0)
+    connection.close()
+
+    val migrated = helper.runMigrationsAndValidate(DATABASE_VERSION, ALL_MIGRATIONS)
+
+    migrated.count("MoveEntity") shouldBe 1L
+    migrated.count("ManualHoldEntity") shouldBe 2L
+    val moveColumns = mutableSetOf<String>()
+    migrated.prepare("PRAGMA table_info(MoveEntity)").use {
+      while (it.step()) moveColumns += it.getText(1)
+    }
+    moveColumns.contains("isDeleted") shouldBe false
+    migrated.close()
+  }
+
+  private fun SQLiteConnection.count(table: String): Long =
+    prepare("SELECT COUNT(*) FROM $table").use {
+      it.step()
+      it.getLong(0)
+    }
+
+  private fun insertV1Nodes(connection: SQLiteConnection, vararg keys: String) {
+    for (key in keys) {
+      connection.execSQL(
+        "INSERT INTO NodeEntity (positionKey, dueDate, lastReview, firstReview, stability, " +
+          "difficulty, reps, lapses, phase, step, depth, hasGoodOutgoing, createdAt, isDeleted, " +
+          "updatedAt, originDevice, deviceSeq) " +
+          "VALUES (x'$key', 0, NULL, NULL, 0.0, 0.0, 0, 0, 'NEW', 0, 0, 0, 0, 0, 0, 'device', 1)",
+      )
+    }
   }
 
   private fun insertV1Move(

@@ -90,8 +90,8 @@ class RepertoireMoveExporter(
     return nodes
   }
 
-  /** A saved edge that is not deleted. Explored-only edges have no marking. */
-  private fun Edge.isLive(): Boolean = !isDeleted && isGood != null
+  /** A saved edge. Explored-only edges have no marking. */
+  private fun Edge.isLive(): Boolean = isGood != null
 
   /** The move as the board spells it, or as stored if it cannot be replayed. */
   private fun canonical(edge: Edge): String =

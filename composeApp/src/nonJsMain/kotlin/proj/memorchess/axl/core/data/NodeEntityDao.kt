@@ -70,33 +70,29 @@ interface NodeEntityDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertMoves(items: Collection<MoveEntity>)
 
-  /** Soft deletes a move. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE " +
-      "WHERE isDeleted IS FALSE AND origin = :origin AND move = :move",
-  )
-  suspend fun softDeleteMove(origin: ByteArray, move: String)
+  /** Removes the move [origin] to [destination]. */
+  @Query("DELETE FROM MoveEntity WHERE origin = :origin AND destination = :destination")
+  suspend fun deleteMoveBetween(origin: ByteArray, destination: ByteArray)
 
-  /** Live destination of [origin]/[move], or `null` when missing or already deleted. */
-  @Query(
-    "SELECT destination FROM MoveEntity WHERE isDeleted = 0 AND origin = :origin AND move = :move LIMIT 1",
-  )
-  suspend fun liveMoveDestination(origin: ByteArray, move: String): ByteArray?
+  /** Destination of [origin]/[move], or `null` when missing. */
+  @Query("SELECT destination FROM MoveEntity WHERE origin = :origin AND move = :move LIMIT 1")
+  suspend fun moveDestination(origin: ByteArray, move: String): ByteArray?
 
   /**
-   * Soft deletes [origin]/[move] and queues its edge for push. A no-op when the move is missing or
-   * already deleted. The destination is read before the flip so the outbox names the edge.
+   * Removes [origin]/[move] and tombstones the manual hold on its edge, queued for push. A no-op
+   * when the move is missing. The destination is read before the delete so the outbox names the
+   * edge.
    */
   @Transaction
-  suspend fun softDeleteMoveAndMarkDirty(
+  suspend fun deleteMoveAndMarkDirty(
     origin: ByteArray,
     move: String,
     updatedAt: Instant,
     originDevice: String,
     deviceSeq: Long,
   ) {
-    val destination = liveMoveDestination(origin, move) ?: return
-    softDeleteMove(origin, move)
+    val destination = moveDestination(origin, move) ?: return
+    deleteMoveBetween(origin, destination)
     tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
   }
 
@@ -123,24 +119,13 @@ interface NodeEntityDao {
     )
   }
 
-  /** Every live move leaving or reaching [position]. */
-  @Query(
-    "SELECT * FROM MoveEntity WHERE isDeleted = 0 AND (origin = :position OR destination = :position)",
-  )
-  suspend fun liveMovesTouching(position: ByteArray): List<MoveEntity>
+  /** Every move leaving or reaching [position]. */
+  @Query("SELECT * FROM MoveEntity WHERE origin = :position OR destination = :position")
+  suspend fun movesTouching(position: ByteArray): List<MoveEntity>
 
-  /** Soft deletes every move leaving [origin]. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE " + "WHERE isDeleted IS FALSE AND origin = :origin",
-  )
-  suspend fun softDeleteMoveFrom(origin: ByteArray)
-
-  /** Soft deletes every move arriving at [destination]. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE " +
-      "WHERE isDeleted IS FALSE AND destination = :destination",
-  )
-  suspend fun softDeleteMoveTo(destination: ByteArray)
+  /** Removes every move leaving or reaching [position]. */
+  @Query("DELETE FROM MoveEntity WHERE origin = :position OR destination = :position")
+  suspend fun deleteMovesTouching(position: ByteArray)
 
   @Transaction
   @Query("SELECT * FROM NodeEntity WHERE positionKey = :positionKey AND isDeleted IS FALSE")
@@ -164,8 +149,9 @@ interface NodeEntityDao {
   ): Int
 
   /**
-   * Soft deletes a position and its incident moves, queuing the changes for push. Live incident
-   * edges are read before the flips so the outbox names exactly the edges tombstoned here.
+   * Soft deletes a position, removes its incident moves and tombstones the manual holds on their
+   * edges, queuing the changes for push. Incident edges are read before the delete so the outbox
+   * names exactly the edges tombstoned here.
    */
   @Transaction
   suspend fun softDeletePositionAndMarkDirty(
@@ -175,11 +161,10 @@ interface NodeEntityDao {
     deviceSeq: Long,
   ) {
     val edges =
-      liveMovesTouching(positionKey).map { Triple(it.origin, it.destination, it.move) } +
+      movesTouching(positionKey).map { Triple(it.origin, it.destination, it.move) } +
         getHoldsTouching(positionKey).map { Triple(it.origin, it.destination, it.move) }
     val nodeChanged = softDeleteNode(positionKey, updatedAt, originDevice, deviceSeq) > 0
-    softDeleteMoveFrom(positionKey)
-    softDeleteMoveTo(positionKey)
+    deleteMovesTouching(positionKey)
     if (nodeChanged) markNodePending(positionKey, deviceSeq)
     for ((origin, destination, move) in
       edges.distinctBy { it.first.toList() to it.second.toList() }) {
@@ -369,11 +354,11 @@ interface NodeEntityDao {
   ): List<NodeCardProjection>
 
   /** Destinations of every non deleted move leaving [origin]. */
-  @Query("SELECT destination FROM MoveEntity WHERE isDeleted = 0 AND origin = :origin")
+  @Query("SELECT destination FROM MoveEntity WHERE origin = :origin")
   suspend fun childrenOf(origin: ByteArray): List<ByteArray>
 
   /** Number of non deleted moves arriving at [destination]. */
-  @Query("SELECT COUNT(*) FROM MoveEntity WHERE isDeleted = 0 AND destination = :destination")
+  @Query("SELECT COUNT(*) FROM MoveEntity WHERE destination = :destination")
   suspend fun incomingCount(destination: ByteArray): Int
 
   /** Number of non deleted rows among [positionKeys] that have been reviewed at least once. */

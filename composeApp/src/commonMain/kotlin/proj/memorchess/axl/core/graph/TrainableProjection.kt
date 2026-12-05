@@ -17,7 +17,7 @@ class TrainableProjection(
     val resolved = cache.resolve(origin).node ?: return
     val repertoireIds = mutableSetOf<String>()
     for (edge in resolved.outgoing.values) {
-      if (edge.isGood != true || edge.isDeleted) continue
+      if (edge.isGood != true) continue
       repertoireIds += database.getTags(edge.from, edge.to).map { it.repertoireId }
     }
     database.replaceTrainableRepertoires(origin, repertoireIds, resolved.cardState.lastReview)

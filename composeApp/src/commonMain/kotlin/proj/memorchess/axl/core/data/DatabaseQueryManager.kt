@@ -29,7 +29,10 @@ interface DatabaseQueryManager {
    */
   suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage
 
-  /** Soft deletes a position and its incident moves, leaving sync tombstones. */
+  /**
+   * Soft deletes a position and removes its incident moves. The position and the manual hold of
+   * every incident edge leave sync tombstones.
+   */
   suspend fun deletePosition(
     position: PositionKey,
     originDevice: DeviceId,
@@ -37,7 +40,7 @@ interface DatabaseQueryManager {
     updatedAt: Instant = DateUtil.now(),
   )
 
-  /** Soft deletes a move, leaving a sync tombstone. */
+  /** Removes a move and leaves a manual hold tombstone on its edge for sync. */
   suspend fun deleteMove(
     origin: PositionKey,
     move: String,
@@ -144,10 +147,13 @@ interface DatabaseQueryManager {
   suspend fun applyRemoteNode(node: DataNode)
 
   /**
-   * Writes [move] without queuing an outbox entry: a resolved sync winner, or a move whose derived
-   * marking changed. Silently dropped if an endpoint node does not exist yet, so apply nodes first.
+   * Writes a derived [move] without queuing an outbox entry, since a move row never syncs. Silently
+   * dropped if an endpoint node does not exist yet, so write nodes first.
    */
-  suspend fun applyRemoteMove(move: DataMove)
+  suspend fun writeDerivedMove(move: DataMove)
+
+  /** Removes the derived move from [origin] to [destination], without queuing an outbox entry. */
+  suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey)
 
   /** The live manual hold on the edge from [origin] to [destination], or `null`. */
   suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold?

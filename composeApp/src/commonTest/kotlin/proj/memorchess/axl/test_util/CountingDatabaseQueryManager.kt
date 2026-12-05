@@ -114,7 +114,10 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun applyRemoteNode(node: DataNode) = delegate.applyRemoteNode(node)
 
-  override suspend fun applyRemoteMove(move: DataMove) = delegate.applyRemoteMove(move)
+  override suspend fun writeDerivedMove(move: DataMove) = delegate.writeDerivedMove(move)
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) =
+    delegate.removeDerivedMove(origin, destination)
 
   override suspend fun getRepertoire(id: String): DataRepertoire? = delegate.getRepertoire(id)
 

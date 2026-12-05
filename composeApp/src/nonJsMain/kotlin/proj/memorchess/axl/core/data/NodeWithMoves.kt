@@ -15,13 +15,13 @@ data class NodeWithMoves(
   val previousMoves: List<MoveEntity>,
   @Relation(parentColumn = "positionKey", entityColumn = "origin") val nextMoves: List<MoveEntity>,
 ) {
-  /** Converts to a [DataNode], keeping soft deleted moves only when [includeDeletedMoves]. */
-  fun toStoredNode(includeDeletedMoves: Boolean = false): DataNode {
+  /** Converts to a [DataNode]. */
+  fun toStoredNode(): DataNode {
     return DataNode(
       node.positionKey.toPositionKey(),
       PreviousAndNextMoves(
-        previousMoves.filter { includeDeletedMoves || !it.isDeleted }.map { it.toStoredMove() },
-        nextMoves.filter { includeDeletedMoves || !it.isDeleted }.map { it.toStoredMove() },
+        previousMoves.map { it.toStoredMove() },
+        nextMoves.map { it.toStoredMove() },
       ),
       CardState(
         dueDate = node.dueDate,
@@ -61,9 +61,7 @@ data class NodeWithMoves(
           step = card.step,
           depth = dataNode.depth,
           hasGoodOutgoing =
-            dataNode.previousAndNextMoves.nextMoves.values.any {
-              it.isGood == true && !it.isDeleted
-            },
+            dataNode.previousAndNextMoves.nextMoves.values.any { it.isGood == true },
           createdAt = dataNode.createdAt,
           isDeleted = dataNode.isDeleted,
           updatedAt = dataNode.updatedAt,

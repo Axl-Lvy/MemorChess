@@ -301,44 +301,6 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun deletedMovesExcluded() {
-    val deletedMove =
-      DataMove(
-        startPos,
-        posAfterE4,
-        "e4",
-        isGood = true,
-        isDeleted = true,
-      )
-    val nodes =
-      listOf(
-        DataNode(
-          positionKey = startPos,
-          previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(deletedMove)),
-          cardState = cardState(instant1),
-          depth = 0,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-        DataNode(
-          positionKey = posAfterE4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(deletedMove), emptyList()),
-          cardState = cardState(instant1),
-          depth = 1,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-      )
-
-    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
-
-    val resultStart = result.first { it.positionKey == startPos }
-    resultStart.previousAndNextMoves.nextMoves.size shouldBe 0
-  }
-
-  @Test
   fun complexGraphWithBranchingAndConvergence() {
     val moveE4 = DataMove(startPos, posAfterE4, "e4", isGood = true)
     val moveD4 = DataMove(startPos, posAfterD4, "d4", isGood = true)
@@ -779,44 +741,6 @@ class TestGraphSerializer {
     val expected = GraphSerializer.serialize(emptyList())
 
     val streamed = GraphSerializer.serializeStreaming(3, pageProducer = pagedProducer(emptyList()))
-
-    streamed shouldBe expected
-  }
-
-  @Test
-  fun streamedExportExcludesDeletedNodesAndMoves() = runTest {
-    val deletedMove =
-      DataMove(
-        startPos,
-        posAfterE4,
-        "e4",
-        isGood = true,
-        isDeleted = true,
-      )
-    val nodes =
-      listOf(
-        DataNode(
-          positionKey = startPos,
-          previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(deletedMove)),
-          cardState = cardState(instant1),
-          depth = 0,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-        DataNode(
-          positionKey = posAfterE4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(deletedMove), emptyList()),
-          cardState = cardState(instant1),
-          depth = 1,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-      )
-    val expected = GraphSerializer.serialize(nodes)
-
-    val streamed = GraphSerializer.serializeStreaming(1, pageProducer = pagedProducer(nodes))
 
     streamed shouldBe expected
   }

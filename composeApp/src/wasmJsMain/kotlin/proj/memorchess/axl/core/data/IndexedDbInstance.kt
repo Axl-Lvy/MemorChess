@@ -67,7 +67,6 @@ internal object IndexedDbInstance {
     val movesStore = database.createObjectStore(MOVES_STORE, KeyPath("origin", "destination"))
     movesStore.createIndex("origin", KeyPath("origin"), unique = false)
     movesStore.createIndex("destination", KeyPath("destination"), unique = false)
-    movesStore.createIndex("isDeleted", KeyPath("isDeleted"), unique = false)
 
     database.createObjectStore(EXPLORER_CACHE_STORE, KeyPath("key"))
 

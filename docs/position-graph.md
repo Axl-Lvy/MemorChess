@@ -104,28 +104,30 @@ An exploration move is a move played on the explorer board but not saved. Its `i
 
 ### How a saved move is stored
 
-A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The diagram shows `addMove` for 1.e4 with `isGood = true`:
+A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). The row is derived from the move's holders and never syncs. `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The player's own marking goes to a separate manual hold row (`ManualHoldEntity`), which `TreeStore` writes through [`ManualHoldStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/ManualHoldStore.kt). Only the hold row syncs. The diagram shows `addMove` for 1.e4 with `isGood = true`:
 
 ```mermaid
 sequenceDiagram
     participant TS as TreeStore
+    participant MH as ManualHoldStore
     participant NC as NodeCache
     participant DB as DatabaseQueryManager
     participant TP as TrainableProjection
 
+    TS->>MH: write(start, after 1.e4, e4, good)
+    MH->>DB: insertHold(hold), queues EdgeKey(start, after 1.e4)
     TS->>NC: upsertEdge(start -e4-> after 1.e4)
     TS->>DB: insertNodes(start, with its outgoing move e4)
     TS->>DB: insertNodes(after 1.e4, with its incoming move e4)
-    TS->>DB: markDirty(EdgeKey(start, after 1.e4))
     TS->>TP: recompute(start)
     Note over TS: notifyDirty schedules a sync push
 ```
 
-`recompute(start)` rewrites the [trainable rows](repertoires.md#trainable-positions-per-repertoire) of the start position, because its outgoing moves changed. For an exploration move, `addMove` stops after `upsertEdge`.
+`recompute(start)` rewrites the [trainable rows](repertoires.md#trainable-positions-per-repertoire) of the start position, because its outgoing moves changed. For an exploration move, `addMove` writes no hold and stops after `upsertEdge`.
 
 The database is authoritative, and the cache only holds a working set. A single `addMove` writes through the cache and then persists. Bulk writes (`addMoves`, `install`, and releasing a repertoire's holds) write to the database directly and then invalidate the touched positions in the cache.
 
-Most local writes also queue an outbox entry, so sync can push them later. Derived writes do not: the `hasGoodOutgoing` refresh, the re-marking of moves after holds change, and the local delete of a move that lost its last holder. An install queues its tags and the positions it touches, not the moves, because other devices derive the moves from the tags. See [Sync](sync.md).
+Most local writes also queue an outbox entry, so sync can push them later. Derived writes do not: the `hasGoodOutgoing` refresh, the re-marking of moves after holds change, and the local removal of a move that lost its last holder. An install queues its tags and the positions it touches, not the moves, because other devices derive the moves from the tags. See [Sync](sync.md).
 
 ### Life cycle of a node
 
@@ -147,7 +149,7 @@ stateDiagram-v2
 
 The tombstone stays in the database, so sync can push the delete to other devices. A new marked move to a deleted position stores it again with a new flashcard. Its review history starts over.
 
-The local graph only grows: the client never removes a tombstone. Only `SyncApplier.eraseAll` removes rows, when the player uses "Erase all data" in Settings or the server answers `resync_required`. The server does remove its tombstones. See [Forgetting deletions](sync.md#forgetting-deletions).
+The client never removes a position tombstone or a manual hold tombstone. A move row has no tombstone: deleting a move removes its row, and the tombstone of its manual hold carries the delete to other devices. Only `SyncApplier.eraseAll` removes position and hold rows, when the player uses "Erase all data" in Settings or the server answers `resync_required`. The server does remove its tombstones. See [Forgetting deletions](sync.md#forgetting-deletions).
 
 ## Navigating without loading the whole graph
 

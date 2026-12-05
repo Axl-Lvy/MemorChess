@@ -43,7 +43,7 @@ class TestTreeStoreUninstall {
     getPositionIncludingDeleted(edge.origin)?.previousAndNextMoves?.nextMoves?.get(edge.move)
 
   private suspend fun InMemoryDatabaseQueryManager.isLive(edge: TaggedEdge): Boolean =
-    move(edge)?.isDeleted == false
+    move(edge) != null
 
   private suspend fun installed(
     database: InMemoryDatabaseQueryManager,
@@ -77,9 +77,7 @@ class TestTreeStoreUninstall {
 
     store.uninstall("x")
 
-    val move = database.move(e4)!!
-    move.isDeleted shouldBe false
-    move.isGood shouldBe false
+    database.move(e4)!!.isGood shouldBe false
     database.getHold(start, posB)!!.isGood shouldBe false
   }
 

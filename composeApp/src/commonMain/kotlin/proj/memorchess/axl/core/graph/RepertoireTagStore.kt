@@ -189,16 +189,13 @@ class RepertoireTagStore(
     }
   }
 
-  /** SAN of the stored move from [origin] to [destination], preferring a live one. */
-  private suspend fun storedMove(origin: PositionKey, destination: PositionKey): String? {
-    val candidates =
-      database
-        .getPositionIncludingDeleted(origin)
-        ?.previousAndNextMoves
-        ?.nextMoves
-        ?.values
-        ?.filter { it.destination == destination }
-        .orEmpty()
-    return (candidates.firstOrNull { !it.isDeleted } ?: candidates.firstOrNull())?.move
-  }
+  /** SAN of the stored move from [origin] to [destination], or `null` when there is none. */
+  private suspend fun storedMove(origin: PositionKey, destination: PositionKey): String? =
+    database
+      .getPositionIncludingDeleted(origin)
+      ?.previousAndNextMoves
+      ?.nextMoves
+      ?.values
+      ?.firstOrNull { it.destination == destination }
+      ?.move
 }

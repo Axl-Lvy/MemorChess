@@ -208,10 +208,7 @@ class TreeStore(
     }
   }
 
-  /**
-   * The persisted edge for [move] from [from], live or tombstoned, whose `createdAt` an install
-   * keeps.
-   */
+  /** The persisted edge for [move] from [from], whose `createdAt` an install keeps. */
   private suspend fun priorEdge(from: PositionKey, move: String): Edge? {
     val live = node(from)?.outgoing?.get(move)
     if (live != null && live.isGood != null) return live
@@ -224,7 +221,6 @@ class TreeStore(
       to = stored.destination,
       isGood = stored.isGood,
       createdAt = stored.createdAt,
-      isDeleted = stored.isDeleted,
     )
   }
 
@@ -278,7 +274,7 @@ class TreeStore(
     for (edge in edges) tagStore.untag(edge.origin, edge.destination, repertoireId)
     val plan = cleanup.plan(edges)
     val deleted = plan.moves.map { TaggedEdge(it.origin, it.destination, it.move) }.toSet()
-    for (move in plan.remarked) database.applyRemoteMove(move)
+    for (move in plan.remarked) database.writeDerivedMove(move)
     val now = DateUtil.now()
     for (move in plan.moves) {
       tagStore.tombstoneTags(move.origin, move.destination)
@@ -291,7 +287,7 @@ class TreeStore(
           now,
         )
       } else {
-        database.applyRemoteMove(move.copy(isDeleted = true))
+        database.removeDerivedMove(move.origin, move.destination)
       }
     }
     for (position in plan.positions) {
@@ -322,8 +318,7 @@ class TreeStore(
   /** Re-derives the stored [DataNode.hasGoodOutgoing] of [origin], without an outbox entry. */
   private suspend fun refreshHasGoodOutgoing(origin: PositionKey) {
     val node = database.getPosition(origin) ?: return
-    val recomputed =
-      node.previousAndNextMoves.nextMoves.values.any { it.isGood == true && !it.isDeleted }
+    val recomputed = node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }
     if (recomputed != node.hasGoodOutgoing) {
       database.applyRemoteNode(node.copy(hasGoodOutgoing = recomputed))
     }
@@ -476,16 +471,13 @@ class TreeStore(
       positionKey = positionKey,
       previousAndNextMoves =
         PreviousAndNextMoves(
-          previousMoves =
-            incoming.values.filter { it.isGood != null && !it.isDeleted }.map { it.toDataMove() },
-          nextMoves =
-            outgoing.values.filter { it.isGood != null && !it.isDeleted }.map { it.toDataMove() },
+          previousMoves = incoming.values.filter { it.isGood != null }.map { it.toDataMove() },
+          nextMoves = outgoing.values.filter { it.isGood != null }.map { it.toDataMove() },
         ),
       cardState = cardState,
       depth = depth,
-      hasGoodOutgoing = outgoing.values.any { it.isGood == true && !it.isDeleted },
-      createdAt =
-        incoming.values.filter { !it.isDeleted }.minOfOrNull { it.createdAt } ?: DateUtil.now(),
+      hasGoodOutgoing = outgoing.values.any { it.isGood == true },
+      createdAt = incoming.values.minOfOrNull { it.createdAt } ?: DateUtil.now(),
       updatedAt = DateUtil.now(),
       originDevice = deviceIdentity.originDevice,
       deviceSeq = deviceIdentity.nextDeviceSeq(),
@@ -516,7 +508,6 @@ private fun Edge.toDataMove(): DataMove =
     destination = to,
     move = move,
     isGood = isGood,
-    isDeleted = isDeleted,
     createdAt = createdAt,
   )
 

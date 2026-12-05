@@ -144,7 +144,7 @@ object GraphSerializer {
     indexByKey: Map<PositionKey, Int>,
     updatedAtOf: (DataMove) -> Instant,
   ) {
-    for (dataMove in node.previousAndNextMoves.filterNotDeleted().nextMoves.values) {
+    for (dataMove in node.previousAndNextMoves.nextMoves.values) {
       val destIdx = indexByKey[dataMove.destination] ?: continue
       add(
         Edge(

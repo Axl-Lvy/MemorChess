@@ -145,7 +145,8 @@ class TestTreeStoreSync {
 
   @Test
   fun deleteMoveTombstoneSurvivesTheFollowUpPersistOfTheSurvivingOrigin() = runTest {
-    // A cache that already dropped the edge must not make persistNode(from) erase the tombstone.
+    // A cache that already dropped the edge must not make persistNode(from) erase the hold
+    // tombstone.
     val database = InMemoryDatabaseQueryManager()
     val store = newStore(database)
     store.ensurePosition(START, 0)
@@ -154,7 +155,8 @@ class TestTreeStoreSync {
     store.deleteMove(START, "e4")
 
     val raw = database.getPosition(START)!!
-    assertTrue(raw.previousAndNextMoves.nextMoves.getValue("e4").isDeleted)
+    assertTrue(raw.previousAndNextMoves.nextMoves.isEmpty())
+    assertTrue(database.getHoldIncludingDeleted(START, AFTER_E4)!!.isDeleted)
   }
 
   @Test

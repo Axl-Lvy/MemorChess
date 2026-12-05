@@ -2,6 +2,7 @@ package proj.memorchess.axl.e2e
 
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -232,8 +233,8 @@ class TestMoveHoldersE2e {
       push(token, deviceA)
       pull(token, deviceB, limit = 1)
 
-      deviceB.move(start, "e4")!!.isDeleted shouldBe true
-      deviceB.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceB.move(start, "e4") shouldBe null
+      deviceB.move(afterE4, "e5") shouldBe null
       deviceB.database.getPosition(afterE4) shouldBe null
       deviceB.database.getPosition(afterE5) shouldBe null
       deviceB.database.getRepertoire("london") shouldBe null
@@ -260,10 +261,10 @@ class TestMoveHoldersE2e {
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.isDeleted shouldBe false
+      deviceA.move(start, "e4") shouldNotBe null
       deviceA.database.getHold(start, afterE4)?.isGood shouldBe true
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
-      deviceA.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceA.move(afterE4, "e5") shouldBe null
     }
 
   private companion object {
