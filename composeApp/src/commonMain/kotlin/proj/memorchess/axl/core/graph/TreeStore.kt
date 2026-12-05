@@ -9,6 +9,7 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PruneImpact
 import proj.memorchess.axl.core.data.TaggedEdge
+import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardState
@@ -48,6 +49,14 @@ class TreeStore(
     if (!hit && node != null) prefetcher.warmNeighbors(node)
     return node
   }
+
+  /** The user's live manual hold on the edge from [from] to [to], or `null`. */
+  suspend fun manualHold(from: PositionKey, to: PositionKey): DataManualHold? =
+    holdStore.hold(from, to)
+
+  /** The user's live manual holds on the edges arriving at [position], keyed by their origin. */
+  suspend fun manualHoldsInto(position: PositionKey): Map<PositionKey, DataManualHold> =
+    holdStore.holdsInto(position)
 
   /** The [NodeState] of [positionKey] reached from [arrivedFrom], or [NodeState.UNKNOWN]. */
   suspend fun computeState(positionKey: PositionKey, arrivedFrom: PositionKey?): NodeState =
@@ -161,10 +170,11 @@ class TreeStore(
     val now = DateUtil.now()
     val staging = BatchStaging()
     for (move in moves) {
-      val prior = priorManualHold(move.from, move.move)
+      val prior = priorEdge(move.from, move.move)
+      val hold = holdStore.hold(move.from, move.to)
       val effective =
         effectiveMarking(
-          prior?.ownIsGood,
+          hold?.isGood,
           database.getTags(move.from, move.to).mapNotNull { it.isGood },
         ) ?: continue
       val edge =
@@ -175,8 +185,8 @@ class TreeStore(
           isGood = effective,
           createdAt = prior?.createdAt ?: now,
           updatedAt = prior?.updatedAt ?: now,
-          ownIsGood = prior?.ownIsGood,
-          holdStamp = prior?.holdStamp,
+          ownIsGood = hold?.isGood,
+          holdStamp = hold?.let { WriteStamp(it.originDevice, it.deviceSeq) } ?: prior?.holdStamp,
         )
       staging.upsertEdge(edge, move.fromDepth)
     }
@@ -210,9 +220,10 @@ class TreeStore(
   }
 
   /**
-   * The persisted edge for [move] from [from], live or tombstoned, whose stamps an install keeps.
+   * The persisted edge for [move] from [from], live or tombstoned, whose `createdAt` an install
+   * keeps.
    */
-  private suspend fun priorManualHold(from: PositionKey, move: String): Edge? {
+  private suspend fun priorEdge(from: PositionKey, move: String): Edge? {
     val live = node(from)?.outgoing?.get(move)
     if (live != null && live.isGood != null) return live
     val stored =
@@ -237,7 +248,7 @@ class TreeStore(
       val origin = node(tagged.origin) ?: continue
       val edge = origin.outgoing[tagged.move] ?: continue
       val marking = edge.isGood ?: continue
-      if (edge.ownIsGood != null) continue
+      if (holdStore.hold(edge.from, edge.to) != null) continue
       addMove(edge.from, edge.move, edge.to, marking, origin.depth)
     }
   }
@@ -285,7 +296,7 @@ class TreeStore(
     val now = DateUtil.now()
     for (move in plan.moves) {
       tagStore.tombstoneTags(move.origin, move.destination)
-      if (move.ownIsGood != null) {
+      if (database.getHold(move.origin, move.destination) != null) {
         database.deleteMove(
           move.origin,
           move.move,

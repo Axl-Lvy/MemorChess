@@ -64,8 +64,7 @@ class TestLichessStudyImporter {
 
   @Test
   fun importMergesWithThePersistedGraph() = runTest {
-    val seededNodes = TestDatabases.convertStringMovesToNodes(listOf("e4"))
-    database.insertNodes(*seededNodes.toTypedArray())
+    TestDatabases.seedLine(database, listOf("e4"))
     val importer = importerRespondingPgn("1. e4 e5 *")
 
     val result = importer.import("abcd1234")

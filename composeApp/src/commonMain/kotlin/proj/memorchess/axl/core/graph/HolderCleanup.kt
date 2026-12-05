@@ -37,7 +37,8 @@ class HolderCleanup(private val database: DatabaseQueryManager) {
     private suspend fun consider(candidate: TaggedEdge) {
       if (candidate in deleted || overlay?.added?.contains(candidate) == true) return
       val stored = storedLiveMove(candidate) ?: return
-      val effective = effectiveMarking(stored.ownIsGood, markings(candidate))
+      val own = database.getHold(candidate.origin, candidate.destination)?.isGood
+      val effective = effectiveMarking(own, markings(candidate))
       when (effective) {
         null -> delete(candidate, stored)
         stored.isGood -> Unit

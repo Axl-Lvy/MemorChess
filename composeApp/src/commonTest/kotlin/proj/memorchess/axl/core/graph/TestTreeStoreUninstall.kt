@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.graph
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -138,6 +139,20 @@ class TestTreeStoreUninstall {
         DirtyKey.NodeKey(posB),
         DirtyKey.NodeKey(posC),
       )
+  }
+
+  @Test
+  fun uninstallingTombstonesTheHoldOfAnOrphanedHeldMove() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    installed(database, store, "x", e4.installed(true, 0))
+    store.addMove(posB, "e5", posC, isGood = true, fromDepth = 1)
+    database.clearDirty(database.getOutbox())
+
+    store.uninstall("x")
+
+    database.getHoldIncludingDeleted(posB, posC)!!.isDeleted shouldBe true
+    database.getOutbox().map { it.key } shouldContain DirtyKey.EdgeKey(posB, posC)
   }
 
   @Test

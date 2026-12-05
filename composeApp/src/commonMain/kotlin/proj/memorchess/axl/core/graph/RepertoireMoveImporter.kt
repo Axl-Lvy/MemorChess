@@ -69,7 +69,8 @@ class RepertoireMoveImporter(
           ?: throw PgnImportException("Move ${move.move} from ${move.from} is not connected")
       val existing = treeStore.node(from)?.outgoing?.get(move.move)
       val markings = (tagStore.markings(from, to) - repertoireId).values.filterNotNull()
-      val effective = effectiveMarking(existing?.ownIsGood, markings + move.isGood)
+      val own = treeStore.manualHold(from, to)?.isGood
+      val effective = effectiveMarking(own, markings + move.isGood)
       PlannedMove(
         InstalledMove(
           from = from,

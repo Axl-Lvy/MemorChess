@@ -1,7 +1,9 @@
 package proj.memorchess.axl.test_util
 
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
@@ -60,7 +62,26 @@ object TestDatabases {
     return nodes
   }
 
-  /** Merges databases into one, unioning the moves of positions they share. */
+  /** Stores the line [moves] in [database], with a manual hold on every move. */
+  suspend fun seedLine(database: DatabaseQueryManager, moves: List<String>) {
+    val nodes = convertStringMovesToNodes(moves)
+    database.insertNodes(*nodes.toTypedArray())
+    for (move in nodes.flatMap { it.previousAndNextMoves.nextMoves.values }) {
+      database.applyRemoteHold(
+        DataManualHold(
+          origin = move.origin,
+          destination = move.destination,
+          move = move.move,
+          isGood = true,
+          updatedAt = move.updatedAt,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        ),
+      )
+    }
+  }
+
+  /** Merges databases into one, unioning the moves of positions they share and their holds. */
   suspend fun merge(vararg databases: InMemoryDatabaseQueryManager): InMemoryDatabaseQueryManager {
     val mergedNodes = mutableMapOf<PositionKey, DataNode>()
     for (database in databases) {
@@ -87,13 +108,18 @@ object TestDatabases {
     }
     val merged = InMemoryDatabaseQueryManager()
     merged.insertNodes(*mergedNodes.values.toTypedArray())
+    for (database in databases) {
+      for (node in mergedNodes.values) {
+        for (hold in database.getHoldsTouching(node.positionKey)) merged.applyRemoteHold(hold)
+      }
+    }
     return merged
   }
 
   /** Builds a database holding the single line described by [moves]. */
   private suspend fun fromMoves(moves: List<String>): InMemoryDatabaseQueryManager {
     val database = InMemoryDatabaseQueryManager()
-    database.insertNodes(*convertStringMovesToNodes(moves).toTypedArray())
+    seedLine(database, moves)
     return database
   }
 }
