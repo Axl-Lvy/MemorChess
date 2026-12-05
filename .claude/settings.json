@@ -1,4 +1,7 @@
 {
+  "env": {
+    "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1"
+  },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true
   },
