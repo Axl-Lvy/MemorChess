@@ -43,8 +43,6 @@ object TestDatabases {
           engine.toPositionKey(),
           move,
           true,
-          ownIsGood = true,
-          holdStamp = null,
         )
       val node =
         DataNode(
@@ -73,7 +71,7 @@ object TestDatabases {
           destination = move.destination,
           move = move.move,
           isGood = true,
-          updatedAt = move.updatedAt,
+          updatedAt = move.createdAt,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         ),

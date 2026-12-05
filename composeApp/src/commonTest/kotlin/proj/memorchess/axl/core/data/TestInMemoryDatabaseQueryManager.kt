@@ -27,8 +27,8 @@ class TestInMemoryDatabaseQueryManager {
   private val key0 = keyAfter()
   private val key1 = keyAfter("e4")
   private val key2 = keyAfter("e4", "e5")
-  private val moveE4 = DataMove(key0, key1, "e4", isGood = true, holdStamp = null)
-  private val moveE5 = DataMove(key1, key2, "e5", isGood = true, holdStamp = null)
+  private val moveE4 = DataMove(key0, key1, "e4", isGood = true)
+  private val moveE5 = DataMove(key1, key2, "e5", isGood = true)
 
   private fun keyAfter(vararg moves: String): PositionKey {
     val engine = GameEngine()
@@ -146,7 +146,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun softDeletingOneOfSeveralMovesKeepsTheOthersLive() = runTest {
     val keyD4 = keyAfter("d4")
-    val moveD4 = DataMove(key0, keyD4, "d4", isGood = true, holdStamp = null)
+    val moveD4 = DataMove(key0, keyD4, "d4", isGood = true)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       node(key0, previous = listOf(), next = listOf(moveE4, moveD4)),
@@ -168,33 +168,6 @@ class TestInMemoryDatabaseQueryManager {
     val database = seededLine()
     database.eraseAll()
     assertTrue(drainAllNodes(database).isEmpty())
-  }
-
-  @Test
-  fun lastUpdateIsNullWhenEmpty() = runTest {
-    assertNull(InMemoryDatabaseQueryManager().getLastUpdate())
-  }
-
-  @Test
-  fun lastUpdateIsTheLatestOfNodesAndMoves() = runTest {
-    val database = InMemoryDatabaseQueryManager()
-    val moveStamp = Instant.fromEpochSeconds(500)
-    val nodeStamp = Instant.fromEpochSeconds(200)
-    val recentMove =
-      DataMove(key0, key1, "e4", isGood = true, updatedAt = moveStamp, holdStamp = null)
-    database.insertNodes(
-      node(key0, previous = listOf(), next = listOf(recentMove), updatedAt = nodeStamp),
-    )
-    // The move is newer than its node, so it drives the aggregate.
-    assertEquals(moveStamp, database.getLastUpdate())
-  }
-
-  @Test
-  fun lastUpdateFallsBackToNodeStampWhenItIsLatest() = runTest {
-    val database = InMemoryDatabaseQueryManager()
-    val nodeStamp = Instant.fromEpochSeconds(900)
-    database.insertNodes(node(key0, previous = listOf(), next = listOf(), updatedAt = nodeStamp))
-    assertEquals(nodeStamp, database.getLastUpdate())
   }
 
   private val now = Instant.fromEpochSeconds(1_000)
@@ -463,7 +436,7 @@ class TestInMemoryDatabaseQueryManager {
     // key0 -e4-> key1 -e5-> key2, plus a second parent posB -d4-> key2. Deleting key0's subtree
     // would keep key2 (reachable through posB), so it is not counted.
     val posB = keyAfter("d4")
-    val d4 = DataMove(posB, key2, "d4", isGood = true, holdStamp = null)
+    val d4 = DataMove(posB, key2, "d4", isGood = true)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       countNode(key0, previous = listOf(), next = listOf(moveE4)),
@@ -558,7 +531,7 @@ class TestInMemoryDatabaseQueryManager {
   fun pruneImpactIgnoresAReviewedConvergentPosition() = runTest {
     // key2 is reachable through posB as well, so a delete from key0 keeps it and its history.
     val posB = keyAfter("d4")
-    val d4 = DataMove(posB, key2, "d4", isGood = true, holdStamp = null)
+    val d4 = DataMove(posB, key2, "d4", isGood = true)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       countNode(key0, previous = listOf(), next = listOf(moveE4)),
@@ -703,8 +676,7 @@ class TestInMemoryDatabaseQueryManager {
   fun pruneImpactIsCappedAtTheRequestedBound() = runTest {
     // A linear chain of 10 nodes: key_0 -> key_1 -> ... -> key_9.
     val keys = (0 until 10).map { key("chain$it x K") }
-    val moves =
-      (0 until 9).map { DataMove(keys[it], keys[it + 1], "m$it", isGood = true, holdStamp = null) }
+    val moves = (0 until 9).map { DataMove(keys[it], keys[it + 1], "m$it", isGood = true) }
     val database = InMemoryDatabaseQueryManager()
     val nodes = keys.mapIndexed { index, key ->
       val incoming = if (index == 0) emptyList() else listOf(moves[index - 1])
@@ -730,19 +702,16 @@ class TestInMemoryDatabaseQueryManager {
     // Strictly later than the fixture's default now, so it is the provable new maximum.
     val stamp = proj.memorchess.axl.core.date.DateUtil.now() + kotlin.time.Duration.parse("P365D")
     database.deletePosition(key1, DeviceId("device-a"), DeviceSeq(5L), stamp)
-    assertEquals(stamp, database.getLastUpdate())
+    assertEquals(stamp, database.getPositionIncludingDeleted(key1)!!.updatedAt)
   }
 
   @Test
-  fun softDeletingAMoveStampsOriginDeviceAndDeviceSeqOnTheSurvivingEndpoint() = runTest {
+  fun softDeletingAMoveLeavesATombstoneOnTheSurvivingEndpoint() = runTest {
     val database = seededLine()
     val stamp = Instant.fromEpochSeconds(999_999)
     database.deleteMove(key1, "e5", DeviceId("device-a"), DeviceSeq(5L), stamp)
     val tombstone = database.getPosition(key1)!!.previousAndNextMoves.nextMoves.getValue("e5")
     assertTrue(tombstone.isDeleted)
-    assertEquals(DeviceId("device-a"), tombstone.holdStamp?.originDevice)
-    assertEquals(DeviceSeq(5L), tombstone.holdStamp?.deviceSeq)
-    assertEquals(stamp, tombstone.updatedAt)
   }
 
   @Test

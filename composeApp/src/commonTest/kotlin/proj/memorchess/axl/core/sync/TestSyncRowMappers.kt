@@ -5,10 +5,8 @@ import kotlin.test.Test
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataManualHold
-import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -70,130 +68,6 @@ class TestSyncRowMappers {
     roundTripped.cardState shouldBe node.cardState
     row.positionKey shouldBe START
     row.phase shouldBe "REVIEW"
-  }
-
-  @Test
-  fun dataMoveRoundTripsThroughEdgeSyncRow() {
-    val move =
-      DataMove(
-        origin = AFTER_E4,
-        destination = AFTER_E4_E5,
-        move = "e4",
-        isGood = true,
-        ownIsGood = true,
-        isDeleted = false,
-        updatedAt = now,
-        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
-      )
-
-    val row = move.toEdgeSyncRow()!!
-    val roundTripped = row.toDataMove()
-
-    // DataMove.equals() deliberately excludes holdStamp/updatedAt/createdAt.
-    roundTripped shouldBe move
-    roundTripped.holdStamp shouldBe move.holdStamp
-    roundTripped.updatedAt shouldBe move.updatedAt
-    row.origin shouldBe AFTER_E4
-  }
-
-  @Test
-  fun aMoveNeverHeldManuallyHasNoEdgeSyncRow() {
-    val move =
-      DataMove(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = true,
-        holdStamp = null,
-      )
-
-    move.toEdgeSyncRow() shouldBe null
-  }
-
-  @Test
-  fun aMoveWithAHoldStampMapsItsStamp() {
-    val move =
-      DataMove(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = true,
-        ownIsGood = true,
-        holdStamp = WriteStamp(TEST_DEVICE, DeviceSeq(3L)),
-      )
-
-    val row = move.toEdgeSyncRow()!!
-
-    row.originDevice shouldBe TEST_DEVICE
-    row.deviceSeq shouldBe DeviceSeq(3L)
-  }
-
-  @Test
-  fun aPulledEdgeRowRebuildsTheHoldStamp() {
-    val row =
-      EdgeSyncRow(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = true,
-        isDeleted = false,
-        now,
-        DeviceId("device-2"),
-        DeviceSeq(8L),
-      )
-
-    row.toDataMove().holdStamp shouldBe WriteStamp(DeviceId("device-2"), DeviceSeq(8L))
-  }
-
-  @Test
-  fun anEdgeSyncRowCarriesTheOwnMarkingNotTheEffectiveOne() {
-    val move =
-      DataMove(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = true,
-        ownIsGood = false,
-        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
-      )
-
-    val row = move.toEdgeSyncRow()!!
-
-    row.isGood shouldBe false
-    row.isDeleted shouldBe false
-  }
-
-  @Test
-  fun aMoveWhoseManualHoldWasRemovedMapsToATombstone() {
-    val move =
-      DataMove(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = true,
-        ownIsGood = null,
-        holdStamp = WriteStamp(DeviceId("device-1"), DeviceSeq(3L)),
-      )
-
-    move.toEdgeSyncRow()!!.isDeleted shouldBe true
-  }
-
-  @Test
-  fun aPulledManualHoldBecomesTheOwnMarking() {
-    val row =
-      EdgeSyncRow(
-        AFTER_E4,
-        AFTER_E4_E5,
-        "e4",
-        isGood = false,
-        isDeleted = false,
-        now,
-        DeviceId("device-1"),
-        DeviceSeq(3L),
-      )
-
-    row.toDataMove().ownIsGood shouldBe false
-    row.copy(isDeleted = true).toDataMove().ownIsGood shouldBe null
   }
 
   @Test

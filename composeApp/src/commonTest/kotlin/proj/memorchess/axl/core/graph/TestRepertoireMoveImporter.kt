@@ -106,9 +106,7 @@ class TestRepertoireMoveImporter {
 
     importer.import(listOf(e4), repertoireId = "a")
 
-    assertNull(
-      database.getPosition(e4.from)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
-    )
+    assertNull(database.getHold(e4.from, e4.to))
   }
 
   @Test

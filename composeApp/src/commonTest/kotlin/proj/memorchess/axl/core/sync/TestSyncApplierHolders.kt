@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
@@ -92,7 +91,7 @@ class TestSyncApplierHolders {
 
     val move = database.move()!!
     move.isGood shouldBe false
-    move.ownIsGood shouldBe null
+    database.getHold(origin, destination)?.isGood shouldBe null
     move.isDeleted shouldBe false
   }
 
@@ -138,7 +137,7 @@ class TestSyncApplierHolders {
     applier.applyHold(edge(isGood = false))
 
     database.move()!!.isGood shouldBe false
-    database.move()!!.ownIsGood shouldBe false
+    database.getHold(origin, destination)?.isGood shouldBe false
   }
 
   @Test
@@ -152,7 +151,7 @@ class TestSyncApplierHolders {
     val move = database.move()!!
     move.isDeleted shouldBe false
     move.isGood shouldBe true
-    move.ownIsGood shouldBe null
+    database.getHold(origin, destination)?.isGood shouldBe null
   }
 
   @Test
@@ -168,7 +167,7 @@ class TestSyncApplierHolders {
     val outcome = applier.applyHold(edge(isGood = false))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.move()!!.ownIsGood shouldBe false
+    database.getHold(origin, destination)?.isGood shouldBe false
     database.move()!!.isGood shouldBe false
   }
 
@@ -181,14 +180,15 @@ class TestSyncApplierHolders {
       "a",
       listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
     )
-    database.move()!!.holdStamp shouldBe null
+    database.getHold(origin, destination) shouldBe null
 
     // The pulled hold is older than the local install, so only the absent local stamp lets it win.
     val outcome = applier.applyHold(edge(isGood = false, seq = 4L))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.move()!!.ownIsGood shouldBe false
-    database.move()!!.holdStamp shouldBe WriteStamp(DeviceId("remote"), DeviceSeq(4L))
+    database.getHold(origin, destination)?.isGood shouldBe false
+    database.getHold(origin, destination)!!.originDevice shouldBe DeviceId("remote")
+    database.getHold(origin, destination)!!.deviceSeq shouldBe DeviceSeq(4L)
   }
 
   @Test

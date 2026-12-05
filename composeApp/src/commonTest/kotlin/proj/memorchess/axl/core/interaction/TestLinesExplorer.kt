@@ -457,6 +457,10 @@ class TestLinesExplorer : TestWithKoin() {
       .nextMoves
       .getValue(sans.last())
 
+  /** The marking of the user's manual hold on the move that ends [sans], or `null` without one. */
+  private suspend fun ownMarking(vararg sans: String): Boolean? =
+    database.getHold(keyAfter(*sans.dropLast(1).toTypedArray()), keyAfter(*sans))?.isGood
+
   @Test
   fun replayingAnInstalledMoveHoldsNothing() = test {
     treeStore.install("london", listOf(installed(true, "e4")))
@@ -465,7 +469,7 @@ class TestLinesExplorer : TestWithKoin() {
 
     interactionsManager.playMove("e4")
 
-    assertEquals(null, storedMove("e4").ownIsGood)
+    assertEquals(null, ownMarking("e4"))
     assertTrue(database.getOutbox().none { it.key is DirtyKey.EdgeKey })
   }
 
@@ -487,10 +491,10 @@ class TestLinesExplorer : TestWithKoin() {
 
     interactionsManager.save()
 
-    assertEquals(true, storedMove("e4").ownIsGood)
-    assertEquals(true, storedMove("e4", "e5").ownIsGood)
-    assertEquals(true, storedMove("e4", "e5", "Nf3").ownIsGood)
-    assertEquals(true, storedMove("e4", "e5", "Nf3", "Nc6").ownIsGood)
+    assertEquals(true, ownMarking("e4"))
+    assertEquals(true, ownMarking("e4", "e5"))
+    assertEquals(true, ownMarking("e4", "e5", "Nf3"))
+    assertEquals(true, ownMarking("e4", "e5", "Nf3", "Nc6"))
   }
 
   @Test
@@ -512,9 +516,9 @@ class TestLinesExplorer : TestWithKoin() {
     interactionsManager.save()
 
     val transposition = storedMove("d4", "d5", "Nf3")
-    assertEquals(null, transposition.ownIsGood)
+    assertEquals(null, ownMarking("d4", "d5", "Nf3"))
     assertEquals(false, transposition.isGood)
-    assertEquals(true, storedMove("Nf3", "d5", "d4").ownIsGood)
+    assertEquals(true, ownMarking("Nf3", "d5", "d4"))
   }
 
   @Test
@@ -534,7 +538,7 @@ class TestLinesExplorer : TestWithKoin() {
 
     explorer.save()
 
-    assertEquals(true, storedMove("d4", "d5", "Nf3").ownIsGood)
+    assertEquals(true, ownMarking("d4", "d5", "Nf3"))
   }
 
   @Test
@@ -547,9 +551,9 @@ class TestLinesExplorer : TestWithKoin() {
 
     explorer.save()
 
-    assertEquals(true, storedMove("e4").ownIsGood)
-    assertEquals(false, storedMove("e4", "e5").ownIsGood)
-    assertEquals(true, storedMove("e4", "e5", "Nf3").ownIsGood)
+    assertEquals(true, ownMarking("e4"))
+    assertEquals(false, ownMarking("e4", "e5"))
+    assertEquals(true, ownMarking("e4", "e5", "Nf3"))
   }
 
   @Test

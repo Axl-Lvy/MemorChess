@@ -57,8 +57,6 @@ class TestInMemoryApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -96,8 +94,6 @@ class TestInMemoryApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -117,8 +113,6 @@ class TestInMemoryApplyRemote {
         AFTER_C4,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 

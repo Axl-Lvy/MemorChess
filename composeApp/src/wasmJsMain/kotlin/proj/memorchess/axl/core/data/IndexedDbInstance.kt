@@ -68,7 +68,6 @@ internal object IndexedDbInstance {
     movesStore.createIndex("origin", KeyPath("origin"), unique = false)
     movesStore.createIndex("destination", KeyPath("destination"), unique = false)
     movesStore.createIndex("isDeleted", KeyPath("isDeleted"), unique = false)
-    movesStore.createIndex("updatedAt", KeyPath("updatedAt"), unique = false)
 
     database.createObjectStore(EXPLORER_CACHE_STORE, KeyPath("key"))
 

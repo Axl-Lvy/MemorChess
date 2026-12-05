@@ -72,8 +72,6 @@ class TestIndexedDbApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -91,7 +89,7 @@ class TestIndexedDbApplyRemote {
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
-      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+      DataMove(origin, destination, "e4", isGood = true),
     )
     db.insertTag(
       DataEdgeRepertoireTag(
@@ -116,7 +114,7 @@ class TestIndexedDbApplyRemote {
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
     db.applyRemoteMove(
-      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+      DataMove(origin, destination, "e4", isGood = true),
     )
     db.insertTag(
       DataEdgeRepertoireTag(
@@ -134,7 +132,7 @@ class TestIndexedDbApplyRemote {
   }
 
   @Test
-  fun aMoveKeepsItsOwnAndEffectiveMarkings() = runTest {
+  fun aMoveKeepsItsEffectiveMarking() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))
@@ -145,20 +143,16 @@ class TestIndexedDbApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        ownIsGood = null,
-        updatedAt = now,
-        holdStamp = null,
       )
 
     db.applyRemoteMove(move)
 
     val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isGood shouldBe true
-    stored.ownIsGood shouldBe null
   }
 
   @Test
-  fun aSoftDeletedMoveLosesItsManualHold() = runTest {
+  fun aDeletedMoveStaysAsATombstone() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))
@@ -169,9 +163,6 @@ class TestIndexedDbApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        ownIsGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -180,7 +171,6 @@ class TestIndexedDbApplyRemote {
     val stored =
       db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isDeleted shouldBe true
-    stored.ownIsGood shouldBe null
   }
 
   @Test

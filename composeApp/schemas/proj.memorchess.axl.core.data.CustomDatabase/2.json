@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "7f613a07d55feb35be729ea52765fcb1",
+    "identityHash": "c1951bb8964cf7be3162eea00d8b6136",
     "entities": [
       {
         "tableName": "NodeEntity",
@@ -180,7 +180,7 @@
       },
       {
         "tableName": "MoveEntity",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER NOT NULL, `ownIsGood` INTEGER, `isDeleted` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, `deviceSeq` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`origin` BLOB NOT NULL, `destination` BLOB NOT NULL, `move` TEXT NOT NULL, `isGood` INTEGER NOT NULL, `isDeleted` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`origin`, `destination`))",
         "fields": [
           {
             "fieldPath": "origin",
@@ -207,11 +207,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "ownIsGood",
-            "columnName": "ownIsGood",
-            "affinity": "INTEGER"
-          },
-          {
             "fieldPath": "isDeleted",
             "columnName": "isDeleted",
             "affinity": "INTEGER",
@@ -220,24 +215,6 @@
           {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updatedAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "originDevice",
-            "columnName": "originDevice",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "deviceSeq",
-            "columnName": "deviceSeq",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -276,15 +253,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_isDeleted` ON `${TABLE_NAME}` (`isDeleted`)"
-          },
-          {
-            "name": "index_MoveEntity_updatedAt",
-            "unique": false,
-            "columnNames": [
-              "updatedAt"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_MoveEntity_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
           }
         ]
       },
@@ -786,7 +754,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7f613a07d55feb35be729ea52765fcb1')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c1951bb8964cf7be3162eea00d8b6136')"
     ]
   }
 }

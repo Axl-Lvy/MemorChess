@@ -60,8 +60,6 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun insertNodes(vararg positions: DataNode) = delegate.insertNodes(*positions)
 
-  override suspend fun getLastUpdate(): Instant? = delegate.getLastUpdate()
-
   override suspend fun nextReadyLearningCard(
     now: Instant,
     repertoireId: String?,

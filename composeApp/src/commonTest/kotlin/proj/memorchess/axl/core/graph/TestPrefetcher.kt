@@ -35,8 +35,6 @@ class TestPrefetcher {
       to = to,
       isGood = true,
       createdAt = now,
-      updatedAt = now,
-      holdStamp = null,
     )
 
   private fun emptyRow(positionKey: PositionKey) =
@@ -114,7 +112,7 @@ class TestPrefetcher {
               child,
               PreviousAndNextMoves(
                 emptyList(),
-                listOf(DataMove(child, grandchild, "e5", isGood = true, holdStamp = null)),
+                listOf(DataMove(child, grandchild, "e5", isGood = true)),
               ),
               CardStateFactory.new(),
               1,

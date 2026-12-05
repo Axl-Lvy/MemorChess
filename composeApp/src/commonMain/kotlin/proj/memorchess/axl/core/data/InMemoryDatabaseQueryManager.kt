@@ -246,13 +246,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     originDevice: DeviceId,
     deviceSeq: DeviceSeq,
     updatedAt: Instant,
-  ): DataMove =
-    copy(
-      isDeleted = true,
-      ownIsGood = null,
-      updatedAt = updatedAt,
-      holdStamp = WriteStamp(originDevice, deviceSeq),
-    )
+  ): DataMove = copy(isDeleted = true)
 
   override suspend fun deleteMove(
     origin: PositionKey,
@@ -292,14 +286,6 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     holds.clear()
     trainable.clear()
   }
-
-  override suspend fun getLastUpdate(): Instant? =
-    nodes.values
-      .flatMap { node ->
-        val moves = node.previousAndNextMoves
-        listOf(node.updatedAt) + (moves.previousMoves + moves.nextMoves).values.map { it.updatedAt }
-      }
-      .maxOrNull()
 
   /** Live, non deleted nodes. */
   private fun live(): List<DataNode> = nodes.values.filter { !it.isDeleted }

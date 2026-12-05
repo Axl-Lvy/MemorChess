@@ -50,10 +50,7 @@ class TestPgnImporter {
     val summary = importer.import(PgnParser.parse("1. e4 *"), perspective = Player.WHITE)
 
     assertEquals(1, summary.movesAdded)
-    assertEquals(
-      true,
-      database.getPosition(keyAfter())!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
-    )
+    assertEquals(true, database.getHold(keyAfter(), keyAfter("e4"))?.isGood)
   }
 
   @Test

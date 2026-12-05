@@ -72,8 +72,6 @@ abstract class ManualHoldContract {
         "e4",
         isGood = true,
         createdAt = now,
-        updatedAt = now,
-        holdStamp = null,
       )
     insertNodes(node(START, next = listOf(move)), node(AFTER_E4, previous = listOf(move)))
   }

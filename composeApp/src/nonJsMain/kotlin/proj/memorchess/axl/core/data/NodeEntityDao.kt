@@ -70,18 +70,12 @@ interface NodeEntityDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertMoves(items: Collection<MoveEntity>)
 
-  /** Soft deletes a move, stamping its sync fields. */
+  /** Soft deletes a move. */
   @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
+    "UPDATE MoveEntity SET isDeleted = TRUE " +
       "WHERE isDeleted IS FALSE AND origin = :origin AND move = :move",
   )
-  suspend fun softDeleteMove(
-    origin: ByteArray,
-    move: String,
-    updatedAt: Instant,
-    originDevice: String,
-    deviceSeq: Long,
-  )
+  suspend fun softDeleteMove(origin: ByteArray, move: String)
 
   /** Live destination of [origin]/[move], or `null` when missing or already deleted. */
   @Query(
@@ -102,7 +96,7 @@ interface NodeEntityDao {
     deviceSeq: Long,
   ) {
     val destination = liveMoveDestination(origin, move) ?: return
-    softDeleteMove(origin, move, updatedAt, originDevice, deviceSeq)
+    softDeleteMove(origin, move)
     tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
   }
 
@@ -135,29 +129,18 @@ interface NodeEntityDao {
   )
   suspend fun liveMovesTouching(position: ByteArray): List<MoveEntity>
 
-  /** Soft deletes every move leaving [origin], stamping the sync fields. */
+  /** Soft deletes every move leaving [origin]. */
   @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
-      "WHERE isDeleted IS FALSE AND origin = :origin",
+    "UPDATE MoveEntity SET isDeleted = TRUE " + "WHERE isDeleted IS FALSE AND origin = :origin",
   )
-  suspend fun softDeleteMoveFrom(
-    origin: ByteArray,
-    updatedAt: Instant,
-    originDevice: String,
-    deviceSeq: Long,
-  )
+  suspend fun softDeleteMoveFrom(origin: ByteArray)
 
-  /** Soft deletes every move arriving at [destination], stamping the sync fields. */
+  /** Soft deletes every move arriving at [destination]. */
   @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
+    "UPDATE MoveEntity SET isDeleted = TRUE " +
       "WHERE isDeleted IS FALSE AND destination = :destination",
   )
-  suspend fun softDeleteMoveTo(
-    destination: ByteArray,
-    updatedAt: Instant,
-    originDevice: String,
-    deviceSeq: Long,
-  )
+  suspend fun softDeleteMoveTo(destination: ByteArray)
 
   @Transaction
   @Query("SELECT * FROM NodeEntity WHERE positionKey = :positionKey AND isDeleted IS FALSE")
@@ -195,8 +178,8 @@ interface NodeEntityDao {
       liveMovesTouching(positionKey).map { Triple(it.origin, it.destination, it.move) } +
         getHoldsTouching(positionKey).map { Triple(it.origin, it.destination, it.move) }
     val nodeChanged = softDeleteNode(positionKey, updatedAt, originDevice, deviceSeq) > 0
-    softDeleteMoveFrom(positionKey, updatedAt, originDevice, deviceSeq)
-    softDeleteMoveTo(positionKey, updatedAt, originDevice, deviceSeq)
+    softDeleteMoveFrom(positionKey)
+    softDeleteMoveTo(positionKey)
     if (nodeChanged) markNodePending(positionKey, deviceSeq)
     for ((origin, destination, move) in
       edges.distinctBy { it.first.toList() to it.second.toList() }) {
@@ -222,10 +205,6 @@ interface NodeEntityDao {
       "ORDER BY positionKey ASC LIMIT :limit",
   )
   suspend fun getNodesPageAfter(cursor: ByteArray, limit: Int): List<NodeWithMoves>
-
-  @Query("SELECT MAX(updatedAt) FROM NodeEntity") suspend fun getLastNodeUpdate(): Instant?
-
-  @Query("SELECT MAX(updatedAt) FROM MoveEntity") suspend fun getLastMoveUpdate(): Instant?
 
   /**
    * Next learning card due on or before [now], earliest first. When [lastReviewedSince] is not

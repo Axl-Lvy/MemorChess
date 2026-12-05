@@ -1,14 +1,12 @@
 package proj.memorchess.axl.core.graph
 
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -33,7 +31,7 @@ class TestTreeStoreHolders {
     store.install("a", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
 
     database.move(start, "e4").isGood shouldBe true
-    database.move(start, "e4").ownIsGood shouldBe null
+    database.getHold(start, posA)?.isGood shouldBe null
   }
 
   @Test
@@ -56,7 +54,7 @@ class TestTreeStoreHolders {
     store.install("a", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
 
     database.move(start, "e4").isGood shouldBe false
-    database.move(start, "e4").ownIsGood shouldBe false
+    database.getHold(start, posA)?.isGood shouldBe false
   }
 
   @Test
@@ -66,7 +64,7 @@ class TestTreeStoreHolders {
 
     store.addMove(start, "e4", posA, isGood = true, fromDepth = 0)
 
-    database.move(start, "e4").ownIsGood shouldBe true
+    database.getHold(start, posA)?.isGood shouldBe true
   }
 
   @Test
@@ -78,7 +76,7 @@ class TestTreeStoreHolders {
 
     store.holdManually(tagStore.edgesTaggedWith("a"))
 
-    database.move(start, "e4").ownIsGood shouldBe false
+    database.getHold(start, posA)?.isGood shouldBe false
   }
 
   @Test
@@ -95,8 +93,8 @@ class TestTreeStoreHolders {
 
     store.fork("a", "b", "B", color = null)
 
-    database.move(start, "e4").ownIsGood shouldBe true
-    database.move(posA, "e5").ownIsGood shouldBe false
+    database.getHold(start, posA)?.isGood shouldBe true
+    database.getHold(posA, posB)?.isGood shouldBe false
     database.getTags(start, posA).single { it.repertoireId == "b" }.isGood shouldBe null
   }
 
@@ -106,19 +104,18 @@ class TestTreeStoreHolders {
     val store = testTreeStore(database)
     store.addMove(start, "e4", posA, isGood = true, fromDepth = 0)
     store.deleteMove(start, "e4")
-    val tombstone = database.move(start, "e4")
+    val tombstone = database.getHoldIncludingDeleted(start, posA)!!
 
     store.install("a", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
 
     val reinstalled = database.move(start, "e4")
     reinstalled.isDeleted shouldBe false
-    reinstalled.ownIsGood shouldBe null
-    tombstone.holdStamp shouldNotBe null
-    reinstalled.holdStamp shouldBe tombstone.holdStamp
+    tombstone.isDeleted shouldBe true
+    database.getHoldIncludingDeleted(start, posA) shouldBe tombstone
   }
 
   @Test
-  fun addingAGoodMoveWritesAHoldWithTheMovesStamp() = runTest {
+  fun addingAMoveWritesAHoldWithItsMarking() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
 
@@ -126,7 +123,6 @@ class TestTreeStoreHolders {
 
     val hold = database.getHold(start, posA)!!
     hold.isGood shouldBe false
-    WriteStamp(hold.originDevice, hold.deviceSeq) shouldBe database.move(start, "e4").holdStamp
   }
 
   @Test

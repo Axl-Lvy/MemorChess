@@ -89,6 +89,12 @@ class TestDatabaseMigrations {
         }
       }
     holds shouldBe listOf(listOf(2L, 1L, 0L, 3L), listOf(3L, 0L, 1L, 4L), listOf(4L, 1L, 1L, 5L))
+    val moveColumns = mutableSetOf<String>()
+    migrated.prepare("PRAGMA table_info(MoveEntity)").use {
+      while (it.step()) moveColumns += it.getText(1)
+    }
+    moveColumns.intersect(setOf("ownIsGood", "updatedAt", "originDevice", "deviceSeq")) shouldBe
+      emptySet()
     migrated.close()
   }
 

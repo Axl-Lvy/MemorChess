@@ -81,13 +81,7 @@ class TestMoveHoldersE2e {
         edges =
           outbox.mapNotNull {
             (it.key as? DirtyKey.EdgeKey)?.let { key ->
-              database
-                .getPositionIncludingDeleted(key.origin)
-                ?.previousAndNextMoves
-                ?.nextMoves
-                ?.values
-                ?.firstOrNull { move -> move.destination == key.destination }
-                ?.toEdgeSyncRow()
+              database.getHoldIncludingDeleted(key.origin, key.destination)?.toEdgeSyncRow()
             }
           },
         settings = emptyList(),
@@ -166,16 +160,16 @@ class TestMoveHoldersE2e {
       pull(token, deviceB)
 
       deviceB.move(start, "e4")!!.isGood shouldBe true
-      deviceB.move(start, "e4")!!.ownIsGood shouldBe null
+      deviceB.database.getHold(start, afterE4)?.isGood shouldBe null
       deviceB.move(afterE4, "e5")!!.isGood shouldBe false
-      deviceB.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceB.database.getHold(afterE4, afterE5)?.isGood shouldBe null
 
       deviceB.treeStore.addMove(start, "e4", afterE4, isGood = true, fromDepth = 0)
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
-      deviceA.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceA.database.getHold(start, afterE4)?.isGood shouldBe true
+      deviceA.database.getHold(afterE4, afterE5)?.isGood shouldBe null
     }
 
   @Test
@@ -267,7 +261,7 @@ class TestMoveHoldersE2e {
       pull(token, deviceA)
 
       deviceA.move(start, "e4")!!.isDeleted shouldBe false
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
+      deviceA.database.getHold(start, afterE4)?.isGood shouldBe true
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
       deviceA.move(afterE4, "e5")!!.isDeleted shouldBe true
     }

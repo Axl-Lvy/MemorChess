@@ -4,7 +4,6 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.DepthSettler
 import proj.memorchess.axl.core.graph.NodeCache
@@ -163,7 +162,6 @@ class SyncApplier(
   ) {
     val stored = storedMove(origin, destination)
     val hold = database.getHold(origin, destination)
-    val holdStamp = hold?.let { WriteStamp(it.originDevice, it.deviceSeq) }
     val effective =
       effectiveMarking(
         hold?.isGood,
@@ -171,15 +169,8 @@ class SyncApplier(
       )
     val updated =
       when {
-        stored != null && effective == null ->
-          stored.copy(isDeleted = true, ownIsGood = null, holdStamp = holdStamp ?: stored.holdStamp)
-        stored != null ->
-          stored.copy(
-            isGood = effective,
-            isDeleted = false,
-            ownIsGood = hold?.isGood,
-            holdStamp = holdStamp ?: stored.holdStamp,
-          )
+        stored != null && effective == null -> stored.copy(isDeleted = true)
+        stored != null -> stored.copy(isGood = effective, isDeleted = false)
         effective == null -> null
         database.getPositionIncludingDeleted(destination) == null -> null
         database.getPositionIncludingDeleted(origin) == null -> null
@@ -189,10 +180,7 @@ class SyncApplier(
             destination = destination,
             move = move,
             isGood = effective,
-            ownIsGood = hold?.isGood,
             createdAt = DateUtil.now(),
-            updatedAt = DateUtil.now(),
-            holdStamp = holdStamp,
           )
       }
     if (updated != null && !updated.isDeleted) {

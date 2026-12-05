@@ -1,7 +1,6 @@
 package proj.memorchess.axl.core.data
 
 import kotlin.time.Instant
-import proj.memorchess.axl.core.date.DateUtil.truncateToSeconds
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -93,17 +92,6 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     database
       .getNodeEntityDao()
       .insertNodeAndMoves(positions.map { NodeWithMoves.convertToEntity(it) })
-  }
-
-  override suspend fun getLastUpdate(): Instant? {
-    val move = database.getNodeEntityDao().getLastMoveUpdate()
-    val node = database.getNodeEntityDao().getLastNodeUpdate()
-    return (if (move != null && node != null) {
-        move.coerceAtLeast(node)
-      } else {
-        move ?: node
-      })
-      ?.truncateToSeconds()
   }
 
   override suspend fun nextReadyLearningCard(

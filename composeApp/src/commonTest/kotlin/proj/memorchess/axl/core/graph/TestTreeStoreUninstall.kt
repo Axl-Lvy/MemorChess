@@ -13,7 +13,6 @@ import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.scheduling.CardStateFactory
-import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -81,7 +80,7 @@ class TestTreeStoreUninstall {
     val move = database.move(e4)!!
     move.isDeleted shouldBe false
     move.isGood shouldBe false
-    move.ownIsGood shouldBe false
+    database.getHold(start, posB)!!.isGood shouldBe false
   }
 
   @Test
@@ -123,14 +122,7 @@ class TestTreeStoreUninstall {
 
     val keys = database.getOutbox().map { it.key }
     keys.filterIsInstance<DirtyKey.EdgeKey>() shouldBe emptyList()
-    val deletedCopy =
-      database
-        .getPositionIncludingDeleted(posB)!!
-        .previousAndNextMoves
-        .previousMoves
-        .values
-        .single()
-    deletedCopy.toEdgeSyncRow() shouldBe null
+    database.getHoldIncludingDeleted(start, posB) shouldBe null
     keys shouldContainAll
       listOf(
         DirtyKey.RepertoireKey("x"),

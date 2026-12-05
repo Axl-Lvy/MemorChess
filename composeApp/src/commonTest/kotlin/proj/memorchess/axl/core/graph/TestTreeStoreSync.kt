@@ -12,7 +12,6 @@ import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceIdentity
-import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
@@ -76,9 +75,7 @@ class TestTreeStoreSync {
     assertTrue(outbox.contains(DirtyKey.EdgeKey(start, k2)))
     assertTrue(outbox.contains(DirtyKey.TagKey(start, k2, "installed")))
     assertTrue(outbox.contains(DirtyKey.TagKey(start, k2, "own")))
-    val tombstone =
-      database.getPositionIncludingDeleted(start)!!.previousAndNextMoves.nextMoves.getValue("e4")
-    assertTrue(tombstone.toEdgeSyncRow()!!.isDeleted)
+    assertTrue(database.getHoldIncludingDeleted(start, k2)!!.isDeleted)
     assertTrue(database.getTags(start, k2).isEmpty())
   }
 

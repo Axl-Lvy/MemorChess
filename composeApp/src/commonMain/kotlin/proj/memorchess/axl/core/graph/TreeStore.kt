@@ -9,13 +9,11 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PruneImpact
 import proj.memorchess.axl.core.data.TaggedEdge
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.sync.DeviceIdentity
 import proj.memorchess.axl.core.sync.resolve
-import proj.memorchess.axl.core.sync.toDataMove
 import proj.memorchess.axl.core.sync.toDataNode
 
 /**
@@ -103,9 +101,6 @@ class TreeStore(
         to = to,
         isGood = isGood,
         createdAt = createdAt,
-        updatedAt = DateUtil.now(),
-        ownIsGood = isGood,
-        holdStamp = stamp,
       )
     // Load the destination first so an uncached node is not recreated empty and overwritten.
     node(to)
@@ -140,9 +135,6 @@ class TreeStore(
           to = insertion.to,
           isGood = insertion.isGood,
           createdAt = createdAt,
-          updatedAt = now,
-          ownIsGood = insertion.isGood,
-          holdStamp = stamp,
         )
       if (stamp == null) {
         cache.upsertEdge(edge, insertion.fromDepth)
@@ -184,9 +176,6 @@ class TreeStore(
           to = move.to,
           isGood = effective,
           createdAt = prior?.createdAt ?: now,
-          updatedAt = prior?.updatedAt ?: now,
-          ownIsGood = hold?.isGood,
-          holdStamp = hold?.let { WriteStamp(it.originDevice, it.deviceSeq) } ?: prior?.holdStamp,
         )
       staging.upsertEdge(edge, move.fromDepth)
     }
@@ -235,10 +224,7 @@ class TreeStore(
       to = stored.destination,
       isGood = stored.isGood,
       createdAt = stored.createdAt,
-      updatedAt = stored.updatedAt,
       isDeleted = stored.isDeleted,
-      ownIsGood = stored.ownIsGood,
-      holdStamp = stored.holdStamp,
     )
   }
 
@@ -347,37 +333,16 @@ class TreeStore(
    * Imports [graph], a file read by [GraphSerializer.parse], as manual holds stamped with this
    * device's identity, so the same file imported on two devices converges.
    *
-   * Each edge appears in both endpoint nodes but carries one stamp, which its manual hold row
-   * takes. `updatedAt` stays as the file recorded it, so a restore still loses to a newer edit, and
-   * a timestamp tie resolves by `originDevice`.
+   * Each edge of the file becomes one manual hold row with its own stamp. `updatedAt` stays as the
+   * file recorded it, so a restore still loses to a newer edit, and a timestamp tie resolves by
+   * `originDevice`.
    */
   suspend fun importGraph(graph: ParsedGraph) {
     val nodes = graph.toDataNodes(deviceIdentity::nextStamp)
     if (nodes.isEmpty()) return
 
     database.insertNodes(*nodes.toTypedArray())
-    val edges =
-      nodes
-        .flatMap {
-          it.previousAndNextMoves.nextMoves.values + it.previousAndNextMoves.previousMoves.values
-        }
-        .distinctBy { EdgeIdentity(it.origin, it.destination, it.move) }
-    for (edge in edges) {
-      val stamp = checkNotNull(edge.holdStamp) { "GraphSerializer stamps every imported move" }
-      val own = edge.ownIsGood
-      database.insertHold(
-        DataManualHold(
-          origin = edge.origin,
-          destination = edge.destination,
-          move = edge.move,
-          isGood = own ?: false,
-          isDeleted = own == null,
-          updatedAt = edge.updatedAt,
-          originDevice = stamp.originDevice,
-          deviceSeq = stamp.deviceSeq,
-        ),
-      )
-    }
+    for (hold in graph.holds(deviceIdentity::nextStamp)) database.insertHold(hold)
     // Invalidate after the durable write, or a retry would read the superseded row.
     for (node in nodes) cache.invalidate(node.positionKey)
     notifyDirty()
@@ -545,24 +510,14 @@ data class InstalledMove(
   val fromDepth: Int,
 )
 
-/** Identity of one edge, independent of which endpoint's move map it came from. */
-private data class EdgeIdentity(
-  val origin: PositionKey,
-  val destination: PositionKey,
-  val move: String,
-)
-
 private fun Edge.toDataMove(): DataMove =
   DataMove(
     origin = from,
     destination = to,
     move = move,
     isGood = isGood,
-    ownIsGood = ownIsGood,
     isDeleted = isDeleted,
     createdAt = createdAt,
-    updatedAt = updatedAt,
-    holdStamp = holdStamp,
   )
 
 private val LOGGER = Logger.withTag("TreeStore")

@@ -52,9 +52,6 @@ interface DatabaseQueryManager {
   /** Inserts or merges positions, queuing each for the next sync push. */
   suspend fun insertNodes(vararg positions: DataNode)
 
-  /** Retrieves the latest `updatedAt` across nodes and moves. */
-  suspend fun getLastUpdate(): Instant?
-
   /**
    * The earliest learning card due at or before [now], or `null`. Loads no edges.
    *

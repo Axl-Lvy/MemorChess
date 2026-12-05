@@ -22,7 +22,6 @@ import org.khronos.webgl.Uint8Array
 import org.khronos.webgl.get
 import org.khronos.webgl.set
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
-import proj.memorchess.axl.core.date.DateUtil.truncateToSeconds
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -57,12 +56,8 @@ private external interface JsMoveEntity : JsAny {
   var destination: Uint8Array
   var move: String
   var isGood: Boolean
-  var ownIsGood: Boolean? // null without a manual hold
   var isDeleted: Boolean
   var createdAt: Double // epoch seconds (Double avoids Long→BigInt)
-  var updatedAt: Double // epoch seconds (Double avoids Long→BigInt)
-  var originDevice: String
-  var deviceSeq: Double // avoids Long→BigInt, same reasoning as createdAt/updatedAt
 }
 
 /** The `deviceSeq` every pending record carries: the seq of the write that marked its row. */
@@ -174,13 +169,8 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     destination = destination.toPositionKey(),
     move = move,
     isGood = isGood,
-    ownIsGood = ownIsGood,
     isDeleted = isDeleted,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
-    updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    holdStamp =
-      if (originDevice.isEmpty()) null
-      else WriteStamp(DeviceId(originDevice), DeviceSeq(deviceSeq.toLong())),
   )
 
 private fun JsNodeEntity.toDataNode(
@@ -295,12 +285,8 @@ private fun DataMove.toJsMoveEntity(): JsMoveEntity {
     destination = dataMove.destination.toJsKey()
     move = dataMove.move
     isGood = isGoodValue
-    ownIsGood = dataMove.ownIsGood
     isDeleted = dataMove.isDeleted
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
-    updatedAt = dataMove.updatedAt.epochSeconds.toDouble()
-    originDevice = dataMove.holdStamp?.originDevice?.value ?: ""
-    deviceSeq = (dataMove.holdStamp?.deviceSeq?.value ?: 0L).toDouble()
   }
 }
 
@@ -663,10 +649,6 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     for (move in incidentMoves) {
       if (move.isDeleted) continue
       move.isDeleted = true
-      move.ownIsGood = null
-      move.updatedAt = updatedAt.epochSeconds.toDouble()
-      move.originDevice = originDevice.value
-      move.deviceSeq = deviceSeq.value.toDouble()
       movesStore.put(move)
       putHoldTombstone(
         move.origin.toPositionKey(),
@@ -720,10 +702,6 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       for (m in moves) {
         if (m.move != move || m.isDeleted) continue
         m.isDeleted = true
-        m.ownIsGood = null
-        m.updatedAt = updatedAt.epochSeconds.toDouble()
-        m.originDevice = originDevice.value
-        m.deviceSeq = deviceSeq.value.toDouble()
         movesStore.put(m)
         putHoldTombstone(
           origin,
@@ -1057,34 +1035,6 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           objectStore(MOVES_STORE).index("destination").getAll(Key(child)).toList()
         incoming.count { !it.isDeleted } <= 1
       }
-    }
-  }
-
-  override suspend fun getLastUpdate(): Instant? {
-    val database = db()
-    return database.transaction(NODES_STORE, MOVES_STORE) {
-      val lastNodeUpdate =
-        objectStore(NODES_STORE)
-          .index("updatedAt")
-          .openCursor(autoContinue = true, direction = Cursor.Direction.Previous)
-          .map { (it.value as JsNodeEntity).updatedAt }
-          .firstOrNull()
-
-      val lastMoveUpdate =
-        objectStore(MOVES_STORE)
-          .index("updatedAt")
-          .openCursor(autoContinue = true, direction = Cursor.Direction.Previous)
-          .map { (it.value as JsMoveEntity).updatedAt }
-          .firstOrNull()
-
-      val maxEpochSeconds =
-        when {
-          lastNodeUpdate != null && lastMoveUpdate != null ->
-            lastNodeUpdate.coerceAtLeast(lastMoveUpdate)
-          else -> lastNodeUpdate ?: lastMoveUpdate
-        }
-
-      maxEpochSeconds?.let { Instant.fromEpochSeconds(it.toLong()).truncateToSeconds() }
     }
   }
 

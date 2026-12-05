@@ -288,10 +288,7 @@ private fun DataMove.toEdge(): Edge =
     to = destination,
     isGood = isGood,
     createdAt = createdAt,
-    updatedAt = updatedAt,
     isDeleted = isDeleted,
-    ownIsGood = ownIsGood,
-    holdStamp = holdStamp,
   )
 
 /** Builds a [Node] from a persisted [DataNode], skipping deleted moves. */
