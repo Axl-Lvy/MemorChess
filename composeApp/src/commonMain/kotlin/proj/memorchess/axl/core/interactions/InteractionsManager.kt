@@ -65,14 +65,7 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
     val immutableFirstTile = selectedTile
     if (immutableFirstTile != null) {
       try {
-        if (engine.isPromotionMove(immutableFirstTile, coordinates)) {
-          pendingPromotionFrom = immutableFirstTile
-          pendingPromotionTo = coordinates
-          needPromotion.value = true
-        } else {
-          val move = engine.playCoordinateMove(immutableFirstTile, coordinates)
-          afterPlayMove(move)
-        }
+        playOrPromote(immutableFirstTile, coordinates)
       } catch (e: IllegalMoveException) {
         if (getPlayerAt(coordinates) == getPlayerAt(immutableFirstTile)) {
           select(coordinates)
@@ -84,6 +77,50 @@ abstract class InteractionsManager(var engine: GameEngine) : KoinComponent {
       select(coordinates)
     }
   }
+
+  /** Whether the piece on [from] can be dragged: the game is open and it is that piece's turn. */
+  fun canDrag(from: BoardLocation): Boolean =
+    !isBlocked && !needPromotion.value && getPlayerAt(from.toPair()) == engine.playerTurn
+
+  /**
+   * Selects the piece on [from] for a drag. Returns `false`, changing nothing, unless [canDrag].
+   */
+  fun startDrag(from: BoardLocation): Boolean {
+    if (!canDrag(from)) return false
+    select(from.toPair())
+    return true
+  }
+
+  /**
+   * Plays the piece dropped from [from] on [to], or opens the promotion choice. Returns `false`,
+   * changing nothing, when the game is blocked, a promotion is pending, or the move is illegal.
+   */
+  suspend fun dropPiece(from: BoardLocation, to: BoardLocation): Boolean {
+    if (isBlocked || needPromotion.value || to !in engine.legalDestinations(from)) return false
+    LOGGER.i {
+      "Dropped ${BoardUtils.tileName(from.row, from.col)} on ${BoardUtils.tileName(to.row, to.col)}"
+    }
+    select(null)
+    playOrPromote(from.toPair(), to.toPair())
+    return true
+  }
+
+  /** Clears the selection. */
+  fun clearSelection() {
+    select(null)
+  }
+
+  private suspend fun playOrPromote(from: Pair<Int, Int>, to: Pair<Int, Int>) {
+    if (engine.isPromotionMove(from, to)) {
+      pendingPromotionFrom = from
+      pendingPromotionTo = to
+      needPromotion.value = true
+    } else {
+      afterPlayMove(engine.playCoordinateMove(from, to))
+    }
+  }
+
+  private fun BoardLocation.toPair() = Pair(row, col)
 
   private fun select(coordinates: Pair<Int, Int>?) {
     selectedTile = coordinates

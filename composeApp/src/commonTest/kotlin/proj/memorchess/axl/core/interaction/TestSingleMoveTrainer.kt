@@ -454,4 +454,25 @@ class TestSingleMoveTrainer : TestWithKoin() {
   private suspend fun clickOnTile(coords: Pair<Int, Int>) {
     singleMoveTrainer.clickOnTile(coords)
   }
+
+  @Test
+  fun droppingTheExpectedMoveIsCorrect() = test {
+    singleMoveTrainer.startDrag(BoardLocation(1, 4))
+
+    singleMoveTrainer.dropPiece(BoardLocation(1, 4), BoardLocation(3, 4))
+
+    val updatedNode = database.getPosition(testNode.positionKey)
+    assertNotNull(updatedNode)
+    assertTrue(updatedNode.cardState.dueDate > DateUtil.now() + 1.days)
+    assertEquals(BoardLocation(3, 4), lastPlayedSquare)
+  }
+
+  @Test
+  fun aBlockedTrainerRefusesDrag() = test {
+    clickOnTile("d2")
+    clickOnTile("d4")
+
+    singleMoveTrainer.canDrag(BoardLocation(7, 3)) shouldBe false
+    singleMoveTrainer.dropPiece(BoardLocation(6, 4), BoardLocation(4, 4)) shouldBe false
+  }
 }

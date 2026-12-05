@@ -13,6 +13,7 @@ import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
+import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.core.graph.RepertoireTagStore
@@ -721,4 +722,60 @@ class TestLinesExplorer : TestWithKoin() {
     database.getPosition(keyAfter(*shortLine.toTypedArray()))?.depth shouldBe 7
     database.getPosition(keyAfter(*(shortLine + "Nc6").toTypedArray()))?.depth shouldBe 8
   }
+
+  @Test
+  fun droppingALegalMovePlaysIt() = test {
+    val start = interactionsManager.engine.toPositionKey()
+    interactionsManager.startDrag(square("e2"))
+
+    val played = interactionsManager.dropPiece(square("e2"), square("e4"))
+
+    played shouldBe true
+    interactionsManager.engine.toPositionKey() shouldBe
+      GameEngine(start).apply { playSanMove("e4") }.toPositionKey()
+    interactionsManager.selectedTile.shouldBeNull()
+  }
+
+  @Test
+  fun droppingAnIllegalMoveChangesNothing() = test {
+    val start = interactionsManager.engine.toPositionKey()
+    interactionsManager.startDrag(square("e2"))
+
+    val played = interactionsManager.dropPiece(square("e2"), square("e5"))
+
+    played shouldBe false
+    interactionsManager.engine.toPositionKey() shouldBe start
+  }
+
+  @Test
+  fun startDragOnAnOpponentPieceIsRefused() = test {
+    val started = interactionsManager.startDrag(square("e7"))
+
+    started shouldBe false
+    interactionsManager.selectedTile.shouldBeNull()
+  }
+
+  @Test
+  fun startDragSelectsThePiece() = test {
+    val started = interactionsManager.startDrag(square("g1"))
+
+    started shouldBe true
+    interactionsManager.selectedTile shouldBe Pair(0, 6)
+    interactionsManager.legalTargets shouldBe setOf(square("f3"), square("h3"))
+  }
+
+  @Test
+  fun droppingAPawnOnTheLastRankOpensThePromotion() = test {
+    val explorer =
+      LinesExplorer(PositionKey.parseOrNull("k7/7P/8/8/8/8/8/K7 w -")!!, treeStore, tagStore)
+    explorer.initState()
+    explorer.startDrag(square("h7"))
+
+    val played = explorer.dropPiece(square("h7"), square("h8"))
+
+    played shouldBe true
+    explorer.needPromotion.value shouldBe true
+  }
+
+  private fun square(name: String) = BoardLocation(name[1] - '1', name[0] - 'a')
 }
