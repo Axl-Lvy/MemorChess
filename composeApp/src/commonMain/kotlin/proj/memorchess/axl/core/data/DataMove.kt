@@ -3,7 +3,10 @@ package proj.memorchess.axl.core.data
 import kotlin.time.Instant
 import proj.memorchess.axl.core.date.DateUtil
 
-/** Move that can be stored in [DatabaseQueryManager] */
+/**
+ * Move that can be stored in [DatabaseQueryManager]. Derived from the user's manual hold and the
+ * repertoire tags; it has no stamp and never syncs.
+ */
 data class DataMove(
   /** Origin position of the move */
   val origin: PositionKey,
@@ -15,25 +18,13 @@ data class DataMove(
   val move: String,
 
   /**
-   * The effective marking, derived from [ownIsGood] and the installed repertoires holding the move.
-   * Never synced. A bad move is still stored, since the user has to learn to counter it.
+   * The effective marking, derived from the manual hold and the installed repertoires holding the
+   * move. A bad move is still stored, since the user has to learn to counter it.
    */
   val isGood: Boolean? = null,
 
-  /** The user's own marking, or `null` when the user holds no manual hold. */
-  val ownIsGood: Boolean? = null,
-
-  /** Whether the move has been deleted. */
-  val isDeleted: Boolean = false,
-
   /** When the move was first added. Excluded from equality. */
   val createdAt: Instant = DateUtil.now(),
-
-  /** When the move was last updated. */
-  val updatedAt: Instant = DateUtil.now(),
-
-  /** The stamp of the user's manual hold, or `null` when the user never held the move. */
-  val holdStamp: WriteStamp?,
 ) {
 
   override fun equals(other: Any?) =
@@ -49,8 +40,6 @@ data class DataMove(
     val destination: PositionKey,
     val move: String,
     val isGood: Boolean?,
-    val ownIsGood: Boolean?,
-    val isDeleted: Boolean,
   ) {
     constructor(
       storedNode: DataMove,
@@ -59,8 +48,6 @@ data class DataMove(
       storedNode.destination,
       storedNode.move,
       storedNode.isGood,
-      storedNode.ownIsGood,
-      storedNode.isDeleted,
     )
   }
 }

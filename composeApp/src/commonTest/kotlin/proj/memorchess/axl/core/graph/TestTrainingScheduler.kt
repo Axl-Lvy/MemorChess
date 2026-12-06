@@ -705,8 +705,6 @@ class TestTrainingScheduler {
       move = san,
       isGood = true,
       createdAt = createdAt,
-      updatedAt = createdAt,
-      holdStamp = null,
     )
 
   private fun dataNode(

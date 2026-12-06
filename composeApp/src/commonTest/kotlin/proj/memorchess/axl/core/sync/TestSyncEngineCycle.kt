@@ -15,6 +15,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,7 @@ import proj.memorchess.axl.core.auth.Account
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.TokenResult
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
@@ -374,6 +376,45 @@ class TestSyncEngineCycle {
     val sentRequest = SYNC_JSON.decodeFromString<SyncPushRequest>(pushBody!!)
     sentRequest.repertoires.map { it.id } shouldBe listOf("italian-game")
     sentRequest.tags.map { it.repertoireId } shouldBe listOf("italian-game")
+  }
+
+  @Test
+  fun pushSendsTheHoldRowForAQueuedEdge() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val hold =
+      DataManualHold(
+        origin = PositionKey.START_POSITION,
+        destination = AFTER_C4,
+        move = "c4",
+        isGood = false,
+        updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
+        originDevice = DeviceId("this-device"),
+        deviceSeq = DeviceSeq(3L),
+      )
+    database.insertHold(hold)
+    var pushBody: String? = null
+    val engine = MockEngine { request ->
+      if (request.method.value == "PUT") {
+        respond(content = ByteReadChannel(""), status = HttpStatusCode.NoContent)
+      } else if (request.method.value == "GET") {
+        jsonResponse(emptyPullBody)
+      } else {
+        pushBody = (request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()
+        jsonResponse(emptyPushBody)
+      }
+    }
+
+    runSyncCycle(
+      FakeAuthProvider(TokenResult.Ok(AccessToken("tok"))),
+      database,
+      syncApplier(database),
+      SyncApiClient(jsonClient(engine), baseUrl = "https://issuer.example/v1"),
+      DeviceIdentity.ephemeral(),
+      SyncJobStore(TestSettings()),
+    )
+
+    SYNC_JSON.decodeFromString<SyncPushRequest>(pushBody!!).edges shouldBe
+      listOf(hold.toEdgeSyncRow())
   }
 
   @Test

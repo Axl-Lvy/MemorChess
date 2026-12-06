@@ -42,6 +42,7 @@ internal object IndexedDbInstance {
         DAILY_ACTIVITY_STORE,
         REPERTOIRES_STORE,
         TAGS_STORE,
+        MANUAL_HOLDS_STORE,
         NODE_REPERTOIRE_TRAINABLE_STORE,
       )
       .forEach { store -> runCatching { database.deleteObjectStore(store) } }
@@ -66,8 +67,6 @@ internal object IndexedDbInstance {
     val movesStore = database.createObjectStore(MOVES_STORE, KeyPath("origin", "destination"))
     movesStore.createIndex("origin", KeyPath("origin"), unique = false)
     movesStore.createIndex("destination", KeyPath("destination"), unique = false)
-    movesStore.createIndex("isDeleted", KeyPath("isDeleted"), unique = false)
-    movesStore.createIndex("updatedAt", KeyPath("updatedAt"), unique = false)
 
     database.createObjectStore(EXPLORER_CACHE_STORE, KeyPath("key"))
 
@@ -89,6 +88,11 @@ internal object IndexedDbInstance {
     tagsStore.createIndex("destination", KeyPath("destination"), unique = false)
     tagsStore.createIndex("isDeleted", KeyPath("isDeleted"), unique = false)
     tagsStore.createIndex("repertoireId", KeyPath("repertoireId"), unique = false)
+
+    val holdsStore =
+      database.createObjectStore(MANUAL_HOLDS_STORE, KeyPath("origin", "destination"))
+    holdsStore.createIndex("origin", KeyPath("origin"), unique = false)
+    holdsStore.createIndex("destination", KeyPath("destination"), unique = false)
 
     val trainableStore =
       database.createObjectStore(

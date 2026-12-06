@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.test_util.testSyncApplier
 import proj.memorchess.axl.test_util.testTreeStore
@@ -92,8 +91,7 @@ class TestSyncApplierHolders {
 
     val move = database.move()!!
     move.isGood shouldBe false
-    move.ownIsGood shouldBe null
-    move.isDeleted shouldBe false
+    database.getHold(origin, destination)?.isGood shouldBe null
   }
 
   @Test
@@ -135,24 +133,23 @@ class TestSyncApplierHolders {
     val (database, applier) = withBothNodes()
     applier.applyTag(tag("a", isGood = true))
 
-    applier.applyMove(edge(isGood = false))
+    applier.applyHold(edge(isGood = false))
 
     database.move()!!.isGood shouldBe false
-    database.move()!!.ownIsGood shouldBe false
+    database.getHold(origin, destination)?.isGood shouldBe false
   }
 
   @Test
   fun aPulledManualHoldTombstoneKeepsAMoveAnInstallStillHolds() = runTest {
     val (database, applier) = withBothNodes()
-    applier.applyMove(edge(isGood = false))
+    applier.applyHold(edge(isGood = false))
     applier.applyTag(tag("a", isGood = true))
 
-    applier.applyMove(edge(isGood = false, deleted = true, seq = 2L))
+    applier.applyHold(edge(isGood = false, deleted = true, seq = 2L))
 
     val move = database.move()!!
-    move.isDeleted shouldBe false
     move.isGood shouldBe true
-    move.ownIsGood shouldBe null
+    database.getHold(origin, destination)?.isGood shouldBe null
   }
 
   @Test
@@ -165,10 +162,10 @@ class TestSyncApplierHolders {
       listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
     )
 
-    val outcome = applier.applyMove(edge(isGood = false))
+    val outcome = applier.applyHold(edge(isGood = false))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.move()!!.ownIsGood shouldBe false
+    database.getHold(origin, destination)?.isGood shouldBe false
     database.move()!!.isGood shouldBe false
   }
 
@@ -181,24 +178,26 @@ class TestSyncApplierHolders {
       "a",
       listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
     )
-    database.move()!!.holdStamp shouldBe null
+    database.getHold(origin, destination) shouldBe null
 
     // The pulled hold is older than the local install, so only the absent local stamp lets it win.
-    val outcome = applier.applyMove(edge(isGood = false, seq = 4L))
+    val outcome = applier.applyHold(edge(isGood = false, seq = 4L))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.move()!!.ownIsGood shouldBe false
-    database.move()!!.holdStamp shouldBe WriteStamp(DeviceId("remote"), DeviceSeq(4L))
+    database.getHold(origin, destination)?.isGood shouldBe false
+    database.getHold(origin, destination)!!.originDevice shouldBe DeviceId("remote")
+    database.getHold(origin, destination)!!.deviceSeq shouldBe DeviceSeq(4L)
   }
 
   @Test
-  fun aMoveLeftWithNoHolderIsDeleted() = runTest {
+  fun aPulledHoldTombstoneRemovesAMoveNothingElseHolds() = runTest {
     val (database, applier) = withBothNodes()
-    applier.applyMove(edge(isGood = true))
+    applier.applyHold(edge(isGood = true))
 
-    applier.applyMove(edge(isGood = true, deleted = true, seq = 2L))
+    applier.applyHold(edge(isGood = true, deleted = true, seq = 2L))
 
-    database.move()!!.isDeleted shouldBe true
+    database.move() shouldBe null
+    database.getPosition(destination) shouldBe null
   }
 
   @Test
@@ -221,7 +220,7 @@ class TestSyncApplierHolders {
 
     applier.applyTag(tag("a", isGood = true))
 
-    database.move()!!.isDeleted shouldBe false
+    database.move() shouldNotBe null
     val revived = database.getPosition(destination)!!
     revived.cardState.reps shouldBe 0
   }
@@ -240,9 +239,9 @@ class TestSyncApplierHolders {
   @Test
   fun aPulledManualHoldTombstoneDeletesAPositionLeftWithoutMoves() = runTest {
     val (database, applier) = withBothNodes()
-    applier.applyMove(edge(isGood = true))
+    applier.applyHold(edge(isGood = true))
 
-    applier.applyMove(edge(isGood = true, deleted = true, seq = 2L))
+    applier.applyHold(edge(isGood = true, deleted = true, seq = 2L))
 
     database.getPosition(destination) shouldBe null
     database.getPosition(origin) shouldBe null
@@ -264,7 +263,7 @@ class TestSyncApplierHolders {
     val (database, applier) = withBothNodes()
     val third = AFTER_E4_E5_NF3_NC6
     applier.applyNode(node(third))
-    applier.applyMove(edge(isGood = true).copy(destination = third, move = "Nf3"))
+    applier.applyHold(edge(isGood = true).copy(destination = third, move = "Nf3"))
     applier.applyTag(tag("a", isGood = true))
 
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
@@ -292,7 +291,7 @@ class TestSyncApplierHolders {
   @Test
   fun aPulledNodeTombstoneKeepsAPositionAManualHoldStillReaches() = runTest {
     val (database, applier) = withBothNodes()
-    applier.applyMove(edge(isGood = true))
+    applier.applyHold(edge(isGood = true))
     applier.applyTag(tag("a", isGood = true))
     applier.applyTag(tag("a", isGood = true, deleted = true, seq = 2L))
 
@@ -300,7 +299,7 @@ class TestSyncApplierHolders {
 
     database.getPosition(destination) shouldNotBe null
     database.getPosition(destination)!!.cardState.reps shouldBe 0
-    database.move()!!.isDeleted shouldBe false
+    database.move() shouldNotBe null
   }
 
   @Test
@@ -314,14 +313,51 @@ class TestSyncApplierHolders {
   }
 
   @Test
-  fun aPulledNodeTombstoneOverMovesThatAreAllDeletedStaysDeleted() = runTest {
+  fun aPulledNodeTombstoneWithNoMoveLeftStaysDeleted() = runTest {
     val (database, applier) = withBothNodes()
-    applier.applyMove(edge(isGood = true))
-    applier.applyMove(edge(isGood = true, deleted = true, seq = 2L))
+    applier.applyHold(edge(isGood = true))
+    applier.applyHold(edge(isGood = true, deleted = true, seq = 2L))
 
     applier.applyNode(node(destination, deleted = true, seq = 3L))
 
     database.getPosition(destination) shouldBe null
-    database.move()!!.isDeleted shouldBe true
+    database.move() shouldBe null
+  }
+
+  @Test
+  fun aHoldPulledBeforeItsPositionsCreatesTheMoveWhenThePositionsArrive() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
+
+    applier.applyHold(edge(isGood = true))
+    applier.applyNode(node(origin))
+    applier.applyNode(node(destination))
+
+    database.move()!!.isGood shouldBe true
+  }
+
+  @Test
+  fun aDeletedPositionStaysDeletedWhenTheOtherEndpointOfItsHoldArrives() = runTest {
+    val database = InMemoryDatabaseQueryManager()
+    val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
+    applier.applyNode(node(origin))
+    applier.applyHold(edge(isGood = true))
+
+    testTreeStore(database).deleteNode(origin)
+    applier.applyNode(node(destination))
+
+    database.getPosition(origin) shouldBe null
+  }
+
+  @Test
+  fun aPulledTagLeavesTheHoldStampAsItIs() = runTest {
+    val (database, applier) = withBothNodes()
+    applier.applyHold(edge(isGood = true, seq = 5L))
+
+    applier.applyTag(tag("r", isGood = false))
+
+    val hold = database.getHoldIncludingDeleted(origin, destination)!!
+    hold.deviceSeq shouldBe DeviceSeq(5L)
+    hold.updatedAt shouldBe now
   }
 }

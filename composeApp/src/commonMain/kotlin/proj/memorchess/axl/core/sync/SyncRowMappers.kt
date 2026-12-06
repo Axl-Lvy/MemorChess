@@ -2,10 +2,9 @@ package proj.memorchess.axl.core.sync
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
-import proj.memorchess.axl.core.data.DataMove
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
-import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -63,39 +62,30 @@ fun NodeSyncRow.toDataNode(
     deviceSeq = deviceSeq,
   )
 
-/**
- * The wire shape of this move's manual hold, or `null` if this device never wrote one. A move whose
- * manual hold was removed maps to a tombstone.
- */
-fun DataMove.toEdgeSyncRow(): EdgeSyncRow? {
-  val stamp = holdStamp ?: return null
-  return EdgeSyncRow(
+/** The wire shape of a [DataManualHold]. A tombstone sends `isGood = false`. */
+fun DataManualHold.toEdgeSyncRow(): EdgeSyncRow =
+  EdgeSyncRow(
     origin = origin,
     destination = destination,
     move = move,
-    isGood = ownIsGood ?: false,
-    isDeleted = isDeleted || ownIsGood == null,
+    isGood = isGood && !isDeleted,
+    isDeleted = isDeleted,
     updatedAt = updatedAt,
-    originDevice = stamp.originDevice,
-    deviceSeq = stamp.deviceSeq,
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
-}
 
-/**
- * Rebuilds a [DataMove] from a pulled [EdgeSyncRow]. [DataMove.isGood] is a placeholder until the
- * caller derives the effective marking. [DataMove.createdAt] defaults to [EdgeSyncRow.updatedAt].
- */
-fun EdgeSyncRow.toDataMove(): DataMove =
-  DataMove(
+/** Rebuilds a [DataManualHold] from a pulled [EdgeSyncRow]. */
+fun EdgeSyncRow.toDataManualHold(): DataManualHold =
+  DataManualHold(
     origin = origin,
     destination = destination,
     move = move,
     isGood = isGood,
-    ownIsGood = if (isDeleted) null else isGood,
     isDeleted = isDeleted,
-    createdAt = updatedAt,
     updatedAt = updatedAt,
-    holdStamp = WriteStamp(originDevice, deviceSeq),
+    originDevice = originDevice,
+    deviceSeq = deviceSeq,
   )
 
 /** The wire shape of a [DataRepertoire]. */

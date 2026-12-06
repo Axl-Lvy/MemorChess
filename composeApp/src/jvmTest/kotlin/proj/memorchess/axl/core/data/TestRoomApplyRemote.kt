@@ -63,14 +63,12 @@ class TestRoomApplyRemote {
   @Test
   fun applyRemoteNodePreservesExistingMoves() = runTest {
     manager.insertNodes(node(AFTER_E4), node(AFTER_E4_E5))
-    manager.applyRemoteMove(
+    manager.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -94,18 +92,16 @@ class TestRoomApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
+  fun writeDerivedMoveWritesWithoutQueuingOutbox() = runTest {
     manager.applyRemoteNode(node(AFTER_E4))
     manager.applyRemoteNode(node(AFTER_E4_E5))
 
-    manager.applyRemoteMove(
+    manager.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
@@ -115,7 +111,7 @@ class TestRoomApplyRemote {
   }
 
   @Test
-  fun aMoveKeepsItsOwnAndEffectiveMarkings() = runTest {
+  fun aMoveKeepsItsEffectiveMarking() = runTest {
     val db = manager
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
@@ -125,41 +121,31 @@ class TestRoomApplyRemote {
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        ownIsGood = null,
-        updatedAt = now,
-        holdStamp = null,
       )
 
-    db.applyRemoteMove(move)
+    db.writeDerivedMove(move)
 
     val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
     stored.isGood shouldBe true
-    stored.ownIsGood shouldBe null
   }
 
   @Test
-  fun aSoftDeletedMoveLosesItsManualHold() = runTest {
+  fun aDeletedMoveIsRemoved() = runTest {
     val db = manager
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
         isGood = true,
-        ownIsGood = true,
-        updatedAt = now,
-        holdStamp = null,
       ),
     )
 
     db.deleteMove(AFTER_E4, "e4", DeviceId("d"), DeviceSeq(2L), now)
 
-    val stored =
-      db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
-    stored.isDeleted shouldBe true
-    stored.ownIsGood shouldBe null
+    db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
   }
 
   @Test

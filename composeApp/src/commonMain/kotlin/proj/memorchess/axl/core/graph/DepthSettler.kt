@@ -77,8 +77,8 @@ internal class DepthSettler(
   }
 
   private fun DataNode.liveParents(): List<PositionKey> =
-    previousAndNextMoves.previousMoves.values.filter { !it.isDeleted }.map { it.origin }
+    previousAndNextMoves.previousMoves.values.map { it.origin }
 
   private fun DataNode.liveChildren(): List<PositionKey> =
-    previousAndNextMoves.nextMoves.values.filter { !it.isDeleted }.map { it.destination }
+    previousAndNextMoves.nextMoves.values.map { it.destination }
 }

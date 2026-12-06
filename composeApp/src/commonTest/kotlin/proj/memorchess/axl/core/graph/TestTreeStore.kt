@@ -58,8 +58,6 @@ class TestTreeStore {
       move = san,
       isGood = true,
       createdAt = createdAt,
-      updatedAt = createdAt,
-      holdStamp = null,
     )
 
   private fun node(
@@ -132,13 +130,13 @@ class TestTreeStore {
   }
 
   @Test
-  fun exploringAMoveUsesNoSeqAndHasNoHoldStamp() = runTest {
+  fun exploringAMoveUsesNoSeqAndWritesNoHold() = runTest {
     val identity = DeviceIdentity.ephemeral()
     val store = testTreeStore(TestDatabases.empty(), deviceIdentity = identity)
 
-    val edge = store.addMove(from = start, move = "e4", to = posA, isGood = null, fromDepth = 0)
+    store.addMove(from = start, move = "e4", to = posA, isGood = null, fromDepth = 0)
 
-    edge.holdStamp shouldBe null
+    store.manualHold(start, posA) shouldBe null
     identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
   }
 
@@ -154,7 +152,7 @@ class TestTreeStore {
       ),
     )
 
-    store.node(start)!!.outgoing.getValue("e4").holdStamp shouldBe null
+    store.manualHold(start, posA) shouldBe null
     identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
   }
 
@@ -224,8 +222,7 @@ class TestTreeStore {
     val from = AFTER_D4_D5
     val to = AFTER_D4
     val child = AFTER_D4_NF6
-    val existing =
-      DataMove(origin = to, destination = child, move = "e5", isGood = true, holdStamp = null)
+    val existing = DataMove(origin = to, destination = child, move = "e5", isGood = true)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(
@@ -271,8 +268,7 @@ class TestTreeStore {
   fun aMissFansOutPrefetchAndAHitDoesNot() = runTest {
     // Both values of Resolution.hit propagated through the facade.
     val child = AFTER_C4
-    val edge =
-      DataMove(origin = start, destination = child, move = "e4", isGood = true, holdStamp = null)
+    val edge = DataMove(origin = start, destination = child, move = "e4", isGood = true)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(

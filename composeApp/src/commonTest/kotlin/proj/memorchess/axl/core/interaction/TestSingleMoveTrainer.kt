@@ -45,12 +45,12 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
     engine.playSanMove("e4")
     val e4Position = engine.toPositionKey()
-    val e4Move = DataMove(startPosition, e4Position, "e4", isGood = true, holdStamp = null)
+    val e4Move = DataMove(startPosition, e4Position, "e4", isGood = true)
 
     val engine2 = GameEngine()
     engine2.playSanMove("d4")
     val d4Position = engine2.toPositionKey()
-    val d4Move = DataMove(startPosition, d4Position, "d4", isGood = false, holdStamp = null)
+    val d4Move = DataMove(startPosition, d4Position, "d4", isGood = false)
 
     val now = DateUtil.now()
     val sevenDaysAgo = now - 7.days
@@ -239,7 +239,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = e4Position,
         PreviousAndNextMoves(
           listOf(),
-          listOf(DataMove(e4Position, e5Position, "e5", isGood = true, holdStamp = null)),
+          listOf(DataMove(e4Position, e5Position, "e5", isGood = true)),
         ),
         testNode.cardState,
         originDevice = TEST_DEVICE,
@@ -341,7 +341,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = start,
         PreviousAndNextMoves(
           listOf(),
-          listOf(DataMove(start, nf3Position, "Ngf3", isGood = true, holdStamp = null)),
+          listOf(DataMove(start, nf3Position, "Ngf3", isGood = true)),
         ),
         testNode.cardState,
         originDevice = TEST_DEVICE,
@@ -422,8 +422,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
   private suspend fun afterE4Node(): Node {
     val e4Position = GameEngine().apply { playSanMove("e4") }.toPositionKey()
-    val enteringMove =
-      DataMove(testNode.positionKey, e4Position, "e4", isGood = true, holdStamp = null)
+    val enteringMove = DataMove(testNode.positionKey, e4Position, "e4", isGood = true)
     database.insertNodes(
       DataNode(
         e4Position,

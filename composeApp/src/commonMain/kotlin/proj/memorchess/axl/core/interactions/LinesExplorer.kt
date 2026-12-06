@@ -139,7 +139,7 @@ open class LinesExplorer(
   private suspend fun reviewCard(origin: Node, edge: Edge): CardState? {
     if (edge.isGood == true) return origin.cardState
     val destination = treeStore.node(edge.to) ?: return null
-    val trainable = destination.outgoing.values.any { it.isGood == true && !it.isDeleted }
+    val trainable = destination.outgoing.values.any { it.isGood == true }
     return if (trainable) destination.cardState else null
   }
 
@@ -215,9 +215,10 @@ open class LinesExplorer(
     var position = root
     val visited = mutableSetOf<PositionKey>()
     while (position != PositionKey.START_POSITION && visited.add(position)) {
-      val incoming =
-        treeStore.node(position)?.incoming?.values?.filter { !it.isDeleted && it.isGood != null }
-      if (incoming.isNullOrEmpty() || incoming.any { it.ownIsGood != null }) return
+      val incoming = treeStore.node(position)?.incoming?.values?.filter { it.isGood != null }
+      if (incoming.isNullOrEmpty()) return
+      val holds = treeStore.manualHoldsInto(position)
+      if (incoming.any { it.from in holds }) return
       val parent = incoming.minBy { treeStore.getDepth(it.from) }
       treeStore.addMove(
         parent.from,
@@ -279,15 +280,17 @@ open class LinesExplorer(
     pathEdges: Set<Pair<PositionKey, PositionKey>>,
   ) {
     val incoming = treeStore.node(position)?.incoming?.values?.toList().orEmpty()
+    val holds = treeStore.manualHoldsInto(position)
     for (edge in incoming) {
+      val own = holds[edge.from]?.isGood
       val onPath = (edge.from to edge.to) in pathEdges
-      if (!onPath && edge.ownIsGood == null) continue
+      if (!onPath && own == null) continue
       val newIsGood =
         when (mode) {
           ClassifyMode.GOOD -> true
-          ClassifyMode.BAD_IF_UNKNOWN -> edge.ownIsGood ?: edge.isGood ?: false
+          ClassifyMode.BAD_IF_UNKNOWN -> own ?: edge.isGood ?: false
         }
-      if (edge.ownIsGood == newIsGood) continue
+      if (own == newIsGood) continue
       treeStore.addMove(
         from = edge.from,
         move = edge.move,

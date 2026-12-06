@@ -87,7 +87,7 @@ class PgnImporter(
    */
   private suspend fun isAlreadyPresent(move: MoveInsertion): Boolean {
     val existingEdge = treeStore.node(move.from)?.outgoing?.get(move.move)
-    return existingEdge != null && existingEdge.ownIsGood == move.isGood
+    return existingEdge != null && treeStore.manualHold(move.from, move.to)?.isGood == move.isGood
   }
 
   /**

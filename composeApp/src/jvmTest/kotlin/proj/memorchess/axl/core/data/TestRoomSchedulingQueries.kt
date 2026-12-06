@@ -72,7 +72,6 @@ class TestRoomSchedulingQueries {
             destination = key("$keyName-child"),
             move = "e4",
             isGood = true,
-            holdStamp = null,
           ),
         )
       } else {
@@ -193,7 +192,6 @@ class TestRoomSchedulingQueries {
                 destination = key("depthOmitted-child"),
                 move = "e4",
                 isGood = true,
-                holdStamp = null,
               ),
             ),
           ),
@@ -372,8 +370,8 @@ class TestRoomSchedulingQueries {
     val start = START
     val mid = AFTER_E4
     val end = AFTER_E4_E5
-    val e4 = DataMove(start, mid, "e4", isGood = true, holdStamp = null)
-    val e5 = DataMove(mid, end, "e5", isGood = true, holdStamp = null)
+    val e4 = DataMove(start, mid, "e4", isGood = true)
+    val e5 = DataMove(mid, end, "e5", isGood = true)
     manager.insertNodes(
       DataNode(
         start,

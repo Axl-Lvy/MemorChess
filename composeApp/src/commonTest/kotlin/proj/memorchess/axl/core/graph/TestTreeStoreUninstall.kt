@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.graph
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -12,7 +13,6 @@ import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.scheduling.CardStateFactory
-import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -43,7 +43,7 @@ class TestTreeStoreUninstall {
     getPositionIncludingDeleted(edge.origin)?.previousAndNextMoves?.nextMoves?.get(edge.move)
 
   private suspend fun InMemoryDatabaseQueryManager.isLive(edge: TaggedEdge): Boolean =
-    move(edge)?.isDeleted == false
+    move(edge) != null
 
   private suspend fun installed(
     database: InMemoryDatabaseQueryManager,
@@ -77,10 +77,8 @@ class TestTreeStoreUninstall {
 
     store.uninstall("x")
 
-    val move = database.move(e4)!!
-    move.isDeleted shouldBe false
-    move.isGood shouldBe false
-    move.ownIsGood shouldBe false
+    database.move(e4)!!.isGood shouldBe false
+    database.getHold(start, posB)!!.isGood shouldBe false
   }
 
   @Test
@@ -122,14 +120,7 @@ class TestTreeStoreUninstall {
 
     val keys = database.getOutbox().map { it.key }
     keys.filterIsInstance<DirtyKey.EdgeKey>() shouldBe emptyList()
-    val deletedCopy =
-      database
-        .getPositionIncludingDeleted(posB)!!
-        .previousAndNextMoves
-        .previousMoves
-        .values
-        .single()
-    deletedCopy.toEdgeSyncRow() shouldBe null
+    database.getHoldIncludingDeleted(start, posB) shouldBe null
     keys shouldContainAll
       listOf(
         DirtyKey.RepertoireKey("x"),
@@ -138,6 +129,20 @@ class TestTreeStoreUninstall {
         DirtyKey.NodeKey(posB),
         DirtyKey.NodeKey(posC),
       )
+  }
+
+  @Test
+  fun uninstallingTombstonesTheHoldOfAnOrphanedHeldMove() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    installed(database, store, "x", e4.installed(true, 0))
+    store.addMove(posB, "e5", posC, isGood = true, fromDepth = 1)
+    database.clearDirty(database.getOutbox())
+
+    store.uninstall("x")
+
+    database.getHoldIncludingDeleted(posB, posC)!!.isDeleted shouldBe true
+    database.getOutbox().map { it.key } shouldContain DirtyKey.EdgeKey(posB, posC)
   }
 
   @Test

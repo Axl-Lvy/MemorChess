@@ -21,24 +21,25 @@ flowchart TB
 ```
 
 - [`getPlatformSpecificLocalDatabase()`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/LocalDatabase.kt) is an `expect` function. Each platform's `actual` picks the implementation.
-- [`InMemoryDatabaseQueryManager`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/InMemoryDatabaseQueryManager.kt) backs graphs that must not touch the real database, such as the read-only repertoire viewer. It behaves like the platform stores: a delete leaves a tombstone, and an insert merges move maps.
+- [`InMemoryDatabaseQueryManager`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/InMemoryDatabaseQueryManager.kt) backs graphs that must not touch the real database, such as the read-only repertoire viewer. It behaves like the platform stores: deleting a position leaves a tombstone, deleting a move removes the move and leaves a manual hold tombstone, and an insert merges move maps.
 - Two smaller stores sit beside `DatabaseQueryManager`, each with its own interface and one implementation per platform family. [`DailyActivityStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DailyActivityStore.kt) records one row per calendar day for the streak. [`ExplorerCache`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/explorer/ExplorerCache.kt) keeps Lichess opening explorer responses. Neither is synced.
 - App settings do not live in these databases. They use the key-value `Settings` library. A setting change still marks its key in the outbox, but settings are not synced yet: the sync engine skips setting keys when it pushes. See [Sync](sync.md).
 
 ## The client model
 
-Room and IndexedDB hold the same twelve tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent. Sync can deliver a row before the row it references, for example [a tag before its positions](sync.md#applying-pulled-rows), and a foreign key would refuse it.
+Room and IndexedDB hold the same thirteen tables with nearly the same fields, so one diagram covers both. The diagram uses the Room names. Its relations are conceptual: neither Room nor IndexedDB declares foreign keys, and the code keeps the references consistent. Sync can deliver a row before the row it references, for example [a tag before its positions](sync.md#applying-pulled-rows), and a foreign key would refuse it.
 
 ```mermaid
 erDiagram
     NodeEntity ||--o{ MoveEntity : "origin"
     NodeEntity ||--o{ MoveEntity : "destination"
     MoveEntity ||--o{ EdgeRepertoireTagEntity : "tagged by"
+    MoveEntity |o--o| ManualHoldEntity : "held by"
     RepertoireEntity ||--o{ EdgeRepertoireTagEntity : "tags"
     NodeEntity ||--o{ NodeRepertoireTrainableEntity : "trainable in"
     RepertoireEntity ||--o{ NodeRepertoireTrainableEntity : "trains"
     NodeEntity ||--o| PendingNodeEntity : "awaits push"
-    MoveEntity ||--o| PendingMoveEntity : "awaits push"
+    ManualHoldEntity ||--o| PendingMoveEntity : "awaits push"
     RepertoireEntity ||--o| PendingRepertoireEntity : "awaits push"
     EdgeRepertoireTagEntity ||--o| PendingTagEntity : "awaits push"
 
@@ -58,9 +59,16 @@ erDiagram
         bytes origin PK
         bytes destination PK
         string move
-        bool isGood "effective, local only"
-        bool ownIsGood "user's own marking"
+        bool isGood "effective, derived"
+    }
+    ManualHoldEntity {
+        bytes origin PK
+        bytes destination PK
+        string move
+        bool isGood "user's own marking"
         bool isDeleted
+        string originDevice
+        long deviceSeq
     }
     RepertoireEntity {
         string repertoireId PK
@@ -118,16 +126,17 @@ erDiagram
     }
 ```
 
-The diagram leaves out some columns. Every synced row also has `updatedAt`, `originDevice` and `deviceSeq`. On a move, `originDevice` and `deviceSeq` belong to the user's manual hold: a move with no manual hold stores `""` and `0`, and the mapper reads it back as no stamp. The node row also has `lastReview`, `firstReview`, `reps`, `lapses`, `step` and `createdAt`, and the move row also has `createdAt`.
+The diagram leaves out some columns. Every synced row also has `updatedAt`, `originDevice` and `deviceSeq`. The move row is derived and never synced, so it has no stamp and no `isDeleted`: the app removes the row when nothing holds the move. The node row also has `lastReview`, `firstReview`, `reps`, `lapses`, `step` and `createdAt`, and the move row also has `createdAt`.
 
 | Table | Purpose |
 |---|---|
 | `NodeEntity` | One row per position. It holds the position's flashcard state and two derived values. `DepthSettler` derives `depth` (see [Nodes and edges](position-graph.md#nodes-and-edges)). `TreeStore` derives `hasGoodOutgoing`. |
-| `MoveEntity` | One row per move between two positions. `ownIsGood` is the user's own marking, or `null` when the user has not marked the move. `isGood` is the effective marking, which the app derives from `ownIsGood` and the repertoire tags. |
+| `MoveEntity` | One row per move that something holds. `isGood` is the effective marking, which the app derives from the manual hold and the repertoire tags. The row is never synced: every device derives it again. |
+| `ManualHoldEntity` | The user's own marking of a move, in `isGood`. A removed hold stays as a tombstone with `isDeleted`, so the removal syncs. A hold needs no stored move or position, since sync can deliver it first. |
 | `RepertoireEntity` | One row per repertoire. `installedVersion` is the catalog version for an installed repertoire, and `null` for one the user created. |
 | `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `isGood`. A tag with `isGood = null` only records membership. |
 | `NodeRepertoireTrainableEntity` | A derived projection: one row for each position that has a live good move tagged with that repertoire. Training uses it to find cards one repertoire at a time. It is never synced. |
-| `PendingNodeEntity`, `PendingMoveEntity`, `PendingRepertoireEntity`, `PendingTagEntity`, `PendingSettingEntity` | The outbox: one table per kind of synced row. A row names a changed row that is not yet pushed, by the same key columns, instead of copying it. `deviceSeq` is the seq of the write that marked it. A setting has no row, so `PendingSettingEntity` keys on the setting's name. See [Sync](sync.md). |
+| `PendingNodeEntity`, `PendingMoveEntity`, `PendingRepertoireEntity`, `PendingTagEntity`, `PendingSettingEntity` | The outbox: one table per kind of synced row. A row names a changed row that is not yet pushed, by the same key columns, instead of copying it. `PendingMoveEntity` names a manual hold. `deviceSeq` is the seq of the write that marked it. A setting has no row, so `PendingSettingEntity` keys on the setting's name. See [Sync](sync.md). |
 | `DailyActivityEntity` | One row per local calendar day, for the review streak. Not synced. |
 | `ExplorerCacheEntity` | Cached Lichess explorer responses, keyed by `${source.path}:${fen}`. Never expires. Not synced. |
 
@@ -145,6 +154,7 @@ The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` 
 |---|---|---|
 | `NodeEntity` | `nodes` | `positionKey` |
 | `MoveEntity` | `moves` | `[origin, destination]` |
+| `ManualHoldEntity` | `manualHolds` | `[origin, destination]` |
 | `RepertoireEntity` | `repertoires` | `id` |
 | `EdgeRepertoireTagEntity` | `edgeRepertoireTags` | `[origin, destination, repertoireId]` |
 | `NodeRepertoireTrainableEntity` | `nodeRepertoireTrainable` | `[positionKey, repertoireId]` |
@@ -230,7 +240,8 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 | Concept | Room / IndexedDB | Server | Synced |
 |---|---|---|---|
 | Position and its card state | `NodeEntity` / `nodes` | `position` + `user_node` | Yes, except `depth`, `hasGoodOutgoing` and `createdAt` |
-| Move | `MoveEntity` / `moves` | `move_edge` + `user_edge` | Yes, except `isGood` and `createdAt`. `user_edge.is_good` carries `ownIsGood`. A stamped move without an own marking is pushed as a deleted row. A move with no manual hold has no stamp and is not pushed. |
+| Move | `MoveEntity` / `moves` | `move_edge` | No. Each device derives it from the manual hold and the tags. |
+| Manual hold | `ManualHoldEntity` / `manualHolds` | `move_edge` + `user_edge` | Yes. A hold tombstone is pushed as a deleted row. A move with no manual hold has no `user_edge` row. |
 | Repertoire | `RepertoireEntity` / `repertoires` | `user_repertoire` | Yes |
 | Move in a repertoire | `EdgeRepertoireTagEntity` / `edgeRepertoireTags` | `user_edge_repertoire_tag` | Yes |
 | Setting | `Settings` library, not a table | `user_setting` | Not yet. The client skips settings on push and does not apply pulled ones. |
@@ -240,7 +251,7 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 | Explorer cache | `ExplorerCacheEntity` / `explorerCache` | none | No |
 | Published repertoire | none | `repertoire_version` + `repertoire_edge` | Read through the catalog API |
 
-[`SyncRowMappers.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncRowMappers.kt) converts between local rows and wire rows. When a pulled node is applied, the caller passes in the local-only fields of the existing node, so they survive. For a pulled move, [`SyncApplier`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncApplier.kt) copies the synced fields onto the stored move and keeps its local `createdAt`. A move that is new on this device gets `createdAt = updatedAt`. In both cases, the applier then derives the effective marking again from the move's holders.
+[`SyncRowMappers.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncRowMappers.kt) converts between local rows and wire rows. When a pulled node is applied, the caller passes in the local-only fields of the existing node, so they survive. A pulled edge row becomes a manual hold row. [`SyncApplier`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/sync/SyncApplier.kt) then derives the move again from its holders: it creates the move with the current time as `createdAt`, changes its marking, or removes it.
 
 ## Rules
 

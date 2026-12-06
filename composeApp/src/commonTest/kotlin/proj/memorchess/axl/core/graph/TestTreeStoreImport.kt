@@ -41,8 +41,7 @@ class TestTreeStoreImport {
         destination = posA,
         move = "e4",
         isGood = true,
-        updatedAt = updatedAt,
-        holdStamp = null,
+        createdAt = updatedAt,
       )
     return GraphSerializer.serialize(
       listOf(
@@ -77,8 +76,7 @@ class TestTreeStoreImport {
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
-    database.getPosition(start)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood shouldBe
-      true
+    database.getHold(start, posA)!!.isGood shouldBe true
   }
 
   @Test
@@ -95,12 +93,9 @@ class TestTreeStoreImport {
     origin.deviceSeq.value shouldBeGreaterThan 0L
     destination.originDevice shouldBe identity.originDevice
 
-    // Each endpoint carries a copy of the edge; both must share one stamp, not one per node.
-    val fromOrigin = origin.previousAndNextMoves.nextMoves.getValue("e4")
-    val fromDestination = destination.previousAndNextMoves.previousMoves.getValue("e4")
-    fromOrigin.holdStamp!!.originDevice shouldBe identity.originDevice
-    fromOrigin.holdStamp!!.deviceSeq.value shouldBeGreaterThan 0L
-    fromDestination.holdStamp shouldBe fromOrigin.holdStamp
+    val hold = database.getHold(start, posA)!!
+    hold.originDevice shouldBe identity.originDevice
+    hold.deviceSeq.value shouldBeGreaterThan 0L
   }
 
   @Test
@@ -179,5 +174,20 @@ class TestTreeStoreImport {
     val resolutionFromB = resolve(nodeB.toNodeSyncRow(), nodeA.toNodeSyncRow())
     resolutionFromA.row.originDevice shouldBe nodeB.originDevice
     resolutionFromB.row.originDevice shouldBe nodeB.originDevice
+  }
+
+  @Test
+  fun importingAFileWritesOneHoldPerEdgeWithTheFilesUpdatedAt() = runTest {
+    val database = TestDatabases.empty()
+    val identity = DeviceIdentity.ephemeral()
+    val store = testTreeStore(database, deviceIdentity = identity)
+    val fileTime = Instant.parse("2026-01-01T00:00:00Z")
+
+    store.importGraph(GraphSerializer.parse(importedGraph(fileTime)))
+
+    val hold = database.getHold(start, posA)!!
+    hold.isGood shouldBe true
+    hold.updatedAt shouldBe fileTime
+    hold.originDevice shouldBe identity.originDevice
   }
 }

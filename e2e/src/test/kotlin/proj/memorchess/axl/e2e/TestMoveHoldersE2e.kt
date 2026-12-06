@@ -2,6 +2,7 @@ package proj.memorchess.axl.e2e
 
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -81,13 +82,7 @@ class TestMoveHoldersE2e {
         edges =
           outbox.mapNotNull {
             (it.key as? DirtyKey.EdgeKey)?.let { key ->
-              database
-                .getPositionIncludingDeleted(key.origin)
-                ?.previousAndNextMoves
-                ?.nextMoves
-                ?.values
-                ?.firstOrNull { move -> move.destination == key.destination }
-                ?.toEdgeSyncRow()
+              database.getHoldIncludingDeleted(key.origin, key.destination)?.toEdgeSyncRow()
             }
           },
         settings = emptyList(),
@@ -134,7 +129,7 @@ class TestMoveHoldersE2e {
         return
       }
       for (node in page.nodes) device.applier.applyNode(node)
-      for (edge in page.edges) device.applier.applyMove(edge)
+      for (edge in page.edges) device.applier.applyHold(edge)
       for (repertoire in page.repertoires) device.applier.applyRepertoire(repertoire)
       for (tag in page.tags) device.applier.applyTag(tag)
       ack = page.pageToken
@@ -166,16 +161,16 @@ class TestMoveHoldersE2e {
       pull(token, deviceB)
 
       deviceB.move(start, "e4")!!.isGood shouldBe true
-      deviceB.move(start, "e4")!!.ownIsGood shouldBe null
+      deviceB.database.getHold(start, afterE4)?.isGood shouldBe null
       deviceB.move(afterE4, "e5")!!.isGood shouldBe false
-      deviceB.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceB.database.getHold(afterE4, afterE5)?.isGood shouldBe null
 
       deviceB.treeStore.addMove(start, "e4", afterE4, isGood = true, fromDepth = 0)
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
-      deviceA.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceA.database.getHold(start, afterE4)?.isGood shouldBe true
+      deviceA.database.getHold(afterE4, afterE5)?.isGood shouldBe null
     }
 
   @Test
@@ -238,8 +233,8 @@ class TestMoveHoldersE2e {
       push(token, deviceA)
       pull(token, deviceB, limit = 1)
 
-      deviceB.move(start, "e4")!!.isDeleted shouldBe true
-      deviceB.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceB.move(start, "e4") shouldBe null
+      deviceB.move(afterE4, "e5") shouldBe null
       deviceB.database.getPosition(afterE4) shouldBe null
       deviceB.database.getPosition(afterE5) shouldBe null
       deviceB.database.getRepertoire("london") shouldBe null
@@ -266,10 +261,10 @@ class TestMoveHoldersE2e {
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.isDeleted shouldBe false
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
+      deviceA.move(start, "e4") shouldNotBe null
+      deviceA.database.getHold(start, afterE4)?.isGood shouldBe true
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
-      deviceA.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceA.move(afterE4, "e5") shouldBe null
     }
 
   private companion object {

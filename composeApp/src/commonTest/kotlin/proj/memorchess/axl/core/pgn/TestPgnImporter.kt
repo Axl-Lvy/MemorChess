@@ -6,12 +6,16 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.scheduling.CardStateFactory
+import proj.memorchess.axl.core.sync.DeviceSeq
+import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.drainAllNodes
 import proj.memorchess.axl.test_util.testRepertoireTagStore
@@ -46,10 +50,29 @@ class TestPgnImporter {
     val summary = importer.import(PgnParser.parse("1. e4 *"), perspective = Player.WHITE)
 
     assertEquals(1, summary.movesAdded)
-    assertEquals(
-      true,
-      database.getPosition(keyAfter())!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
+    assertEquals(true, database.getHold(keyAfter(), keyAfter("e4"))?.isGood)
+  }
+
+  @Test
+  fun aHoldWithoutAMoveIsNotAlreadyPresent() = runTest {
+    database.insertHold(
+      DataManualHold(
+        origin = keyAfter(),
+        destination = keyAfter("e4"),
+        move = "e4",
+        isGood = true,
+        updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
     )
+    tagStore.register("r", "r", color = null)
+
+    val preview = importer.preview(PgnParser.parse("1. e4 *"), Player.WHITE)
+    importer.import(PgnParser.parse("1. e4 *"), perspective = Player.WHITE, repertoireId = "r")
+
+    assertEquals(0, preview.movesInCommon)
+    assertEquals(true, isGoodOf(keyAfter(), "e4"))
   }
 
   @Test

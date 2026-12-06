@@ -2,6 +2,7 @@ package proj.memorchess.axl.test_util
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
@@ -59,8 +60,6 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun insertNodes(vararg positions: DataNode) = delegate.insertNodes(*positions)
 
-  override suspend fun getLastUpdate(): Instant? = delegate.getLastUpdate()
-
   override suspend fun nextReadyLearningCard(
     now: Instant,
     repertoireId: String?,
@@ -115,7 +114,10 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
 
   override suspend fun applyRemoteNode(node: DataNode) = delegate.applyRemoteNode(node)
 
-  override suspend fun applyRemoteMove(move: DataMove) = delegate.applyRemoteMove(move)
+  override suspend fun writeDerivedMove(move: DataMove) = delegate.writeDerivedMove(move)
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) =
+    delegate.removeDerivedMove(origin, destination)
 
   override suspend fun getRepertoire(id: String): DataRepertoire? = delegate.getRepertoire(id)
 
@@ -147,6 +149,18 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
   override suspend fun insertTag(tag: DataEdgeRepertoireTag) = delegate.insertTag(tag)
 
   override suspend fun applyRemoteTag(tag: DataEdgeRepertoireTag) = delegate.applyRemoteTag(tag)
+
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey) =
+    delegate.getHold(origin, destination)
+
+  override suspend fun getHoldIncludingDeleted(origin: PositionKey, destination: PositionKey) =
+    delegate.getHoldIncludingDeleted(origin, destination)
+
+  override suspend fun getHoldsTouching(position: PositionKey) = delegate.getHoldsTouching(position)
+
+  override suspend fun insertHold(hold: DataManualHold) = delegate.insertHold(hold)
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) = delegate.applyRemoteHold(hold)
 
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> =
     delegate.edgesTaggedWith(repertoireId)

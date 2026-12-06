@@ -61,8 +61,6 @@ abstract class PositionKeyStorageContract {
           line[i],
           isGood = true,
           createdAt = now,
-          updatedAt = now,
-          holdStamp = null,
         )
       }
     return lineKeys.indices.map { i ->

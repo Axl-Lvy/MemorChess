@@ -20,18 +20,18 @@ A membership tag survives a reinstall of the repertoire, because a reinstall onl
 
 A move exists while something holds it. A holder is one of these:
 
-- The player's own marking, `ownIsGood`. Saving a line in the explorer creates it.
+- The player's manual hold: their own marking of the move, stored as its own row. Saving a line in the explorer creates it. `TreeStore` reads and writes it through `ManualHoldStore`.
 - An install tag, with the author's marking.
 
-The effective marking `isGood` comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The player's own marking always wins. Without it, the move is good when at least one installed repertoire marks it good, and bad otherwise.
+The effective marking `isGood` comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The manual hold's marking always wins. Without it, the move is good when at least one installed repertoire marks it good, and bad otherwise.
 
-| `ownIsGood` | Install tags | `isGood` |
+| Manual hold | Install tags | `isGood` |
 |---|---|---|
 | `true` | any | good |
 | `false` | "London": good | bad |
-| `null` | "London": good, "Colle": bad | good |
-| `null` | "Colle": bad | bad |
-| `null` | none | no marking. A stored move with no holder is deleted. |
+| none | "London": good, "Colle": bad | good |
+| none | "Colle": bad | bad |
+| none | none | no marking. A stored move with no holder is deleted. |
 
 ## Own repertoires
 
