@@ -4,10 +4,12 @@ package proj.memorchess.axl.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
@@ -15,7 +17,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.printToString
 import co.touchlab.kermit.Logger
@@ -324,5 +328,86 @@ suspend fun ComposeUiTest.clickOnSave() {
     .assertExists()
     .performClick()
 }
+
+/**
+ * Drags the piece on [fromTile] to [toTile] with a finger, through [viaTile] when it is given.
+ *
+ * @param fromTile The algebraic notation of the tile the drag starts on (e.g., "e2")
+ * @param toTile The algebraic notation of the tile the piece is dropped on (e.g., "e4")
+ */
+suspend fun ComposeUiTest.dragPiece(fromTile: String, toTile: String, viaTile: String? = null) {
+  val waypoints = listOfNotNull(viaTile, toTile).map { tileCenter(it) }
+  touchDrag(tileCenter(fromTile), waypoints)
+}
+
+/** Drags the piece on [fromTile] with a finger and drops it one tile below the board. */
+suspend fun ComposeUiTest.dragPieceOffBoard(fromTile: String) {
+  val corners =
+    listOf("a1", "h8").map { waitUntilTileAppears(it).fetchSemanticsNode().boundsInRoot }
+  val below = corners.maxOf { it.bottom } + corners.first().height
+  val start = tileCenter(fromTile)
+  touchDrag(start, listOf(Offset(start.x, below)))
+}
+
+/** Presses a finger on [fromTile] and moves it two tiles up, without lifting it. */
+suspend fun ComposeUiTest.holdPieceAbove(fromTile: String) {
+  val start = tileCenter(fromTile)
+  val height = waitUntilTileAppears(fromTile).fetchSemanticsNode().boundsInRoot.height
+  onRoot().performTouchInput {
+    down(start)
+    moveInSteps(start, Offset(start.x, start.y - 2 * height))
+  }
+  awaitIdle()
+}
+
+/** Lifts the finger that [holdPieceAbove] pressed. */
+suspend fun ComposeUiTest.releasePiece() {
+  onRoot().performTouchInput { up() }
+  awaitIdle()
+}
+
+/**
+ * Presses the primary mouse button on [fromTile] and moves right by [tileFraction] of a tile,
+ * without releasing it.
+ */
+suspend fun ComposeUiTest.holdPieceWithMouse(fromTile: String, tileFraction: Float) {
+  val start = tileCenter(fromTile)
+  val width = waitUntilTileAppears(fromTile).fetchSemanticsNode().boundsInRoot.width
+  onRoot().performMouseInput {
+    moveTo(start)
+    press()
+    moveTo(Offset(start.x + width * tileFraction, start.y))
+  }
+  awaitIdle()
+}
+
+/** Releases the mouse button that [holdPieceWithMouse] pressed. */
+suspend fun ComposeUiTest.releaseMouse() {
+  onRoot().performMouseInput { release() }
+  awaitIdle()
+}
+
+private suspend fun ComposeUiTest.tileCenter(tileName: String): Offset =
+  waitUntilTileAppears(tileName).fetchSemanticsNode().boundsInRoot.center
+
+private suspend fun ComposeUiTest.touchDrag(start: Offset, waypoints: List<Offset>) {
+  onRoot().performTouchInput {
+    down(start)
+    var from = start
+    for (point in waypoints) {
+      moveInSteps(from, point)
+      from = point
+    }
+    up()
+  }
+  awaitIdle()
+}
+
+/** Moves the pressed finger from [from] to [to] in small steps, past the touch slop. */
+private fun TouchInjectionScope.moveInSteps(from: Offset, to: Offset) {
+  for (step in 1..DRAG_STEPS) moveTo(lerp(from, to, step / DRAG_STEPS.toFloat()))
+}
+
+private const val DRAG_STEPS = 10
 
 private val LOGGER = Logger.withTag("ComposeUiTest")

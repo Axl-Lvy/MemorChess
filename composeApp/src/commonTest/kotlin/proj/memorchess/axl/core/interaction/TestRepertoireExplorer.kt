@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.interactions.RepertoireExplorer
 import proj.memorchess.axl.test_util.TestWithKoin
@@ -132,4 +133,25 @@ class TestRepertoireExplorer : TestWithKoin() {
     explorer.playMove("e4")
     assertTrue(explorer.getNextMoves().map { it.move }.isEmpty())
   }
+
+  @Test
+  fun droppingABookMoveAdvances() = test {
+    val explorer = explorerOf("1. e4 e5 *")
+
+    explorer.dropPiece(square("e2"), square("e4"))
+
+    assertEquals(keyAfter("e4"), explorer.engine.toPositionKey())
+  }
+
+  @Test
+  fun droppingAnOffBookMoveIsRejected() = test {
+    val explorer = explorerOf("1. e4 e5 *")
+
+    val accepted = explorer.dropPiece(square("d2"), square("d4"))
+
+    assertTrue(accepted)
+    assertEquals(PositionKey.START_POSITION, explorer.engine.toPositionKey())
+  }
+
+  private fun square(name: String) = BoardLocation(name[1] - '1', name[0] - 'a')
 }

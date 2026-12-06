@@ -1,7 +1,15 @@
 package proj.memorchess.axl.ui.components.board
 
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import kotlin.math.floor
 import kotlin.time.Duration
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardMove
@@ -45,6 +53,20 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
   val captureTargets: Set<BoardLocation>
     get() = legalTargets.filterTo(mutableSetOf()) { tileToPiece[it] != null }
 
+  /** The piece the player holds, or `null` when no drag runs. */
+  internal var drag by mutableStateOf<PieceDrag?>(null)
+    private set
+
+  /**
+   * Where the held piece is, in grid units: `(0, 0)` is the top-left corner of the grid and `(8,
+   * 8)` the bottom-right one. Read it only in layout or draw lambdas, as it changes on every frame.
+   */
+  internal var dragPointer by mutableStateOf(Offset.Zero)
+    private set
+
+  /** The dropped move whose piece is already on its destination, so it must not slide there. */
+  private var droppedMove: BoardMove? = null
+
   init {
     for (row in 0..7) {
       for (col in 0..7) {
@@ -54,12 +76,105 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
       }
     }
     interactionsManager.registerCallBack {
+      // A new position ends any drag: the held piece may no longer be there.
+      val dropped = droppedMove
+      droppedMove = null
+      drag = null
       if (it) {
-        updateTilesWithAnimation()
+        updateTilesWithAnimation(dropped)
       } else {
         updateTilesWithoutAnimation()
       }
     }
+  }
+
+  /** The square under [pointer], in grid units, or `null` outside the grid. */
+  internal fun locationAt(pointer: Offset): BoardLocation? {
+    if (pointer.x !in 0f..<GRID_SIZE || pointer.y !in 0f..<GRID_SIZE) return null
+    return getBoardLocationAt(floor(pointer.y).toInt() * 8 + floor(pointer.x).toInt())
+  }
+
+  /** Whether the piece on [location] can be picked up. */
+  internal fun canDrag(location: BoardLocation): Boolean = interactionsManager.canDrag(location)
+
+  /**
+   * Picks up the piece on [from], held at [pointer] in grid units. Returns `false`, changing
+   * nothing, when that piece cannot be dragged.
+   */
+  internal fun startDrag(from: BoardLocation, pointer: Offset, isTouch: Boolean): Boolean {
+    settleReturn()
+    val piece = displayedPieces[from] ?: return false
+    if (!interactionsManager.startDrag(from)) return false
+    drag = PieceDrag(from, piece, isTouch)
+    dragPointer = pointer
+    displayedPieces[from] = null
+    return true
+  }
+
+  /** Moves the held piece to [pointer], in grid units. */
+  internal fun moveDrag(pointer: Offset) {
+    if (drag?.isReturning == false) dragPointer = pointer
+  }
+
+  /**
+   * Drops the held piece on [target], or outside the board when it is `null`. A legal move is
+   * played with the piece already on [target]. Any other square sends the piece back to its origin.
+   */
+  internal suspend fun drop(target: BoardLocation?) {
+    val held = drag?.takeUnless { it.isReturning } ?: return
+    when {
+      target == held.from -> {
+        drag = null
+        displayedPieces[held.from] = tileToPiece[held.from]
+      }
+      target != null && target in legalTargets -> playDrop(held, target)
+      else -> returnToOrigin(held)
+    }
+  }
+
+  private suspend fun playDrop(held: PieceDrag, target: BoardLocation) {
+    displayedPieces[held.from] = null
+    displayedPieces[target] = held.piece
+    droppedMove = BoardMove(held.from, target)
+    drag = null
+    if (!interactionsManager.dropPiece(held.from, target)) {
+      droppedMove = null
+      displayedPieces[held.from] = tileToPiece[held.from]
+      displayedPieces[target] = tileToPiece[target]
+      interactionsManager.clearSelection()
+    }
+  }
+
+  private suspend fun returnToOrigin(dropped: PieceDrag) {
+    // Cleared now, not after the glide, so a tap during the glide keeps its own selection.
+    interactionsManager.clearSelection()
+    val held = dropped.copy(isReturning = true)
+    drag = held
+    val duration = KineticMotion.pieceSlideDuration()
+    if (duration > Duration.ZERO) {
+      val origin = squareIndexOf(held.from)
+      animate(
+        typeConverter = Offset.VectorConverter,
+        initialValue = dragPointer,
+        targetValue = Offset(origin % 8 + 0.5f, origin / 8 + 0.5f),
+        animationSpec =
+          tween(
+            durationMillis = duration.inWholeMilliseconds.toInt(),
+            easing = KineticMotion.pieceGlide,
+          ),
+      ) { value, _ ->
+        if (drag === held) dragPointer = value
+      }
+    }
+    // A new position, drag, or tap during the glide already settled it.
+    if (drag === held) settleReturn()
+  }
+
+  /** Ends a glide back at once, with the piece on its origin. */
+  private fun settleReturn() {
+    val held = drag?.takeIf { it.isReturning } ?: return
+    drag = null
+    displayedPieces[held.from] = tileToPiece[held.from]
   }
 
   /**
@@ -68,6 +183,7 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
    * @param coords The coordinates of the clicked tile.
    */
   suspend fun onTileClick(coords: Pair<Int, Int>) {
+    settleReturn()
     interactionsManager.clickOnTile(coords)
   }
 
@@ -96,13 +212,15 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
 
   /**
    * Syncs state with the game engine, then plans the slides that carry each moved piece to its new
-   * tile. Nothing slides when [KineticMotion.pieceSlideDuration] is zero.
+   * tile, except the [dropped] piece, which is already there. Nothing slides when
+   * [KineticMotion.pieceSlideDuration] is zero.
    */
-  private fun updateTilesWithAnimation() {
+  private fun updateTilesWithAnimation(dropped: BoardMove?) {
     val before = tileToPiece.toMap()
     updateTilesWithoutAnimation()
     if (KineticMotion.pieceSlideDuration() == Duration.ZERO) return
-    for (slide in planSlides(before, tileToPiece.toMap())) {
+    val planned = planSlides(before, tileToPiece.toMap())
+    for (slide in planned.filterNot { dropped == BoardMove(it.from, it.to) }) {
       slides += slide
       displayedPieces[slide.to] = before[slide.to].takeIf { slide.capturedAt == slide.to }
       slide.capturedAt?.let { displayedPieces[it] = before[it] }
@@ -148,3 +266,6 @@ class BoardGridState(val inverted: Boolean, val interactionsManager: Interaction
     }
   }
 }
+
+/** Side of the board grid, in grid units (tiles). */
+private const val GRID_SIZE = 8f
