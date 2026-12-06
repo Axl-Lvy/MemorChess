@@ -1,7 +1,16 @@
 package proj.memorchess.axl.ui
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
+import fr.axl_lvy.stockfish_multiplatform.StockfishInstall
+import fr.axl_lvy.stockfish_multiplatform.StockfishVariant
+import fr.axl_lvy.stockfish_multiplatform.installedStockfish
+import fr.axl_lvy.stockfish_multiplatform.stockfishSources
+import fr.axl_lvy.stockfish_multiplatform.uninstallStockfish
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +18,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.config.CELEBRATE_STREAK_MILESTONES_SETTING
+import proj.memorchess.axl.core.config.EVAL_BAR_ENABLED_SETTING
 import proj.memorchess.axl.core.config.MAX_NEW_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MAX_TOTAL_MOVES_PER_DAY_SETTING
 import proj.memorchess.axl.core.config.MOVE_ANIMATION_SPEED_SETTING
@@ -25,6 +35,7 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
+import proj.memorchess.axl.test_util.localEngineSources
 import proj.memorchess.axl.ui.pages.SETTINGS_SECTION_LIST_TAG
 import proj.memorchess.axl.ui.pages.Settings
 
@@ -189,5 +200,45 @@ class TestSettings : TestWithKoin() {
     waitUntilSuspending { drainAllNodes(database).isEmpty() }
 
     waitUntilSuspending { streakTracker.streakDays() == 0 }
+  }
+
+  @Test
+  fun engineTogglesAreDisabledWithNothingInstalled() = runComposeUiTest {
+    koinSetUp()
+    try {
+      uninstallStockfish()
+      setTestContent { InitializeApp { Settings() } }
+      val tag = EVAL_BAR_ENABLED_SETTING.name
+
+      onNodeWithTag(SETTINGS_SECTION_LIST_TAG).performScrollToNode(hasTestTag(tag))
+
+      assertNodeWithTagExists(tag).assertIsNotEnabled()
+    } finally {
+      koinTearDown()
+    }
+  }
+
+  @Test
+  fun downloadContinuesAfterLeavingSettings() = runComposeUiTest {
+    koinSetUp()
+    try {
+      uninstallStockfish()
+      localEngineSources()?.let { stockfishSources = it }
+      var onSettings by mutableStateOf(true)
+      setTestContent { InitializeApp { if (onSettings) Settings() else Text("Elsewhere") } }
+      onNodeWithTag(SETTINGS_SECTION_LIST_TAG).performScrollToNode(hasTestTag("engineInstallLite"))
+      assertNodeWithTagExists("engineInstallLite").performClick()
+
+      onSettings = false
+      waitUntilSuspending {
+        installedStockfish.value == StockfishInstall.Installed(StockfishVariant.LITE)
+      }
+      onSettings = true
+
+      onNodeWithTag(SETTINGS_SECTION_LIST_TAG).performScrollToNode(hasTestTag("engineStatus"))
+      waitUntilNodeExists(hasTestTag("engineStatus").and(hasText("Lite engine", substring = true)))
+    } finally {
+      koinTearDown()
+    }
   }
 }

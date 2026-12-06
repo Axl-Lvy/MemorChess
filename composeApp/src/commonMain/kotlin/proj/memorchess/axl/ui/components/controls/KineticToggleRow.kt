@@ -18,6 +18,7 @@ import proj.memorchess.axl.ui.theme.LocalKineticTypography
  * @param checked Current toggle state.
  * @param onCheckedChange Called with the new state when the toggle flips.
  * @param testTag Test tag applied to the toggle, conventionally the backing setting's name.
+ * @param enabled When `false`, the toggle is dimmed and ignores clicks.
  */
 @Composable
 fun KineticToggleRow(
@@ -26,6 +27,7 @@ fun KineticToggleRow(
   onCheckedChange: (Boolean) -> Unit,
   testTag: String,
   modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   val palette = LocalKineticPalette.current
   val typography = LocalKineticTypography.current
@@ -39,6 +41,7 @@ fun KineticToggleRow(
       checked = checked,
       onCheckedChange = onCheckedChange,
       modifier = Modifier.testTag(testTag),
+      enabled = enabled,
     )
   }
 }

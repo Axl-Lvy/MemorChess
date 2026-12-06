@@ -385,4 +385,16 @@
   <string name="settings_about_version">Installed version: %1$s</string>
   <string name="settings_about_development_build">Development build</string>
   <string name="explorer_engine_missing_hint">Download an engine in Settings › Engine to use analysis.</string>
+  <string name="engine_status_none">No engine</string>
+  <string name="engine_status_lite">Lite engine · %1$s</string>
+  <string name="engine_status_full">Full engine · %1$s</string>
+  <string name="engine_status_built_in">Built-in engine</string>
+  <string name="engine_install_lite">Download lite · %1$s</string>
+  <string name="engine_install_full">Download full · %1$s</string>
+  <string name="engine_switch_full">Switch to full · %1$s</string>
+  <string name="engine_switch_lite">Switch to lite</string>
+  <string name="engine_delete">Delete</string>
+  <string name="engine_download_failed">Download failed. Check your connection.</string>
+  <string name="engine_retry">Retry</string>
+  <string name="engine_size_mb">%1$d.%2$d MB</string>
 </resources>
