@@ -32,14 +32,14 @@ class TestIndexedDbSchedulingQueries {
     phase: CardPhase,
     due: Long,
     lastReview: Instant?,
-    hasGoodOutgoing: Boolean = true,
+    hasMoveToRemember: Boolean = true,
     isDeleted: Boolean = false,
   ): DataNode {
     val key = key(keyName)
     val nextMoves =
-      if (hasGoodOutgoing) {
+      if (hasMoveToRemember) {
         listOf(
-          DataMove(key, key("$keyName-child"), "e4", isGood = true),
+          DataMove(key, key("$keyName-child"), "e4", marking = MoveMarking.TO_REMEMBER),
         )
       } else {
         emptyList()
@@ -111,7 +111,7 @@ class TestIndexedDbSchedulingQueries {
       db.insertReadyLearningCardsAroundToday()
       db.insertNodes(
         learningNode("review", CardPhase.REVIEW, 100, longAgo),
-        learningNode("untrainable", CardPhase.LEARNING, 100, longAgo, hasGoodOutgoing = false),
+        learningNode("untrainable", CardPhase.LEARNING, 100, longAgo, hasMoveToRemember = false),
         learningNode("deleted", CardPhase.LEARNING, 100, longAgo, isDeleted = true),
       )
 

@@ -41,7 +41,7 @@ class TestRoomPruneImpact {
   private fun key(name: String): PositionKey = keyByName.getOrPut(name) { unused(1).single() }
 
   private fun move(from: String, to: String) =
-    DataMove(key(from), key(to), "$from-$to", isGood = true)
+    DataMove(key(from), key(to), "$from-$to", marking = MoveMarking.TO_REMEMBER)
 
   private suspend fun insertNode(
     name: String,

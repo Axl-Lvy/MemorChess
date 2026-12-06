@@ -35,9 +35,13 @@ import proj.memorchess.axl.core.sync.isTooFarAhead
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
+import proj.memorchess.axl.server.db.moveMarkingOfSqlLabel
 import proj.memorchess.axl.server.db.resolveEdgeIds
 import proj.memorchess.axl.server.db.resolvePositionIds
+import proj.memorchess.axl.server.db.sqlLabel
+import proj.memorchess.axl.server.db.sqlLabelOrNull
 import proj.memorchess.axl.server.db.storedKey
+import proj.memorchess.axl.server.db.tagMarkingOfSqlLabel
 
 /** Largest number of nodes one user may own at once. Settings are exempt; see [SyncStore.push]. */
 internal const val MAX_SYNC_NODES_PER_USER: Int = 20_000
@@ -375,7 +379,7 @@ internal class SyncStore(
     limit: Int,
   ): List<Pair<Revision, EdgeSyncRow>> =
     prepareStatement(
-        "SELECT po.position_key, pd.position_key, e.move, ue.is_good, ue.is_deleted, " +
+        "SELECT po.position_key, pd.position_key, e.move, ue.marking, ue.is_deleted, " +
           "ue.updated_at, ue.origin_device, ue.device_seq, ue.revision FROM user_edge ue " +
           "JOIN move_edge e ON e.id = ue.edge_id " +
           JOIN_EDGE_ENDPOINTS +
@@ -394,7 +398,7 @@ internal class SyncStore(
                     origin = storedKey(rows.getBytes(1)),
                     destination = storedKey(rows.getBytes(2)),
                     move = rows.getString(3),
-                    isGood = rows.getBoolean(4),
+                    marking = moveMarkingOfSqlLabel(rows.getString(4)),
                     isDeleted = rows.getBoolean(5),
                     updatedAt = rows.getTimestamp(6).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(7)),
@@ -917,7 +921,7 @@ internal class SyncStore(
   ): List<Pair<Revision, EdgeRepertoireTagSyncRow>> =
     prepareStatement(
         "SELECT po.position_key, pd.position_key, t.repertoire_id, t.is_deleted, t.updated_at, " +
-          "t.origin_device, t.device_seq, t.revision, e.move, t.is_good " +
+          "t.origin_device, t.device_seq, t.revision, e.move, t.marking " +
           "FROM user_edge_repertoire_tag t " +
           "JOIN move_edge e ON e.id = t.edge_id " +
           JOIN_EDGE_ENDPOINTS +
@@ -937,7 +941,7 @@ internal class SyncStore(
                     destination = storedKey(rows.getBytes(2)),
                     repertoireId = rows.getString(3),
                     move = rows.getString(9),
-                    isGood = rows.getObject(10) as Boolean?,
+                    marking = tagMarkingOfSqlLabel(rows.getString(10)),
                     isDeleted = rows.getBoolean(4),
                     updatedAt = rows.getTimestamp(5).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(6)),
@@ -1220,17 +1224,19 @@ private val EDGES =
   SyncTable<EdgeSyncRow, Long>(
     table = "user_edge",
     keyColumns = listOf("edge_id"),
-    payloadColumns = listOf("is_good"),
+    payloadColumns = listOf("marking"),
     keyTypes = listOf("bigint"),
     keyParts = { listOf(it) },
     readKey = { rows, index -> rows.getLong(index) },
-    bindPayload = { statement, first, row -> statement.setBoolean(first, row.isGood) },
+    bindPayload = { statement, first, row ->
+      statement.setObject(first, row.marking.sqlLabel(), Types.OTHER)
+    },
     readPayload = { rows, incoming, version ->
       EdgeSyncRow(
         origin = incoming.origin,
         destination = incoming.destination,
         move = incoming.move,
-        isGood = rows.getBoolean(1),
+        marking = moveMarkingOfSqlLabel(rows.getString(1)),
         isDeleted = version.isDeleted,
         updatedAt = version.updatedAt,
         originDevice = version.originDevice,
@@ -1294,12 +1300,12 @@ private val TAGS =
   SyncTable<EdgeRepertoireTagSyncRow, Pair<Long, String>>(
     table = "user_edge_repertoire_tag",
     keyColumns = listOf("edge_id", "repertoire_id"),
-    payloadColumns = listOf("is_good"),
+    payloadColumns = listOf("marking"),
     keyTypes = listOf("bigint", "text"),
     keyParts = { (edgeId, repertoireId) -> listOf(edgeId, repertoireId) },
     readKey = { rows, index -> rows.getLong(index) to rows.getString(index + 1) },
     bindPayload = { statement, first, row ->
-      statement.setObject(first, row.isGood, Types.BOOLEAN)
+      statement.setObject(first, row.marking.sqlLabelOrNull(), Types.OTHER)
     },
     readPayload = { rows, incoming, version ->
       EdgeRepertoireTagSyncRow(
@@ -1307,7 +1313,7 @@ private val TAGS =
         destination = incoming.destination,
         repertoireId = incoming.repertoireId,
         move = incoming.move,
-        isGood = rows.getObject(1) as Boolean?,
+        marking = tagMarkingOfSqlLabel(rows.getString(1)),
         isDeleted = version.isDeleted,
         updatedAt = version.updatedAt,
         originDevice = version.originDevice,

@@ -40,7 +40,7 @@ data class ExploreEvalState(
  * @param modifier External modifier applied to the outer box.
  * @param cornerTagText Optional text shown as the shell corner tag.
  * @param cornerTagColor Optional tint applied to the corner tag text. Used to surface the node save
- *   state (e.g. green when saved, red when bad).
+ *   state (e.g. green when saved, red on a conflict).
  * @param compact When `true`, uses the compact board shell (tighter padding/shadow).
  * @param eval Eval-rail configuration.
  */

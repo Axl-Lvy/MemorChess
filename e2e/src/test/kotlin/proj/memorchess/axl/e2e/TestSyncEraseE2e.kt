@@ -15,6 +15,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.engine.GameEngine
@@ -113,7 +114,7 @@ class TestSyncEraseE2e {
       origin = origin,
       destination = destination,
       move = "e4",
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,

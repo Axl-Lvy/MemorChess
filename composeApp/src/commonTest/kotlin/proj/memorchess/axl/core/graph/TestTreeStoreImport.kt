@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DirtyKey
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.scheduling.CardStateFactory
@@ -40,7 +41,7 @@ class TestTreeStoreImport {
         origin = start,
         destination = posA,
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = updatedAt,
       )
     return GraphSerializer.serialize(
@@ -76,7 +77,7 @@ class TestTreeStoreImport {
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
-    database.getHold(start, posA)!!.isGood shouldBe true
+    database.getHold(start, posA)!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test
@@ -103,7 +104,7 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     // Explored before the import, so start is resident carrying only its own edge.
-    store.addMove(start, "d4", posB, isGood = true, fromDepth = 0)
+    store.addMove(start, "d4", posB, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     store.node(start)!!.outgoing.keys shouldBe setOf("d4")
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
@@ -127,7 +128,13 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     val posD = AFTER_C4
-    store.addMove(from = start, move = "d4", to = posD, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "d4",
+      to = posD,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val beforeImport = database.getOutbox().maxOf { it.deviceSeq.value }
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
@@ -186,7 +193,7 @@ class TestTreeStoreImport {
     store.importGraph(GraphSerializer.parse(importedGraph(fileTime)))
 
     val hold = database.getHold(start, posA)!!
-    hold.isGood shouldBe true
+    hold.marking shouldBe MoveMarking.TO_REMEMBER
     hold.updatedAt shouldBe fileTime
     hold.originDevice shouldBe identity.originDevice
   }

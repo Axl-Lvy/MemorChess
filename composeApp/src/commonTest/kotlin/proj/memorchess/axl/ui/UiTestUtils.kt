@@ -322,7 +322,7 @@ private suspend fun ComposeUiTest.pumpUntil(
   }
 }
 
-/** Clicks the "Save Good" button to mark the current position as a good move. */
+/** Clicks the "Save Good" button to hold the current line. */
 suspend fun ComposeUiTest.clickOnSave() {
   waitUntilNodeExists(hasContentDescription("Save", ignoreCase = true))
     .assertExists()

@@ -4,6 +4,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
@@ -33,11 +34,11 @@ class TestTreeStoreDepth {
   private suspend fun InMemoryDatabaseQueryManager.depthOf(key: PositionKey): Int? =
     getPosition(key)?.depth
 
-  /** Saves the line [path] from the start, one good move per step. */
+  /** Saves the line [path] from the start, one move to remember per step. */
   private suspend fun TreeStore.saveLine(vararg path: Pair<String, PositionKey>) {
     var from = start
     for ((move, to) in path) {
-      addMove(from, move, to, isGood = true, fromDepth = getDepth(from))
+      addMove(from, move, to, marking = MoveMarking.TO_REMEMBER, fromDepth = getDepth(from))
       from = to
     }
   }
@@ -70,8 +71,8 @@ class TestTreeStoreDepth {
 
     store.addMoves(
       listOf(
-        MoveInsertion(start, "d4", shortcut, isGood = true, fromDepth = 0),
-        MoveInsertion(shortcut, "d5", target, isGood = true, fromDepth = 1),
+        MoveInsertion(start, "d4", shortcut, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+        MoveInsertion(shortcut, "d5", target, marking = MoveMarking.TO_REMEMBER, fromDepth = 1),
       ),
     )
 
@@ -89,8 +90,8 @@ class TestTreeStoreDepth {
     store.install(
       "r",
       listOf(
-        InstalledMove(start, "d4", shortcut, isGood = true, fromDepth = 0),
-        InstalledMove(shortcut, "d5", target, isGood = true, fromDepth = 1),
+        InstalledMove(start, "d4", shortcut, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+        InstalledMove(shortcut, "d5", target, marking = MoveMarking.TO_REMEMBER, fromDepth = 1),
       ),
     )
 
@@ -153,7 +154,7 @@ class TestTreeStoreDepth {
     store.saveLine("e4" to a)
     store.deleteMove(start, "e4")
 
-    store.addMove(a, "e5", b, isGood = true, fromDepth = store.getDepth(a))
+    store.addMove(a, "e5", b, marking = MoveMarking.TO_REMEMBER, fromDepth = store.getDepth(a))
 
     database.depthOf(b) shouldBe Int.MAX_VALUE
   }
@@ -164,7 +165,7 @@ class TestTreeStoreDepth {
     val store = testTreeStore(database)
     store.ensurePosition(start, 0)
     store.saveLine("Nf3" to a, "Nf6" to b, "Ng1" to c)
-    store.addMove(c, "Ng8", a, isGood = true, fromDepth = store.getDepth(c))
+    store.addMove(c, "Ng8", a, marking = MoveMarking.TO_REMEMBER, fromDepth = store.getDepth(c))
 
     store.deleteMove(start, "Nf3")
 
@@ -178,7 +179,13 @@ class TestTreeStoreDepth {
     store.saveLongAndShortLines()
     store.deleteMove(shortcut, "d5")
 
-    store.addMove(target, "a6", grandchild, isGood = true, fromDepth = store.getDepth(target))
+    store.addMove(
+      target,
+      "a6",
+      grandchild,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = store.getDepth(target),
+    )
 
     listOf(target, grandchild).map { database.depthOf(it) } shouldBe listOf(4, 5)
   }
@@ -204,8 +211,8 @@ class TestTreeStoreDepth {
     store.install(
       "r",
       listOf(
-        InstalledMove(start, "d4", shortcut, isGood = true, fromDepth = 0),
-        InstalledMove(shortcut, "d5", target, isGood = true, fromDepth = 1),
+        InstalledMove(start, "d4", shortcut, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+        InstalledMove(shortcut, "d5", target, marking = MoveMarking.TO_REMEMBER, fromDepth = 1),
       ),
     )
     database.depthOf(target) shouldBe 2

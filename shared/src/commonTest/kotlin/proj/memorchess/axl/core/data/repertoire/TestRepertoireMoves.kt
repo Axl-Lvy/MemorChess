@@ -2,8 +2,10 @@ package proj.memorchess.axl.core.data.repertoire
 
 import io.kotest.matchers.maps.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlinx.serialization.json.Json
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.engine.GameEngine
 
 class TestRepertoireMoves {
@@ -72,13 +74,27 @@ class TestRepertoireMoves {
     decoded shouldBe request
   }
 
-  /** Plays [sans] from the starting position, every move marked good. */
+  /** Plays [sans] from the starting position, every move marked to remember. */
+  @Test
+  fun aRepertoireMoveEncodesItsMarkingAsIsGood() {
+    val move = line("e4").single().copy(marking = MoveMarking.TO_COUNTER)
+
+    val text = Json.encodeToString(move)
+
+    text shouldContain """"isGood":false"""
+  }
+
   private fun line(vararg sans: String): List<RepertoireMove> {
     val engine = GameEngine()
     return sans.map { san ->
       val from = engine.toPositionKey()
       val played = engine.playSanMove(san)
-      RepertoireMove(from = from, move = played, to = engine.toPositionKey(), isGood = true)
+      RepertoireMove(
+        from = from,
+        move = played,
+        to = engine.toPositionKey(),
+        marking = MoveMarking.TO_REMEMBER,
+      )
     }
   }
 }

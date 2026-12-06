@@ -3,8 +3,10 @@ package proj.memorchess.axl.core.graph
 import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataRepertoire
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.RepertoireMasterySnapshot
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
@@ -15,7 +17,8 @@ import proj.memorchess.axl.core.sync.DeviceIdentity
  *
  * A repertoire is a set of tags over shared edges, not a copy of the graph.
  *
- * @param trainable Recomputed after a tag write, so a tag on a live good edge takes effect at once.
+ * @param trainable Recomputed after a tag write, so a tag on a live edge to remember takes effect
+ *   at once.
  * @param notifyDirty Called after every write that queues an outbox entry.
  */
 class RepertoireTagStore(
@@ -78,8 +81,8 @@ class RepertoireTagStore(
    * The marking of each live tag on the edge, keyed by repertoire id: the author's marking for an
    * installed repertoire, `null` for a membership only tag.
    */
-  suspend fun markings(origin: PositionKey, destination: PositionKey): Map<String, Boolean?> =
-    database.getTags(origin, destination).associate { it.repertoireId to it.isGood }
+  suspend fun markings(origin: PositionKey, destination: PositionKey): Map<String, TagMarking> =
+    database.getTags(origin, destination).associate { it.repertoireId to it.marking }
 
   /** Every repertoire the live edge from [origin] to [destination] is tagged with. */
   suspend fun tagsFor(origin: PositionKey, destination: PositionKey): Set<String> =
@@ -110,11 +113,11 @@ class RepertoireTagStore(
         destination = destination,
         repertoireId = repertoireId,
         move = move,
-        isGood =
+        marking =
           database
             .getTags(origin, destination)
             .firstOrNull { it.repertoireId == repertoireId }
-            ?.isGood,
+            ?.marking ?: TagMarking.MembershipOnly,
         updatedAt = DateUtil.now(),
         originDevice = deviceIdentity.originDevice,
         deviceSeq = deviceIdentity.nextDeviceSeq(),
@@ -124,13 +127,13 @@ class RepertoireTagStore(
     notifyDirty()
   }
 
-  /** Tags [move] with [repertoireId] and the author's [isGood], making it a holder. */
+  /** Tags [move] with [repertoireId] and the author's [marking], making it a holder. */
   internal suspend fun tagInstalled(
     origin: PositionKey,
     destination: PositionKey,
     repertoireId: String,
     move: String,
-    isGood: Boolean,
+    marking: MoveMarking,
   ) {
     database.insertTag(
       DataEdgeRepertoireTag(
@@ -138,7 +141,7 @@ class RepertoireTagStore(
         destination = destination,
         repertoireId = repertoireId,
         move = move,
-        isGood = isGood,
+        marking = marking,
         updatedAt = DateUtil.now(),
         originDevice = deviceIdentity.originDevice,
         deviceSeq = deviceIdentity.nextDeviceSeq(),

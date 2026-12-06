@@ -29,8 +29,8 @@ import proj.memorchess.axl.ui.pages.navigation.Route
 private val LOGGER = Logger.withTag("Explore")
 
 /**
- * Free exploration page: wander the opening graph, save good lines, or prune a branch after
- * confirming it.
+ * Free exploration page: wander the opening graph, save lines, or prune a branch after confirming
+ * it.
  */
 @Composable
 fun Explore(

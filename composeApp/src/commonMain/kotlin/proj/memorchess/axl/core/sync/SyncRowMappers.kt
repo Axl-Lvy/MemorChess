@@ -5,6 +5,7 @@ import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -35,7 +36,7 @@ fun DataNode.toNodeSyncRow(): NodeSyncRow =
 fun NodeSyncRow.toDataNode(
   existingMoves: PreviousAndNextMoves,
   existingDepth: Int,
-  existingHasGoodOutgoing: Boolean,
+  existingHasMoveToRemember: Boolean,
   existingCreatedAt: Instant,
 ): DataNode =
   DataNode(
@@ -56,19 +57,19 @@ fun NodeSyncRow.toDataNode(
     depth = existingDepth,
     updatedAt = updatedAt,
     isDeleted = isDeleted,
-    hasGoodOutgoing = existingHasGoodOutgoing,
+    hasMoveToRemember = existingHasMoveToRemember,
     createdAt = existingCreatedAt,
     originDevice = originDevice,
     deviceSeq = deviceSeq,
   )
 
-/** The wire shape of a [DataManualHold]. A tombstone sends `isGood = false`. */
+/** The wire shape of a [DataManualHold]. A tombstone sends [MoveMarking.TO_COUNTER]. */
 fun DataManualHold.toEdgeSyncRow(): EdgeSyncRow =
   EdgeSyncRow(
     origin = origin,
     destination = destination,
     move = move,
-    isGood = isGood && !isDeleted,
+    marking = if (isDeleted) MoveMarking.TO_COUNTER else marking,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -81,7 +82,7 @@ fun EdgeSyncRow.toDataManualHold(): DataManualHold =
     origin = origin,
     destination = destination,
     move = move,
-    isGood = isGood,
+    marking = marking,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -121,7 +122,7 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
     destination = destination,
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    marking = marking,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -135,7 +136,7 @@ fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     destination = destination,
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    marking = marking,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,

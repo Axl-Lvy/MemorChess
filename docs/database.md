@@ -50,7 +50,7 @@ erDiagram
         double stability
         double difficulty
         int depth "local only"
-        bool hasGoodOutgoing "local only"
+        bool hasMoveToRemember "local only"
         bool isDeleted
         string originDevice
         long deviceSeq
@@ -59,13 +59,13 @@ erDiagram
         bytes origin PK
         bytes destination PK
         string move
-        bool isGood "effective, derived"
+        bool toRemember "effective, derived"
     }
     ManualHoldEntity {
         bytes origin PK
         bytes destination PK
         string move
-        bool isGood "user's own marking"
+        bool toRemember "user's own marking"
         bool isDeleted
         string originDevice
         long deviceSeq
@@ -82,7 +82,7 @@ erDiagram
         bytes destination PK
         string repertoireId PK
         string move
-        bool isGood "null for membership only"
+        bool toRemember "null for membership only"
         bool isDeleted
     }
     NodeRepertoireTrainableEntity {
@@ -130,12 +130,12 @@ The diagram leaves out some columns. Every synced row also has `updatedAt`, `ori
 
 | Table | Purpose |
 |---|---|
-| `NodeEntity` | One row per position. It holds the position's flashcard state and two derived values. `DepthSettler` derives `depth` (see [Nodes and edges](position-graph.md#nodes-and-edges)). `TreeStore` derives `hasGoodOutgoing`. |
-| `MoveEntity` | One row per move that something holds. `isGood` is the effective marking, which the app derives from the manual hold and the repertoire tags. The row is never synced: every device derives it again. |
-| `ManualHoldEntity` | The user's own marking of a move, in `isGood`. A removed hold stays as a tombstone with `isDeleted`, so the removal syncs. A hold needs no stored move or position, since sync can deliver it first. |
+| `NodeEntity` | One row per position. It holds the position's flashcard state and two derived values. `DepthSettler` derives `depth` (see [Nodes and edges](position-graph.md#nodes-and-edges)). `TreeStore` derives `hasMoveToRemember`. |
+| `MoveEntity` | One row per move that something holds. `toRemember` is the effective marking (`true` for `TO_REMEMBER`, `false` for `TO_COUNTER`), which the app derives from the manual hold and the repertoire tags. The row is never synced: every device derives it again. |
+| `ManualHoldEntity` | The user's own marking of a move, in `toRemember`. A removed hold stays as a tombstone with `isDeleted`, so the removal syncs. A hold needs no stored move or position, since sync can deliver it first. |
 | `RepertoireEntity` | One row per repertoire. `installedVersion` is the catalog version for an installed repertoire, and `null` for one the user created. |
-| `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `isGood`. A tag with `isGood = null` only records membership. |
-| `NodeRepertoireTrainableEntity` | A derived projection: one row for each position that has a live good move tagged with that repertoire. Training uses it to find cards one repertoire at a time. It is never synced. |
+| `EdgeRepertoireTagEntity` | Puts a move into a repertoire. A tag written by an install carries the author's marking in `toRemember`. A tag with `toRemember = null` only records membership (`TagMarking.MembershipOnly`). |
+| `NodeRepertoireTrainableEntity` | A derived projection: one row for each position that has a live move to remember tagged with that repertoire. Training uses it to find cards one repertoire at a time. It is never synced. |
 | `PendingNodeEntity`, `PendingMoveEntity`, `PendingRepertoireEntity`, `PendingTagEntity`, `PendingSettingEntity` | The outbox: one table per kind of synced row. A row names a changed row that is not yet pushed, by the same key columns, instead of copying it. `PendingMoveEntity` names a manual hold. `deviceSeq` is the seq of the write that marked it. A setting has no row, so `PendingSettingEntity` keys on the setting's name. See [Sync](sync.md). |
 | `DailyActivityEntity` | One row per local calendar day, for the review streak. Not synced. |
 | `ExplorerCacheEntity` | Cached Lichess explorer responses, keyed by `${source.path}:${fen}`. Never expires. Not synced. |
@@ -144,7 +144,7 @@ The diagram leaves out some columns. Every synced row also has `updatedAt`, `ori
 
 [`CustomDatabase`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/CustomDatabase.kt) declares the entities. They live in `composeApp/src/nonJsMain/.../core/data/`, except `ExplorerCacheEntity`, which lives in its `explorer/` subfolder. Room runs on the bundled SQLite driver. [`DateConverters`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/nonJsMain/kotlin/proj/memorchess/axl/core/data/DateConverters.kt) stores each `Instant` as epoch seconds.
 
-The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` and `(hasGoodOutgoing, phase, dueDate, depth, createdAt)`. Training filters on them to find the next due card or the next new card. They do not make that search bounded: the review and new-card queries still sort every due row by depth. See [Training & scheduling](training.md).
+The node table has two composite indexes on `(hasMoveToRemember, phase, dueDate)` and `(hasMoveToRemember, phase, dueDate, depth, createdAt)`. Training filters on them to find the next due card or the next new card. They do not make that search bounded: the review and new-card queries still sort every due row by depth. See [Training & scheduling](training.md).
 
 ### IndexedDB
 
@@ -166,7 +166,7 @@ The node table has two composite indexes on `(hasGoodOutgoing, phase, dueDate)` 
 | `DailyActivityEntity` | `dailyActivity` | `date` |
 | `ExplorerCacheEntity` | `explorerCache` | `key` |
 
-IndexedDB has three quirks that shape the records. Times are epoch seconds stored as a JS `Double`, because a `Long` would become a `BigInt`. A missing time, such as `lastReview` on a card that was never reviewed, is stored as `0`, and the range queries and mappers rely on that. `hasGoodOutgoing` is stored as `0` or `1`, because IndexedDB cannot range-index a JS boolean. The nodes store has the same two composite indexes as Room, named `good_phase_due` and `good_phase_due_depth_created`.
+IndexedDB has three quirks that shape the records. Times are epoch seconds stored as a JS `Double`, because a `Long` would become a `BigInt`. A missing time, such as `lastReview` on a card that was never reviewed, is stored as `0`, and the range queries and mappers rely on that. `hasMoveToRemember` is stored as `0` or `1`, because IndexedDB cannot range-index a JS boolean. The nodes store has the same two composite indexes as Room, named `remember_phase_due` and `remember_phase_due_depth_created`.
 
 ### How a position is stored locally
 
@@ -203,14 +203,14 @@ erDiagram
     user_edge {
         text user_id PK
         bigint edge_id PK
-        bool is_good
+        move_marking marking
         bigint revision
     }
     user_edge_repertoire_tag {
         text user_id PK
         bigint edge_id PK
         text repertoire_id PK
-        bool is_good
+        move_marking marking
         bigint revision
     }
     repertoire_version {
@@ -223,7 +223,7 @@ erDiagram
         text repertoire_id PK
         int version PK
         bigint edge_id PK
-        bool is_good
+        move_marking marking
     }
 ```
 
@@ -233,13 +233,15 @@ The tables fall into three groups.
 - **Per-user sync rows.** `user_node`, `user_edge`, `user_setting`, `user_repertoire` and `user_edge_repertoire_tag` hold what is personal to one user. `user_node`, `user_edge` and `user_edge_repertoire_tag` point at the shared graph by id. A server tag has no `move` column, because `move_edge` already holds the move. It has no foreign key to `user_repertoire` either. Each row carries `is_deleted`, `deleted_at`, `updated_at`, `origin_device`, `device_seq` and `revision`. `revision` comes from one global sequence, `sync_revision`, and an index on `(user_id, revision)` serves the pull query "everything for this user above this revision".
 - **Catalog.** `repertoire_version` holds one row per published version of a repertoire. `repertoire_edge` holds that version's moves with the author's marking. `repertoire_install_count` counts installs per repertoire id.
 
+`user_edge`, `user_edge_repertoire_tag` and `repertoire_edge` store a move marking in the column `marking`, of the Postgres enum type `move_marking` (`'to_remember'`, `'to_counter'`). A tag's `marking` is `NULL` when the tag only records membership. The stores bind and read the labels through `MoveMarkingSql.kt`, so no query names a label.
+
 Three more tables hold sync bookkeeping: `sync_device` (one row per device, with the revisions it was served and acknowledged), `sync_gc_floor` and `sync_erase_cutoff`. [Sync](sync.md) explains them.
 
 ## How the stores line up
 
 | Concept | Room / IndexedDB | Server | Synced |
 |---|---|---|---|
-| Position and its card state | `NodeEntity` / `nodes` | `position` + `user_node` | Yes, except `depth`, `hasGoodOutgoing` and `createdAt` |
+| Position and its card state | `NodeEntity` / `nodes` | `position` + `user_node` | Yes, except `depth`, `hasMoveToRemember` and `createdAt` |
 | Move | `MoveEntity` / `moves` | `move_edge` | No. Each device derives it from the manual hold and the tags. |
 | Manual hold | `ManualHoldEntity` / `manualHolds` | `move_edge` + `user_edge` | Yes. A hold tombstone is pushed as a deleted row. A move with no manual hold has no `user_edge` row. |
 | Repertoire | `RepertoireEntity` / `repertoires` | `user_repertoire` | Yes |

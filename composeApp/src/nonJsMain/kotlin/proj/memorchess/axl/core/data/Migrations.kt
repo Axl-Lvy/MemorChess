@@ -5,7 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 /** Current Room schema version; a schema change bumps it and adds a migration. */
-internal const val DATABASE_VERSION: Int = 2
+internal const val DATABASE_VERSION: Int = 3
 
 /** File name of the Room database on every platform. */
 internal const val DATABASE_FILE_NAME = "memorchess.db"
@@ -65,5 +65,38 @@ private fun rebuildMovesAsDerived(connection: SQLiteConnection) {
   )
 }
 
+/**
+ * Renames the move marking columns to `toRemember` and the trainable flag to `hasMoveToRemember`,
+ * then recreates the indices on them under the names Room derives from the new columns.
+ */
+internal val MIGRATION_2_3: Migration =
+  object : Migration(2, 3) {
+    override fun migrate(connection: SQLiteConnection) {
+      for (table in listOf("MoveEntity", "ManualHoldEntity", "EdgeRepertoireTagEntity")) {
+        connection.execSQL("ALTER TABLE `$table` RENAME COLUMN `isGood` TO `toRemember`")
+      }
+      connection.execSQL(
+        "ALTER TABLE `NodeEntity` RENAME COLUMN `hasGoodOutgoing` TO `hasMoveToRemember`",
+      )
+      connection.execSQL("DROP INDEX IF EXISTS `index_MoveEntity_isGood`")
+      connection.execSQL("DROP INDEX IF EXISTS `index_NodeEntity_hasGoodOutgoing_phase_dueDate`")
+      connection.execSQL(
+        "DROP INDEX IF EXISTS `index_NodeEntity_hasGoodOutgoing_phase_dueDate_depth_createdAt`",
+      )
+      connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_MoveEntity_toRemember` ON `MoveEntity` (`toRemember`)",
+      )
+      connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS `index_NodeEntity_hasMoveToRemember_phase_dueDate` " +
+          "ON `NodeEntity` (`hasMoveToRemember`, `phase`, `dueDate`)",
+      )
+      connection.execSQL(
+        "CREATE INDEX IF NOT EXISTS " +
+          "`index_NodeEntity_hasMoveToRemember_phase_dueDate_depth_createdAt` " +
+          "ON `NodeEntity` (`hasMoveToRemember`, `phase`, `dueDate`, `depth`, `createdAt`)",
+      )
+    }
+  }
+
 /** Manual migrations for the schema changes Room cannot derive as an `AutoMigration`. */
-internal val ALL_MIGRATIONS: List<Migration> = listOf(MIGRATION_1_2)
+internal val ALL_MIGRATIONS: List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)

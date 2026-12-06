@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.config.PUBLISHED_REPERTOIRES_SETTING
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.graph.RepertoireExportResult
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
@@ -16,7 +17,8 @@ import proj.memorchess.axl.testpositions.TestPositions.START
 
 class TestRepertoirePublishViewModel : TestWithKoin() {
 
-  private val e4 = RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true)
+  private val e4 =
+    RepertoireMove(from = START, move = "e4", to = AFTER_E4, marking = MoveMarking.TO_REMEMBER)
 
   override suspend fun setUp() {
     PUBLISHED_REPERTOIRES_SETTING.reset()

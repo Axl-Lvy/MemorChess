@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -46,14 +47,14 @@ class TestNodeCache {
     )
 
   private fun move(from: PositionKey, san: String, to: PositionKey) =
-    DataMove(origin = from, destination = to, move = san, isGood = true)
+    DataMove(origin = from, destination = to, move = san, marking = MoveMarking.TO_REMEMBER)
 
   private fun edge(from: PositionKey, san: String, to: PositionKey) =
     Edge(
       from = from,
       move = san,
       to = to,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = now,
     )
 
@@ -675,7 +676,7 @@ class TestNodeCache {
   @Test
   fun aRemovalOnlyMarkOverAnAbsentRowLeavesNothingResident() = runTest {
     // A removal is not evidence the node exists, so reconciling one against an absent row must not
-    // synthesize a shell: an empty resident Node reads as NodeState.FIRST, not UNKNOWN.
+    // synthesize a shell: an empty resident Node reads as NodeState.FIRST, not UNSAVED.
     val to = key(0)
     val originA = key(1)
     val gate = CompletableDeferred<Unit>()

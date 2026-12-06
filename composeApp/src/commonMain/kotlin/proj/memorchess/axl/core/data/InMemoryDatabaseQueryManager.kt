@@ -198,7 +198,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
         origin = origin,
         destination = destination,
         move = move,
-        isGood = false,
+        marking = MoveMarking.TO_COUNTER,
         isDeleted = true,
         updatedAt = updatedAt,
         originDevice = originDevice,
@@ -238,7 +238,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     since == null || cardState.lastReview?.let { it >= since } == true
 
   private fun DataNode.isCarriedOverInSession(dayStart: Instant): Boolean =
-    hasGoodOutgoing && isInSession() && !isLastReviewedSince(dayStart)
+    hasMoveToRemember && isInSession() && !isLastReviewedSince(dayStart)
 
   private fun DataNode.toTrainingEntry(): TrainingEntry = TrainingEntry(positionKey, cardState)
 
@@ -248,7 +248,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     lastReviewedSince: Instant?,
   ): TrainingEntry? =
     live()
-      .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate <= now }
+      .filter { it.hasMoveToRemember && it.isInSession() && it.cardState.dueDate <= now }
       .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
@@ -260,7 +260,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     lastReviewedSince: Instant?,
   ): TrainingEntry? =
     live()
-      .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate > now }
+      .filter { it.hasMoveToRemember && it.isInSession() && it.cardState.dueDate > now }
       .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
@@ -272,7 +272,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   ): TrainingEntry? =
     live()
       .filter {
-        it.hasGoodOutgoing &&
+        it.hasMoveToRemember &&
           it.cardState.phase == CardPhase.REVIEW &&
           it.cardState.dueDate < dayEndExclusive
       }
@@ -286,7 +286,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   ): TrainingEntry? =
     live()
       .filter {
-        it.hasGoodOutgoing &&
+        it.hasMoveToRemember &&
           it.cardState.phase == CardPhase.NEW &&
           it.cardState.dueDate < dayEndExclusive
       }
@@ -310,17 +310,17 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
         },
       dueReviews =
         live.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.REVIEW &&
             it.cardState.dueDate < dayEndExclusive
         },
       dueNew =
         live.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.NEW &&
             it.cardState.dueDate < dayEndExclusive
         },
-      inSession = live.count { it.hasGoodOutgoing && it.isInSession() },
+      inSession = live.count { it.hasMoveToRemember && it.isInSession() },
       carriedOverInSession = live.count { it.isCarriedOverInSession(dayStart) },
     )
   }
@@ -360,7 +360,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       .firstNotNullOfOrNull { key ->
         nodes[key]?.takeIf {
           !it.isDeleted &&
-            it.hasGoodOutgoing &&
+            it.hasMoveToRemember &&
             (it.isInSession() || it.cardState.dueDate < dayEndExclusive) &&
             isTrainableFor(key, repertoireId)
         }
@@ -376,17 +376,17 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     return ScopedSchedulingCounts(
       dueReviews =
         scopedLive.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.REVIEW &&
             it.cardState.dueDate < dayEndExclusive
         },
       dueNew =
         scopedLive.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.NEW &&
             it.cardState.dueDate < dayEndExclusive
         },
-      inSession = scopedLive.count { it.hasGoodOutgoing && it.isInSession() },
+      inSession = scopedLive.count { it.hasMoveToRemember && it.isInSession() },
       carriedOverInSession = scopedLive.count { it.isCarriedOverInSession(dayStart) },
     )
   }

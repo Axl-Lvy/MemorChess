@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.core.sync.DeviceSeq
@@ -33,7 +34,7 @@ class TestPrefetcher {
       from = from,
       move = san,
       to = to,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = now,
     )
 
@@ -112,7 +113,7 @@ class TestPrefetcher {
               child,
               PreviousAndNextMoves(
                 emptyList(),
-                listOf(DataMove(child, grandchild, "e5", isGood = true)),
+                listOf(DataMove(child, grandchild, "e5", marking = MoveMarking.TO_REMEMBER)),
               ),
               CardStateFactory.new(),
               1,

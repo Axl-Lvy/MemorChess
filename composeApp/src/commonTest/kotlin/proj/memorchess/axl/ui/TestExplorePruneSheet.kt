@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.data.DESCENDANT_COUNT_CAP
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardStateFactory
@@ -57,7 +58,7 @@ class TestExplorePruneSheet : TestWithKoin() {
   private fun chainKey(index: Int): PositionKey = chainKeys[index]
 
   private fun chainMove(from: Int, to: Int): DataMove =
-    DataMove(chainKey(from), chainKey(to), "m$from-$to", isGood = true)
+    DataMove(chainKey(from), chainKey(to), "m$from-$to", marking = MoveMarking.TO_REMEMBER)
 
   /** Linear chain of [length] nodes from the start position; the first [reviewed] have history. */
   private fun buildDescendantChain(length: Int, reviewed: Int = 0): List<DataNode> =

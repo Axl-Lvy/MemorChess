@@ -59,7 +59,7 @@ abstract class PositionKeyStorageContract {
           lineKeys[i],
           lineKeys[i + 1],
           line[i],
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           createdAt = now,
         )
       }
@@ -101,7 +101,7 @@ abstract class PositionKeyStorageContract {
         lineKeys[2],
         "rep",
         "d5",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         updatedAt = now,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
@@ -145,7 +145,7 @@ abstract class PositionKeyStorageContract {
         lineKeys[2],
         "rep",
         "d5",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         updatedAt = now,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),

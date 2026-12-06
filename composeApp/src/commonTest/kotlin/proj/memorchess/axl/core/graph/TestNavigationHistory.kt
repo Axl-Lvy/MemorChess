@@ -7,6 +7,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_D4_D5
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4_E5
@@ -24,7 +25,7 @@ class TestNavigationHistory {
       from = startPos,
       move = "e4",
       to = posA,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = instant,
     )
   private val moveToB =
@@ -32,7 +33,7 @@ class TestNavigationHistory {
       from = posA,
       move = "e5",
       to = posB,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = instant,
     )
 
@@ -82,7 +83,7 @@ class TestNavigationHistory {
         from = startPos,
         move = "d4",
         to = posC,
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = instant,
       )
     nav.push(moveToC, posC)

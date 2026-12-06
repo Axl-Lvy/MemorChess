@@ -4,6 +4,8 @@ import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
@@ -19,9 +21,9 @@ object GraphSerializer {
   private const val VERSION_LINE = "memorchess-graph 2"
   private const val TAB = "\t"
   private const val SECTION_SEPARATOR = "\n\n"
-  private const val GOOD = "+"
-  private const val BAD = "-"
-  private const val UNKNOWN = "?"
+  private const val TO_REMEMBER_SYMBOL = "+"
+  private const val TO_COUNTER_SYMBOL = "-"
+  private const val UNCLASSIFIED_SYMBOL = "?"
   private const val NULL_TOKEN = "null"
   private const val NODE_FIELD_COUNT = 13
   private const val EDGE_FIELD_COUNT = 6
@@ -151,7 +153,7 @@ object GraphSerializer {
           originIdx,
           destIdx,
           dataMove.move,
-          dataMove.isGood,
+          dataMove.marking,
           updatedAtOf(dataMove),
           dataMove.createdAt,
         ),
@@ -233,38 +235,38 @@ object GraphSerializer {
         origin = nodeEntries[originIndex]!!.positionKey,
         destination = nodeEntries[destIndex]!!.positionKey,
         move = parts[2],
-        isGood = parseIsGood(parts[3]),
+        marking = parseMarking(parts[3]),
         updatedAt = Instant.parse(parts[4]),
         createdAt = Instant.parse(parts[5]),
       )
     }
   }
 
-  private fun isGoodToChar(isGood: Boolean?): String =
-    when (isGood) {
-      true -> GOOD
-      false -> BAD
-      null -> UNKNOWN
+  private fun markingToSymbol(marking: EdgeMarking): String =
+    when (marking) {
+      MoveMarking.TO_REMEMBER -> TO_REMEMBER_SYMBOL
+      MoveMarking.TO_COUNTER -> TO_COUNTER_SYMBOL
+      EdgeMarking.Unclassified -> UNCLASSIFIED_SYMBOL
     }
 
-  private fun parseIsGood(char: String): Boolean? =
-    when (char) {
-      GOOD -> true
-      BAD -> false
-      UNKNOWN -> null
-      else -> throw IllegalArgumentException("Invalid isGood value: $char")
+  private fun parseMarking(symbol: String): EdgeMarking =
+    when (symbol) {
+      TO_REMEMBER_SYMBOL -> MoveMarking.TO_REMEMBER
+      TO_COUNTER_SYMBOL -> MoveMarking.TO_COUNTER
+      UNCLASSIFIED_SYMBOL -> EdgeMarking.Unclassified
+      else -> throw IllegalArgumentException("Invalid marking symbol: $symbol")
     }
 
   private data class Edge(
     val originIndex: Int,
     val destIndex: Int,
     val move: String,
-    val isGood: Boolean?,
+    val marking: EdgeMarking,
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
     fun toLine(): String =
-      listOf(originIndex, destIndex, move, isGoodToChar(isGood), updatedAt, createdAt)
+      listOf(originIndex, destIndex, move, markingToSymbol(marking), updatedAt, createdAt)
         .joinToString(TAB)
   }
 
@@ -279,12 +281,12 @@ object GraphSerializer {
     val origin: PositionKey,
     val destination: PositionKey,
     val move: String,
-    val isGood: Boolean?,
+    val marking: EdgeMarking,
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
     /** This edge as a derived move. */
-    fun toDataMove(): DataMove = DataMove(origin, destination, move, isGood, createdAt = createdAt)
+    fun toDataMove(): DataMove = DataMove(origin, destination, move, marking, createdAt = createdAt)
 
     /** This edge as a manual hold stamped with [stamp]. An unmarked edge holds nothing. */
     fun toDataManualHold(stamp: WriteStamp): DataManualHold =
@@ -292,8 +294,8 @@ object GraphSerializer {
         origin = origin,
         destination = destination,
         move = move,
-        isGood = isGood ?: false,
-        isDeleted = isGood == null,
+        marking = marking as? MoveMarking ?: MoveMarking.TO_COUNTER,
+        isDeleted = marking == EdgeMarking.Unclassified,
         updatedAt = updatedAt,
         originDevice = stamp.originDevice,
         deviceSeq = stamp.deviceSeq,

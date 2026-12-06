@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.pgn
 
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.engine.GameEngine
@@ -13,8 +14,8 @@ import proj.memorchess.axl.core.graph.TreeStore
  * Merges parsed PGN games into the user's opening graph.
  *
  * Validates the whole input before writing, so an illegal move leaves the graph unchanged. Moves
- * played by the `perspective` side are marked good and the opponent's replies are stored as not
- * good. A `null` perspective marks every move good, which suits two sided content such as a study.
+ * played by the `perspective` side are marked to remember and the opponent's replies to counter. A
+ * `null` perspective marks every move to remember, which suits two sided content such as a study.
  *
  * Moves already held with the same marking are skipped, so re-importing is a no op.
  *
@@ -87,7 +88,7 @@ class PgnImporter(
    */
   private suspend fun isAlreadyPresent(move: MoveInsertion): Boolean {
     val existingEdge = treeStore.node(move.from)?.outgoing?.get(move.move)
-    return existingEdge != null && treeStore.manualHold(move.from, move.to)?.isGood == move.isGood
+    return existingEdge != null && treeStore.manualHold(move.from, move.to)?.marking == move.marking
   }
 
   /**
@@ -144,7 +145,9 @@ class PgnImporter(
           from = fromKey,
           move = san,
           to = toKey,
-          isGood = perspective == null || mover == perspective,
+          marking =
+            if (perspective == null || mover == perspective) MoveMarking.TO_REMEMBER
+            else MoveMarking.TO_COUNTER,
           fromDepth = depth,
         )
     }

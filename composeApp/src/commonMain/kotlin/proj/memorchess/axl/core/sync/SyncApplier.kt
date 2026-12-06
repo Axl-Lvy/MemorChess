@@ -3,6 +3,8 @@ package proj.memorchess.axl.core.sync
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.DepthSettler
@@ -47,7 +49,7 @@ class SyncApplier(
           existingMoves = local?.previousAndNextMoves ?: PreviousAndNextMoves(),
           // A deleted position's depth is stale: its moves were deleted with it.
           existingDepth = local?.takeIf { !it.isDeleted }?.depth ?: Int.MAX_VALUE,
-          existingHasGoodOutgoing = local?.hasGoodOutgoing ?: false,
+          existingHasMoveToRemember = local?.hasMoveToRemember ?: false,
           existingCreatedAt = local?.createdAt ?: remote.updatedAt,
         )
       database.applyRemoteNode(dataNode)
@@ -110,7 +112,7 @@ class SyncApplier(
       recomputeHolders(hold.origin, hold.destination, hold.move)
     }
     for (tag in database.getTagsTouching(node.positionKey)) {
-      if (tag.isGood != null) recomputeHolders(tag.origin, tag.destination, tag.move)
+      if (tag.marking is MoveMarking) recomputeHolders(tag.origin, tag.destination, tag.move)
     }
     if (!node.isDeleted) return
     val moves = node.previousAndNextMoves
@@ -148,13 +150,13 @@ class SyncApplier(
     val hold = database.getHold(origin, destination)
     val effective =
       effectiveMarking(
-        hold?.isGood,
-        database.getTags(origin, destination).mapNotNull { it.isGood },
+        hold?.marking,
+        database.getTags(origin, destination).map { it.marking }.filterIsInstance<MoveMarking>(),
       )
     val updated =
       when {
-        effective == null -> null
-        stored != null -> stored.copy(isGood = effective)
+        effective == EdgeMarking.Unclassified -> null
+        stored != null -> stored.copy(marking = effective)
         database.getPositionIncludingDeleted(destination) == null -> null
         database.getPositionIncludingDeleted(origin) == null -> null
         else ->
@@ -162,7 +164,7 @@ class SyncApplier(
             origin = origin,
             destination = destination,
             move = move,
-            isGood = effective,
+            marking = effective,
             createdAt = DateUtil.now(),
           )
       }
@@ -178,7 +180,7 @@ class SyncApplier(
       pruneIfOrphaned(destination)
       depths.raise(listOf(destination))
     }
-    refreshHasGoodOutgoingIfChanged(origin)
+    refreshHasMoveToRememberIfChanged(origin)
     cache.invalidate(origin)
     cache.invalidate(destination)
     trainable.recompute(origin)
@@ -207,12 +209,13 @@ class SyncApplier(
     )
   }
 
-  /** Re-derives and re-persists [origin]'s [DataNode.hasGoodOutgoing] when it changed. */
-  private suspend fun refreshHasGoodOutgoingIfChanged(origin: PositionKey) {
+  /** Re-derives and re-persists [origin]'s [DataNode.hasMoveToRemember] when it changed. */
+  private suspend fun refreshHasMoveToRememberIfChanged(origin: PositionKey) {
     val node = database.getPositionIncludingDeleted(origin) ?: return
-    val recomputed = node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }
-    if (recomputed != node.hasGoodOutgoing) {
-      database.applyRemoteNode(node.copy(hasGoodOutgoing = recomputed))
+    val recomputed =
+      node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
+    if (recomputed != node.hasMoveToRemember) {
+      database.applyRemoteNode(node.copy(hasMoveToRemember = recomputed))
     }
   }
 }

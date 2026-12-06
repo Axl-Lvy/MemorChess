@@ -3,6 +3,7 @@ package proj.memorchess.axl.core.graph
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
 import proj.memorchess.axl.core.date.DateUtil
@@ -29,12 +30,12 @@ class ManualHoldStore(
       .filter { it.destination == position }
       .associateBy { it.origin }
 
-  /** Writes a fresh manual hold at [isGood] and queues it for push. Returns its stamp. */
+  /** Writes a fresh manual hold at [marking] and queues it for push. Returns its stamp. */
   suspend fun write(
     origin: PositionKey,
     destination: PositionKey,
     move: String,
-    isGood: Boolean,
+    marking: MoveMarking,
     updatedAt: Instant = DateUtil.now(),
   ): WriteStamp {
     val stamp = deviceIdentity.nextStamp()
@@ -43,7 +44,7 @@ class ManualHoldStore(
         origin = origin,
         destination = destination,
         move = move,
-        isGood = isGood,
+        marking = marking,
         updatedAt = updatedAt,
         originDevice = stamp.originDevice,
         deviceSeq = stamp.deviceSeq,

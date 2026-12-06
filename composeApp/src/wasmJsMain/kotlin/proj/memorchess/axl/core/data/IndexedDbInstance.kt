@@ -54,13 +54,13 @@ internal object IndexedDbInstance {
     nodesStore.createIndex("firstReview", KeyPath("firstReview"), unique = false)
     nodesStore.createIndex("lastReview", KeyPath("lastReview"), unique = false)
     nodesStore.createIndex(
-      "good_phase_due",
-      KeyPath("hasGoodOutgoing", "phase", "dueDate"),
+      "remember_phase_due",
+      KeyPath("hasMoveToRemember", "phase", "dueDate"),
       unique = false,
     )
     nodesStore.createIndex(
-      "good_phase_due_depth_created",
-      KeyPath("hasGoodOutgoing", "phase", "dueDate", "depth", "createdAt"),
+      "remember_phase_due_depth_created",
+      KeyPath("hasMoveToRemember", "phase", "dueDate", "depth", "createdAt"),
       unique = false,
     )
 

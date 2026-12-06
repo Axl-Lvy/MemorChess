@@ -4,6 +4,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
 
@@ -209,13 +210,18 @@ internal class TestConflictResolver {
         origin = START,
         destination = AFTER_E4,
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = t1,
         originDevice = DeviceId("device-a"),
         deviceSeq = DeviceSeq(0),
       )
-    val older = base.copy(isGood = false, updatedAt = t0, originDevice = DeviceId("device-b"))
+    val older =
+      base.copy(
+        marking = MoveMarking.TO_COUNTER,
+        updatedAt = t0,
+        originDevice = DeviceId("device-b"),
+      )
     resolve(base, older) shouldBe Resolution(base, ResolutionSource.LOCAL)
   }
 }

@@ -1,6 +1,9 @@
 package proj.memorchess.axl.core.data.repertoire
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import proj.memorchess.axl.core.data.MoveMarking
+import proj.memorchess.axl.core.data.MoveMarkingAsBooleanSerializer
 import proj.memorchess.axl.core.data.PositionKey
 
 /**
@@ -9,14 +12,16 @@ import proj.memorchess.axl.core.data.PositionKey
  * @property from Position the move is played from.
  * @property move The move in canonical standard algebraic notation, without check markers.
  * @property to Position the move leads to.
- * @property isGood The author's marking: `true` for a move to drill, `false` for an opponent reply.
+ * @property marking The author's marking.
  */
 @Serializable
 data class RepertoireMove(
   val from: PositionKey,
   val move: String,
   val to: PositionKey,
-  val isGood: Boolean,
+  @SerialName("isGood")
+  @Serializable(with = MoveMarkingAsBooleanSerializer::class)
+  val marking: MoveMarking,
 )
 
 /** Body of `GET /v1/repertoires/{id}/versions/{version}/moves`. */

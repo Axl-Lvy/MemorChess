@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
@@ -74,7 +75,7 @@ internal class TestSyncStorePushBatching {
             origin = fen(prefix, it),
             destination = fen(prefix, it + count),
             move = "e4",
-            isGood = true,
+            marking = MoveMarking.TO_REMEMBER,
             isDeleted = false,
             updatedAt = at,
             originDevice = DeviceId("device-a"),

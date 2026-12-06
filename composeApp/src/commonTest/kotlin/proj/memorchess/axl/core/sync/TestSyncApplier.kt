@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.graph.TrainableProjection
 import proj.memorchess.axl.test_util.GatingDatabaseQueryManager
@@ -112,7 +113,7 @@ class TestSyncApplier {
   }
 
   @Test
-  fun applyMoveOnExistingEndpointsWritesAndFlipsHasGoodOutgoing() = runTest {
+  fun applyMoveOnExistingEndpointsWritesAndFlipsHasMoveToRemember() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
@@ -125,7 +126,7 @@ class TestSyncApplier {
           origin = AFTER_E4,
           destination = AFTER_E4_E5,
           move = "e4",
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           isDeleted = false,
           updatedAt = now,
           originDevice = DeviceId("remote"),
@@ -171,7 +172,7 @@ class TestSyncApplier {
       origin = origin,
       destination = destination,
       move = move,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       isDeleted = isDeleted,
       updatedAt = now,
       originDevice = DeviceId("remote"),
@@ -243,7 +244,7 @@ class TestSyncApplier {
         destination = AFTER_E4,
         repertoireId = "r",
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = now,
         originDevice = DeviceId("remote"),
@@ -302,7 +303,7 @@ class TestSyncApplier {
   }
 
   private fun edgeRow(
-    isGood: Boolean,
+    marking: MoveMarking,
     updatedAt: Instant,
     device: String = "remote",
     seq: Long = 1L,
@@ -311,7 +312,7 @@ class TestSyncApplier {
       origin = AFTER_E4,
       destination = AFTER_E4_E5,
       move = "e5",
-      isGood = isGood,
+      marking = marking,
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = DeviceId(device),
@@ -325,10 +326,10 @@ class TestSyncApplier {
     applier.applyNode(row(AFTER_E4))
     applier.applyNode(row(AFTER_E4_E5))
 
-    applier.applyHold(edgeRow(isGood = false, updatedAt = now, seq = 4L))
+    applier.applyHold(edgeRow(marking = MoveMarking.TO_COUNTER, updatedAt = now, seq = 4L))
 
     database.getHold(AFTER_E4, AFTER_E4_E5) shouldBe
-      edgeRow(isGood = false, updatedAt = now, seq = 4L).toDataManualHold()
+      edgeRow(marking = MoveMarking.TO_COUNTER, updatedAt = now, seq = 4L).toDataManualHold()
   }
 
   @Test
@@ -337,12 +338,14 @@ class TestSyncApplier {
     val applier = applier(database)
     applier.applyNode(row(AFTER_E4))
     applier.applyNode(row(AFTER_E4_E5))
-    applier.applyHold(edgeRow(isGood = true, updatedAt = now, seq = 4L))
+    applier.applyHold(edgeRow(marking = MoveMarking.TO_REMEMBER, updatedAt = now, seq = 4L))
 
     val outcome =
-      applier.applyHold(edgeRow(isGood = false, updatedAt = now - 1.hours, device = "other"))
+      applier.applyHold(
+        edgeRow(marking = MoveMarking.TO_COUNTER, updatedAt = now - 1.hours, device = "other"),
+      )
 
     outcome shouldBe ResolutionSource.LOCAL
-    database.getHold(AFTER_E4, AFTER_E4_E5)!!.isGood shouldBe true
+    database.getHold(AFTER_E4, AFTER_E4_E5)!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 }

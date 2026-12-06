@@ -68,7 +68,7 @@ class TestRoomApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -101,7 +101,7 @@ class TestRoomApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -120,13 +120,13 @@ class TestRoomApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       )
 
     db.writeDerivedMove(move)
 
     val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
-    stored.isGood shouldBe true
+    stored.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test
@@ -139,7 +139,7 @@ class TestRoomApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -157,7 +157,7 @@ class TestRoomApplyRemote {
         AFTER_E4_E5,
         repertoireId = "london",
         move = "d4",
-        isGood = false,
+        marking = MoveMarking.TO_COUNTER,
         updatedAt = now,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),

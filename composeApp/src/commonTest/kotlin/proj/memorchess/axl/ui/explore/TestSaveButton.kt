@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.engine.ChessPiece
 import proj.memorchess.axl.core.engine.PieceKind
 import proj.memorchess.axl.core.engine.Player
@@ -41,7 +42,7 @@ class TestSaveButton : TestWithKoin() {
   }
 
   @Test
-  fun testSaveGood() = runTestFromSetup {
+  fun testSaveMarksToRemember() = runTestFromSetup {
     assertNull(database.getPosition(afterH3Position))
     var savedPosition: DataNode? = null
     waitUntilSuspending {
@@ -49,7 +50,11 @@ class TestSaveButton : TestWithKoin() {
       savedPosition = database.getPosition(afterH3Position)
       savedPosition != null
     }
-    check(savedPosition!!.previousAndNextMoves.previousMoves.values.all { it.isGood == true })
+    check(
+      savedPosition!!.previousAndNextMoves.previousMoves.values.all {
+        it.marking == MoveMarking.TO_REMEMBER
+      },
+    )
   }
 
   @Test
@@ -66,7 +71,15 @@ class TestSaveButton : TestWithKoin() {
       savedFirstPosition = database.getPosition(afterH3Position)
       savedLastPosition != null && savedFirstPosition != null
     }
-    check(savedLastPosition!!.previousAndNextMoves.previousMoves.values.all { it.isGood == true })
-    check(savedFirstPosition!!.previousAndNextMoves.previousMoves.values.all { it.isGood == false })
+    check(
+      savedLastPosition!!.previousAndNextMoves.previousMoves.values.all {
+        it.marking == MoveMarking.TO_REMEMBER
+      },
+    )
+    check(
+      savedFirstPosition!!.previousAndNextMoves.previousMoves.values.all {
+        it.marking == MoveMarking.TO_COUNTER
+      },
+    )
   }
 }

@@ -21,6 +21,7 @@ import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.DeviceId
@@ -245,7 +246,7 @@ class TestSyncRoutes {
       destination = destination,
       repertoireId = "rep",
       move = "e4",
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       isDeleted = false,
       updatedAt = serverNow,
       originDevice = DeviceId(DEVICE),
@@ -412,7 +413,7 @@ class TestSyncRoutes {
           origin = START,
           destination = AFTER_E4,
           move = "e4",
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           isDeleted = false,
           updatedAt = serverNow,
           originDevice = DeviceId("device-a"),
