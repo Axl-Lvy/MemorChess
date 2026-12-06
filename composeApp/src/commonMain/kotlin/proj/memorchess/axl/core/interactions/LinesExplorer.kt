@@ -28,7 +28,7 @@ import proj.memorchess.axl.core.scheduling.SchedulingAlgorithm
 /**
  * Free exploration of stored openings backed by a [TreeStore].
  *
- * [state] starts at [NodeState.UNKNOWN] and is filled by [initState]. It stays unscoped even in a
+ * [state] starts at [NodeState.UNSAVED] and is filled by [initState]. It stays unscoped even in a
  * scoped session; only [getNextMoves] is narrowed.
  *
  * Saving holds the whole line manually, so moves brought in by an installed repertoire become the
@@ -53,7 +53,7 @@ open class LinesExplorer(
   /** Moves this scoped session created, tagged with [repertoireScope] once a save holds them. */
   private val newMoves = mutableSetOf<Pair<PositionKey, PositionKey>>()
 
-  var state by mutableStateOf(NodeState.UNKNOWN)
+  var state by mutableStateOf(NodeState.UNSAVED)
     protected set
 
   /**

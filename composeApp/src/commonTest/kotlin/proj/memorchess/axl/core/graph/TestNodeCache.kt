@@ -676,7 +676,7 @@ class TestNodeCache {
   @Test
   fun aRemovalOnlyMarkOverAnAbsentRowLeavesNothingResident() = runTest {
     // A removal is not evidence the node exists, so reconciling one against an absent row must not
-    // synthesize a shell: an empty resident Node reads as NodeState.FIRST, not UNKNOWN.
+    // synthesize a shell: an empty resident Node reads as NodeState.FIRST, not UNSAVED.
     val to = key(0)
     val originA = key(1)
     val gate = CompletableDeferred<Unit>()

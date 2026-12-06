@@ -41,25 +41,25 @@ fun StateIndicator(modifier: Modifier = Modifier, state: NodeState) {
           FeatherIcons.ArrowRightCircle,
           stringResource(Res.string.state_first),
         )
-      NodeState.SAVED_GOOD ->
+      NodeState.SAVED_TO_REMEMBER ->
         Triple(palette.progress, FeatherIcons.CheckCircle, stringResource(Res.string.state_saved))
-      NodeState.SAVED_BAD ->
+      NodeState.SAVED_TO_COUNTER ->
         Triple(palette.progress, FeatherIcons.CheckCircle, stringResource(Res.string.state_partial))
-      NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE ->
+      NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED ->
         Triple(
           unknownColor,
           FeatherIcons.HelpCircle,
           stringResource(Res.string.state_saved_unknown),
         )
-      NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE ->
+      NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED ->
         Triple(
           unknownColor,
           FeatherIcons.HelpCircle,
           stringResource(Res.string.state_partial_unknown),
         )
-      NodeState.UNKNOWN ->
+      NodeState.UNSAVED ->
         Triple(unknownColor, FeatherIcons.HelpCircle, stringResource(Res.string.state_unknown))
-      NodeState.BAD_STATE ->
+      NodeState.CONFLICT ->
         Triple(
           palette.destructive,
           FeatherIcons.AlertCircle,

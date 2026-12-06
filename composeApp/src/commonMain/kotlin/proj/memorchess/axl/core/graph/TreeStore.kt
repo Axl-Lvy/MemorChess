@@ -58,9 +58,9 @@ class TreeStore(
   suspend fun manualHoldsInto(position: PositionKey): Map<PositionKey, DataManualHold> =
     holdStore.holdsInto(position)
 
-  /** The [NodeState] of [positionKey] reached from [arrivedFrom], or [NodeState.UNKNOWN]. */
+  /** The [NodeState] of [positionKey] reached from [arrivedFrom], or [NodeState.UNSAVED]. */
   suspend fun computeState(positionKey: PositionKey, arrivedFrom: PositionKey?): NodeState =
-    node(positionKey)?.computeState(arrivedFrom) ?: NodeState.UNKNOWN
+    node(positionKey)?.computeState(arrivedFrom) ?: NodeState.UNSAVED
 
   /** Depth of [positionKey], or [Int.MAX_VALUE] when it cannot be resolved. */
   suspend fun getDepth(positionKey: PositionKey): Int = node(positionKey)?.depth ?: Int.MAX_VALUE

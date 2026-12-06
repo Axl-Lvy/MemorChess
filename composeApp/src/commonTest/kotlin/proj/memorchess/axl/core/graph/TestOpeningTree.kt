@@ -29,13 +29,13 @@ class TestOpeningTree {
   }
 
   @Test
-  fun computeStateUnknownPosition() = runTest {
+  fun computeStateUnsavedPosition() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    assertEquals(NodeState.UNKNOWN, store.computeState(startPos, null))
+    assertEquals(NodeState.UNSAVED, store.computeState(startPos, null))
   }
 
   @Test
-  fun computeStateSavedGood() = runTest {
+  fun computeStateSavedToRemember() = runTest {
     val store = testTreeStore(TestDatabases.empty())
     store.addMove(
       from = startPos,
@@ -44,11 +44,11 @@ class TestOpeningTree {
       marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
-    assertEquals(NodeState.SAVED_GOOD, store.computeState(posA, startPos))
+    assertEquals(NodeState.SAVED_TO_REMEMBER, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateSavedBad() = runTest {
+  fun computeStateSavedToCounter() = runTest {
     val store = testTreeStore(TestDatabases.empty())
     store.addMove(
       from = startPos,
@@ -57,11 +57,11 @@ class TestOpeningTree {
       marking = MoveMarking.TO_COUNTER,
       fromDepth = 0,
     )
-    assertEquals(NodeState.SAVED_BAD, store.computeState(posA, startPos))
+    assertEquals(NodeState.SAVED_TO_COUNTER, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateMixedGoodBadReturnsBadState() = runTest {
+  fun computeStateMixedMarkingsReturnsConflict() = runTest {
     val store = testTreeStore(TestDatabases.empty())
     store.addMove(
       from = startPos,
@@ -77,11 +77,11 @@ class TestOpeningTree {
       marking = MoveMarking.TO_COUNTER,
       fromDepth = 0,
     )
-    assertEquals(NodeState.BAD_STATE, store.computeState(posA, startPos))
+    assertEquals(NodeState.CONFLICT, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateSavedGoodButUnknownMove() = runTest {
+  fun computeStateSavedToRememberArrivalUnmarked() = runTest {
     val store = testTreeStore(TestDatabases.empty())
     store.addMove(
       from = startPos,
@@ -90,7 +90,7 @@ class TestOpeningTree {
       marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
-    assertEquals(NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE, store.computeState(posA, posB))
+    assertEquals(NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED, store.computeState(posA, posB))
   }
 
   @Test

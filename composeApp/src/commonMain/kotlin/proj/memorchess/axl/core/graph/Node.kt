@@ -34,7 +34,7 @@ data class Node(
     for (edge in incoming.values) {
       val marking = edge.marking
       if (marking is MoveMarking) {
-        if (aggregateMarking != null && aggregateMarking != marking) return NodeState.BAD_STATE
+        if (aggregateMarking != null && aggregateMarking != marking) return NodeState.CONFLICT
         aggregateMarking = marking
       }
       if (arrivedFrom != null && arrivedFrom == edge.from) {
@@ -48,20 +48,20 @@ data class Node(
     when (aggregate) {
       null ->
         when (arrival) {
-          EdgeMarking.Unclassified -> NodeState.UNKNOWN
-          else -> NodeState.BAD_STATE
+          EdgeMarking.Unclassified -> NodeState.UNSAVED
+          else -> NodeState.CONFLICT
         }
       MoveMarking.TO_REMEMBER ->
         when (arrival) {
-          EdgeMarking.Unclassified -> NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE
-          MoveMarking.TO_REMEMBER -> NodeState.SAVED_GOOD
-          MoveMarking.TO_COUNTER -> NodeState.BAD_STATE
+          EdgeMarking.Unclassified -> NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED
+          MoveMarking.TO_REMEMBER -> NodeState.SAVED_TO_REMEMBER
+          MoveMarking.TO_COUNTER -> NodeState.CONFLICT
         }
       MoveMarking.TO_COUNTER ->
         when (arrival) {
-          EdgeMarking.Unclassified -> NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE
-          MoveMarking.TO_REMEMBER -> NodeState.BAD_STATE
-          MoveMarking.TO_COUNTER -> NodeState.SAVED_BAD
+          EdgeMarking.Unclassified -> NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED
+          MoveMarking.TO_REMEMBER -> NodeState.CONFLICT
+          MoveMarking.TO_COUNTER -> NodeState.SAVED_TO_COUNTER
         }
     }
 }

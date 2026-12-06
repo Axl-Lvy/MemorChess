@@ -397,12 +397,12 @@ private suspend fun refreshYours(
 private fun nodeStateLabel(state: NodeState): StringResource =
   when (state) {
     NodeState.FIRST -> Res.string.tag_start
-    NodeState.SAVED_GOOD -> Res.string.tag_saved
-    NodeState.SAVED_BAD -> Res.string.tag_partial
-    NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE -> Res.string.tag_saved_new
-    NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE -> Res.string.tag_partial_new
-    NodeState.UNKNOWN -> Res.string.tag_not_saved
-    NodeState.BAD_STATE -> Res.string.tag_conflict
+    NodeState.SAVED_TO_REMEMBER -> Res.string.tag_saved
+    NodeState.SAVED_TO_COUNTER -> Res.string.tag_partial
+    NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED -> Res.string.tag_saved_new
+    NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED -> Res.string.tag_partial_new
+    NodeState.UNSAVED -> Res.string.tag_not_saved
+    NodeState.CONFLICT -> Res.string.tag_conflict
   }
 
 /** Corner-tag tint for a [NodeState]: progress for lines to remember, destructive for conflicts. */
@@ -412,12 +412,12 @@ private fun nodeStateColor(
 ): Color =
   when (state) {
     NodeState.FIRST,
-    NodeState.SAVED_GOOD -> palette.progress
-    NodeState.SAVED_BAD,
-    NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE,
-    NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE -> palette.streakText
-    NodeState.UNKNOWN -> palette.ink3
-    NodeState.BAD_STATE -> palette.destructive
+    NodeState.SAVED_TO_REMEMBER -> palette.progress
+    NodeState.SAVED_TO_COUNTER,
+    NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED,
+    NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED -> palette.streakText
+    NodeState.UNSAVED -> palette.ink3
+    NodeState.CONFLICT -> palette.destructive
   }
 
 /**

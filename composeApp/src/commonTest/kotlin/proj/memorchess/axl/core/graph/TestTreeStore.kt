@@ -322,7 +322,7 @@ class TestTreeStore {
     val resolved = assertNotNull(store.node(to))
     assertEquals(setOf("e4"), resolved.incoming.keys)
     assertEquals(setOf("e5"), resolved.outgoing.keys)
-    assertEquals(NodeState.SAVED_GOOD, store.computeState(to, arrivedFrom = from))
+    assertEquals(NodeState.SAVED_TO_REMEMBER, store.computeState(to, arrivedFrom = from))
   }
 
   @Test
