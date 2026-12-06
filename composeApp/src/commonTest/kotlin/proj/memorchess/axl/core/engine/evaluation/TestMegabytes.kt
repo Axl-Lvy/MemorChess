@@ -54,6 +54,11 @@ class TestMegabytes {
   }
 
   @Test
+  fun justBelowTheCarryRoundsDown() {
+    shown(999_949_999) shouldBe (999L to 9)
+  }
+
+  @Test
   fun roundingCarriesIntoTheWholePart() {
     shown(999_950_000) shouldBe (1000L to 0)
   }

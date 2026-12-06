@@ -162,6 +162,8 @@ fun ExplorerContent(
   // The evaluator follows the toggles and the installed engine: the device stops computing when
   // they are off, and an install or a switch restarts it on the new engine.
   val needsEngine = engineInstalled && (evalBarEnabled || bestMoveArrowEnabled)
+  // A synced setting that is on stays untouched on a device with nothing installed.
+  val evalShown = evalBarEnabled && engineInstalled
   val maxDepth = remember { ENGINE_MAX_DEPTH_SETTING.getValue() }
   val evaluator =
     remember(needsEngine, install) { if (needsEngine) StockfishEvaluator(maxDepth) else null }
@@ -174,9 +176,10 @@ fun ExplorerContent(
       engineHintRequested = false
     }
   }
-  val showEngineHint = !engineInstalled && (evalBarEnabled || engineHintRequested)
+  val showEngineHint =
+    !engineInstalled && (evalBarEnabled || bestMoveArrowEnabled || engineHintRequested)
   val toggleEval = {
-    val next = !evalBarEnabled
+    val next = !evalShown
     if (next && !engineInstalled) {
       engineHintRequested = true
     } else {
@@ -255,11 +258,11 @@ fun ExplorerContent(
       playerTurnIndicator = { PlayerTurnIndicator(explorer) },
       stateIndicators = { if (!readOnly) StateIndicator(it, explorer.state) },
       evaluationPanel = {
-        if (evalBarEnabled && engineInstalled) {
+        if (evalShown) {
           EvaluationBar(evaluation = evaluation, currentDepth = currentDepth, modifier = it)
         }
       },
-      evaluationBarToggle = { EvalBarToggleButton(evalBarEnabled, it) { _ -> toggleEval() } },
+      evaluationBarToggle = { EvalBarToggleButton(evalShown, it) { _ -> toggleEval() } },
       saveButton = { _ -> },
       deleteButton = { _ -> },
       board = { boardModifier ->
@@ -278,7 +281,7 @@ fun ExplorerContent(
           compact = false,
           eval =
             ExploreEvalState(
-              enabled = evalBarEnabled && engineInstalled,
+              enabled = evalShown,
               ratio = computeEvalRatio(evaluation),
               displayValue =
                 engineDownloadLabel(engineDownload)
@@ -316,7 +319,7 @@ fun ExplorerContent(
                 onSave = onSave,
                 onDelete = onDelete,
               ),
-            evalEnabled = evalBarEnabled,
+            evalEnabled = evalShown,
             sideToMove = sideToMove,
             showSaveDelete = !readOnly,
           )

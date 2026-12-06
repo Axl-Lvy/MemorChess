@@ -27,6 +27,7 @@ import proj.memorchess.axl.ui.waitUntilNodeExists
 
 private const val SMALL_NETWORK_BYTES = 3_519_630L
 private const val BIG_NETWORK_BYTES = 108_919_594L
+private const val WEB_LITE_BYTES = 7_093_151L
 
 @OptIn(ExperimentalTestApi::class)
 class TestEngineInstallPanel : TestWithKoin() {
@@ -38,6 +39,7 @@ class TestEngineInstallPanel : TestWithKoin() {
     { variant ->
       when {
         install == StockfishInstall.Installed(variant) -> Megabytes.of(0)
+        install == StockfishInstall.Installed(StockfishVariant.FULL) -> Megabytes.of(0)
         variant == StockfishVariant.LITE -> Megabytes.of(SMALL_NETWORK_BYTES)
         install == StockfishInstall.Installed(StockfishVariant.LITE) ->
           Megabytes.of(BIG_NETWORK_BYTES)
@@ -58,13 +60,15 @@ class TestEngineInstallPanel : TestWithKoin() {
   private suspend fun ComposeUiTest.showPanel(
     install: StockfishInstall,
     download: EngineDownload = EngineDownload.Done,
+    downloadSize: (StockfishVariant) -> Megabytes = downloadSize(install),
+    sizeOnDisk: Megabytes = Megabytes.of(SMALL_NETWORK_BYTES),
   ) {
     setKineticContent {
       EngineInstallPanel(
         install = install,
         download = download,
-        downloadSize = downloadSize(install),
-        sizeOnDisk = Megabytes.of(SMALL_NETWORK_BYTES),
+        downloadSize = downloadSize,
+        sizeOnDisk = sizeOnDisk,
         onInstall = { requested += it },
         onUninstall = { uninstalls++ },
       )
@@ -104,6 +108,23 @@ class TestEngineInstallPanel : TestWithKoin() {
       .assert(hasText("Switch to lite", ignoreCase = true))
     assertTagShows("engineDelete", "Delete")
     assertNodeWithTagDoesNotExists("engineInstallFull")
+  }
+
+  @Test
+  fun nothingOnDiskShowsStatusWithoutSize() = panelTest {
+    showPanel(StockfishInstall.Installed(StockfishVariant.FULL), sizeOnDisk = Megabytes.of(0))
+
+    waitUntilNodeExists(hasTestTag("engineStatus").and(hasText("Full engine")))
+  }
+
+  @Test
+  fun switchToLiteShowsItsDownloadSizeWhenItDownloads() = panelTest {
+    showPanel(
+      StockfishInstall.Installed(StockfishVariant.FULL),
+      downloadSize = { Megabytes.of(if (it == StockfishVariant.LITE) WEB_LITE_BYTES else 0) },
+    )
+
+    assertTagShows("engineInstallLite", "Switch to lite · 7.1 MB")
   }
 
   @Test

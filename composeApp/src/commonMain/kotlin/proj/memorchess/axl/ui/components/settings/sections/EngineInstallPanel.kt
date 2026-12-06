@@ -42,6 +42,7 @@ import memorchess.composeapp.generated.resources.engine_status_lite
 import memorchess.composeapp.generated.resources.engine_status_none
 import memorchess.composeapp.generated.resources.engine_switch_full
 import memorchess.composeapp.generated.resources.engine_switch_lite
+import memorchess.composeapp.generated.resources.engine_with_size
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.core.qualifier.named
@@ -187,7 +188,10 @@ private fun InstallActions(
       } else {
         InstallButton(
           StockfishVariant.LITE,
-          stringResource(Res.string.engine_switch_lite),
+          withSize(
+            stringResource(Res.string.engine_switch_lite),
+            downloadSize(StockfishVariant.LITE),
+          ),
           idle,
           KineticButtonStyle.Default,
           request,
@@ -235,13 +239,22 @@ private fun statusText(install: StockfishInstall, sizeOnDisk: Megabytes): String
   when (install) {
     StockfishInstall.None -> stringResource(Res.string.engine_status_none)
     is StockfishInstall.Installed ->
-      if (install.variant == StockfishVariant.LITE) {
-        stringResource(Res.string.engine_status_lite, sizeText(sizeOnDisk))
-      } else {
-        stringResource(Res.string.engine_status_full, sizeText(sizeOnDisk))
-      }
+      withSize(
+        if (install.variant == StockfishVariant.LITE) {
+          stringResource(Res.string.engine_status_lite)
+        } else {
+          stringResource(Res.string.engine_status_full)
+        },
+        sizeOnDisk,
+      )
     is StockfishInstall.BuiltIn -> stringResource(Res.string.engine_status_built_in)
   }
+
+/** [label] followed by [size], or [label] alone when [size] is zero, as on the web. */
+@Composable
+private fun withSize(label: String, size: Megabytes): String =
+  if (size == Megabytes.of(0)) label
+  else stringResource(Res.string.engine_with_size, label, sizeText(size))
 
 @Composable
 private fun sizeText(size: Megabytes): String =
