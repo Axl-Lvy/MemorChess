@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.CatalogResult
 import proj.memorchess.axl.core.data.repertoire.PublishOutcome
 import proj.memorchess.axl.core.data.repertoire.RepertoireCatalogClient
@@ -138,7 +139,9 @@ class TestRepertoireCatalogE2e {
       GameEngine().let { engine ->
         val from = engine.toPositionKey()
         engine.playSanMove("e4")
-        listOf(RepertoireMove(from, "e4", engine.toPositionKey(), isGood = true))
+        listOf(
+          RepertoireMove(from, "e4", engine.toPositionKey(), marking = MoveMarking.TO_REMEMBER),
+        )
       }
   }
 }

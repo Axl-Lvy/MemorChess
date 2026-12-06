@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
@@ -94,7 +95,7 @@ internal class TestSyncStorePush {
   private fun edge(
     origin: PositionKey,
     destination: PositionKey,
-    isGood: Boolean,
+    marking: MoveMarking,
     at: Instant,
     device: DeviceId = DeviceId("device-a"),
     seq: Long = 1,
@@ -103,7 +104,7 @@ internal class TestSyncStorePush {
       origin = origin,
       destination = destination,
       move = "e4",
-      isGood = isGood,
+      marking = marking,
       isDeleted = false,
       updatedAt = at,
       originDevice = device,
@@ -386,7 +387,8 @@ internal class TestSyncStorePush {
     val user = newUser()
     val origin = fresh()
     val destination = fresh()
-    val first = edge(origin, destination, isGood = true, at = serverNow, seq = 1)
+    val first =
+      edge(origin, destination, marking = MoveMarking.TO_REMEMBER, at = serverNow, seq = 1)
     store.push(
       user,
       DEVICE,
@@ -398,13 +400,13 @@ internal class TestSyncStorePush {
       DEVICE,
       SyncPushRequest(
         emptyList(),
-        listOf(first.copy(isGood = false, deviceSeq = DeviceSeq(2))),
+        listOf(first.copy(marking = MoveMarking.TO_COUNTER, deviceSeq = DeviceSeq(2))),
         emptyList(),
         device = DEVICE,
       ),
       serverNow,
     )
-    storedEdge(user, first)?.isGood shouldBe false
+    storedEdge(user, first)?.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
@@ -416,7 +418,7 @@ internal class TestSyncStorePush {
       edge(
         origin,
         destination,
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         at = serverNow + SYNC_SKEW_TOLERANCE + 1.milliseconds,
       )
     val response =
@@ -438,7 +440,7 @@ internal class TestSyncStorePush {
     val key = fresh()
     val origin = fresh()
     val destination = fresh()
-    val theEdge = edge(origin, destination, isGood = true, at = serverNow)
+    val theEdge = edge(origin, destination, marking = MoveMarking.TO_REMEMBER, at = serverNow)
     store.push(
       user,
       DEVICE,
@@ -451,7 +453,7 @@ internal class TestSyncStorePush {
       serverNow,
     )
     storedNode(user, key)?.reps shouldBe 1
-    storedEdge(user, theEdge)?.isGood shouldBe true
+    storedEdge(user, theEdge)?.marking shouldBe MoveMarking.TO_REMEMBER
     storedSetting(user, "theme")?.value shouldBe "dark"
   }
 
@@ -492,7 +494,7 @@ internal class TestSyncStorePush {
     val user = newUser()
     val origin = fresh()
     val destination = fresh()
-    val theEdge = edge(origin, destination, isGood = true, at = serverNow)
+    val theEdge = edge(origin, destination, marking = MoveMarking.TO_REMEMBER, at = serverNow)
     val tag =
       EdgeRepertoireTagSyncRow(
         origin = origin,
@@ -534,7 +536,7 @@ internal class TestSyncStorePush {
         destination = destination,
         repertoireId = "italian-game",
         move = "Nf3",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
@@ -580,7 +582,7 @@ internal class TestSyncStorePush {
         destination = fresh(),
         repertoireId = "london",
         move = "d4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
@@ -603,18 +605,18 @@ internal class TestSyncStorePush {
         destination = fresh(),
         repertoireId = "london",
         move = "d4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = serverNow,
         originDevice = DeviceId("device-a"),
         deviceSeq = DeviceSeq(1L),
       )
-    val bad = good.copy(isGood = false, deviceSeq = DeviceSeq(2L))
+    val bad = good.copy(marking = MoveMarking.TO_COUNTER, deviceSeq = DeviceSeq(2L))
 
     store.push(user, DEVICE, tagsRequest(emptyList(), listOf(good)), serverNow)
     store.push(user, DEVICE, tagsRequest(emptyList(), listOf(bad)), serverNow)
 
-    stored(user).tags.single().isGood shouldBe false
+    stored(user).tags.single().marking shouldBe MoveMarking.TO_COUNTER
   }
 
   private fun tagsRequest(

@@ -5,6 +5,8 @@ import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
+import proj.memorchess.axl.core.data.MoveMarking
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -62,13 +64,13 @@ fun NodeSyncRow.toDataNode(
     deviceSeq = deviceSeq,
   )
 
-/** The wire shape of a [DataManualHold]. A tombstone sends `isGood = false`. */
+/** The wire shape of a [DataManualHold]. A tombstone sends [MoveMarking.TO_COUNTER]. */
 fun DataManualHold.toEdgeSyncRow(): EdgeSyncRow =
   EdgeSyncRow(
     origin = origin,
     destination = destination,
     move = move,
-    isGood = isGood && !isDeleted,
+    marking = if (isGood && !isDeleted) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -81,7 +83,7 @@ fun EdgeSyncRow.toDataManualHold(): DataManualHold =
     origin = origin,
     destination = destination,
     move = move,
-    isGood = isGood,
+    isGood = marking == MoveMarking.TO_REMEMBER,
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -121,7 +123,12 @@ fun DataEdgeRepertoireTag.toEdgeRepertoireTagSyncRow(): EdgeRepertoireTagSyncRow
     destination = destination,
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    marking =
+      when (isGood) {
+        true -> MoveMarking.TO_REMEMBER
+        false -> MoveMarking.TO_COUNTER
+        null -> TagMarking.MembershipOnly
+      },
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,
@@ -135,7 +142,12 @@ fun EdgeRepertoireTagSyncRow.toDataEdgeRepertoireTag(): DataEdgeRepertoireTag =
     destination = destination,
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    isGood =
+      when (marking) {
+        MoveMarking.TO_REMEMBER -> true
+        MoveMarking.TO_COUNTER -> false
+        TagMarking.MembershipOnly -> null
+      },
     isDeleted = isDeleted,
     updatedAt = updatedAt,
     originDevice = originDevice,

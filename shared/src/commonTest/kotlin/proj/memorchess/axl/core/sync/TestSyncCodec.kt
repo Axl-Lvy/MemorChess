@@ -7,7 +7,9 @@ import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.InvalidPositionKeyException
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
@@ -37,7 +39,7 @@ internal class TestSyncCodec {
       origin = START,
       destination = AFTER_E4,
       move = "e4",
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       isDeleted = false,
       updatedAt = Instant.fromEpochMilliseconds(1),
       originDevice = DeviceId("device-b"),
@@ -72,7 +74,7 @@ internal class TestSyncCodec {
       destination = AFTER_E4,
       repertoireId = "italian-game",
       move = "Nf3",
-      isGood = false,
+      marking = MoveMarking.TO_COUNTER,
       isDeleted = false,
       updatedAt = Instant.fromEpochSeconds(1_000),
       originDevice = DeviceId("device-a"),
@@ -241,7 +243,7 @@ internal class TestSyncCodec {
 
   @Test
   fun edgeRepertoireTagWithoutMarkingRoundTrips() {
-    val membership = tag.copy(isGood = null)
+    val membership = tag.copy(marking = TagMarking.MembershipOnly)
     val text = SYNC_JSON.encodeToString(membership)
     SYNC_JSON.decodeFromString<EdgeRepertoireTagSyncRow>(text) shouldBe membership
   }
@@ -267,5 +269,42 @@ internal class TestSyncCodec {
         """"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-b","deviceSeq":3,""" +
         """"futureField":7}"""
     SYNC_JSON.decodeFromString<EdgeSyncRow>(text).move shouldBe "e4"
+  }
+
+  @Test
+  fun anEdgeEncodesItsMarkingAsIsGood() {
+    val text = SYNC_JSON.encodeToString(edge)
+
+    text shouldContain """"isGood":true"""
+  }
+
+  @Test
+  fun anOldClientEdgeDecodes() {
+    val text =
+      """{"origin":"${START.toBase64()}","destination":"${AFTER_E4.toBase64()}","move":"e4","isGood":false,"isDeleted":false,""" +
+        """"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-b","deviceSeq":3}"""
+
+    SYNC_JSON.decodeFromString<EdgeSyncRow>(text).marking shouldBe MoveMarking.TO_COUNTER
+  }
+
+  @Test
+  fun anOldTagWithoutIsGoodDecodesAsMembershipOnly() {
+    val text =
+      """{"origin":"${START.toBase64()}","destination":"${AFTER_E4.toBase64()}","repertoireId":"italian-game","move":"Nf3",""" +
+        """"isDeleted":false,"updatedAt":"2026-09-03T10:15:30Z","originDevice":"device-a","deviceSeq":1}"""
+
+    SYNC_JSON.decodeFromString<EdgeRepertoireTagSyncRow>(text).marking shouldBe
+      TagMarking.MembershipOnly
+  }
+
+  @Test
+  fun aTagEncodesItsMarkingAsIsGood() {
+    val texts =
+      listOf(tag, tag.copy(marking = TagMarking.MembershipOnly)).map {
+        SYNC_JSON.encodeToString(it)
+      }
+
+    texts[0] shouldContain """"isGood":false"""
+    texts[1] shouldContain """"isGood":null"""
   }
 }

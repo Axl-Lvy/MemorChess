@@ -8,6 +8,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
@@ -442,7 +443,7 @@ private fun Connection.insertMoves(row: RepertoireRow, moves: List<RepertoireMov
         statement.setInt(2, row.version)
         statement.setLong(3, edgeIds.getValue(EdgeIdentity(move.from, move.to, move.move)))
         statement.setString(4, move.move)
-        statement.setBoolean(5, move.isGood)
+        statement.setBoolean(5, move.marking == MoveMarking.TO_REMEMBER)
         statement.addBatch()
       }
       statement.executeBatch()
@@ -480,7 +481,7 @@ private fun Connection.movesOf(id: String, version: Int): List<RepertoireMove> =
                 storedKey(rows.getBytes(1)),
                 rows.getString(2),
                 storedKey(rows.getBytes(3)),
-                rows.getBoolean(4),
+                if (rows.getBoolean(4)) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
               ),
             )
           }

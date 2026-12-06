@@ -28,6 +28,7 @@ import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.graph.InstalledMove
@@ -451,8 +452,8 @@ class TestSyncEngineCycle {
     val sent = SYNC_JSON.decodeFromString<SyncPushRequest>(pushBody!!)
     sent.edges shouldBe emptyList()
     sent.nodes.map { it.positionKey }.toSet() shouldBe setOf(origin, destination)
-    sent.tags.map { Triple(it.repertoireId, it.move, it.isGood) } shouldBe
-      listOf(Triple("london", "d4", true))
+    sent.tags.map { Triple(it.repertoireId, it.move, it.marking) } shouldBe
+      listOf(Triple("london", "d4", MoveMarking.TO_REMEMBER))
   }
 
   @Test

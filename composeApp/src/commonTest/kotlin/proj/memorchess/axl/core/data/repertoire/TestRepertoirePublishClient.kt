@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import proj.memorchess.axl.core.auth.AccessToken
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
@@ -25,7 +26,9 @@ import proj.memorchess.axl.testpositions.TestPositions.START
 class TestRepertoirePublishClient {
 
   private val moves =
-    listOf(RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true))
+    listOf(
+      RepertoireMove(from = START, move = "e4", to = AFTER_E4, marking = MoveMarking.TO_REMEMBER),
+    )
 
   @Test
   fun publishSendsTheMovesInTheRequestBody() = runTest {

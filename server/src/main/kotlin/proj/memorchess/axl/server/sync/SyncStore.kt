@@ -13,7 +13,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -394,7 +396,8 @@ internal class SyncStore(
                     origin = storedKey(rows.getBytes(1)),
                     destination = storedKey(rows.getBytes(2)),
                     move = rows.getString(3),
-                    isGood = rows.getBoolean(4),
+                    marking =
+                      if (rows.getBoolean(4)) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
                     isDeleted = rows.getBoolean(5),
                     updatedAt = rows.getTimestamp(6).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(7)),
@@ -937,7 +940,12 @@ internal class SyncStore(
                     destination = storedKey(rows.getBytes(2)),
                     repertoireId = rows.getString(3),
                     move = rows.getString(9),
-                    isGood = rows.getObject(10) as Boolean?,
+                    marking =
+                      when (rows.getObject(10) as Boolean?) {
+                        true -> MoveMarking.TO_REMEMBER
+                        false -> MoveMarking.TO_COUNTER
+                        null -> TagMarking.MembershipOnly
+                      },
                     isDeleted = rows.getBoolean(4),
                     updatedAt = rows.getTimestamp(5).toInstant().toKotlinInstant(),
                     originDevice = DeviceId(rows.getString(6)),
@@ -1224,13 +1232,15 @@ private val EDGES =
     keyTypes = listOf("bigint"),
     keyParts = { listOf(it) },
     readKey = { rows, index -> rows.getLong(index) },
-    bindPayload = { statement, first, row -> statement.setBoolean(first, row.isGood) },
+    bindPayload = { statement, first, row ->
+      statement.setBoolean(first, row.marking == MoveMarking.TO_REMEMBER)
+    },
     readPayload = { rows, incoming, version ->
       EdgeSyncRow(
         origin = incoming.origin,
         destination = incoming.destination,
         move = incoming.move,
-        isGood = rows.getBoolean(1),
+        marking = if (rows.getBoolean(1)) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
         isDeleted = version.isDeleted,
         updatedAt = version.updatedAt,
         originDevice = version.originDevice,
@@ -1299,7 +1309,15 @@ private val TAGS =
     keyParts = { (edgeId, repertoireId) -> listOf(edgeId, repertoireId) },
     readKey = { rows, index -> rows.getLong(index) to rows.getString(index + 1) },
     bindPayload = { statement, first, row ->
-      statement.setObject(first, row.isGood, Types.BOOLEAN)
+      statement.setObject(
+        first,
+        when (row.marking) {
+          MoveMarking.TO_REMEMBER -> true
+          MoveMarking.TO_COUNTER -> false
+          TagMarking.MembershipOnly -> null
+        },
+        Types.BOOLEAN,
+      )
     },
     readPayload = { rows, incoming, version ->
       EdgeRepertoireTagSyncRow(
@@ -1307,7 +1325,12 @@ private val TAGS =
         destination = incoming.destination,
         repertoireId = incoming.repertoireId,
         move = incoming.move,
-        isGood = rows.getObject(1) as Boolean?,
+        marking =
+          when (rows.getObject(1) as Boolean?) {
+            true -> MoveMarking.TO_REMEMBER
+            false -> MoveMarking.TO_COUNTER
+            null -> TagMarking.MembershipOnly
+          },
         isDeleted = version.isDeleted,
         updatedAt = version.updatedAt,
         originDevice = version.originDevice,

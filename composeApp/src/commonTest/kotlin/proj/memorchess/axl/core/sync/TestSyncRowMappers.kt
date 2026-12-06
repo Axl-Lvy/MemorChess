@@ -7,6 +7,7 @@ import proj.memorchess.axl.core.data.DataEdgeRepertoireTag
 import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DataRepertoire
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -151,7 +152,16 @@ class TestSyncRowMappers {
     val row = hold(isGood = false).toEdgeSyncRow()
 
     row shouldBe
-      EdgeSyncRow(AFTER_E4, AFTER_E4_E5, "e5", false, false, now, TEST_DEVICE, DeviceSeq(3L))
+      EdgeSyncRow(
+        AFTER_E4,
+        AFTER_E4_E5,
+        "e5",
+        MoveMarking.TO_COUNTER,
+        false,
+        now,
+        TEST_DEVICE,
+        DeviceSeq(3L),
+      )
   }
 
   @Test
@@ -159,12 +169,22 @@ class TestSyncRowMappers {
     val row = hold(isDeleted = true, isGood = false).toEdgeSyncRow()
 
     row.isDeleted shouldBe true
-    row.isGood shouldBe false
+    row.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
   fun aPulledEdgeRowRebuildsTheHold() {
-    val row = EdgeSyncRow(AFTER_E4, AFTER_E4_E5, "e5", true, false, now, TEST_DEVICE, DeviceSeq(3L))
+    val row =
+      EdgeSyncRow(
+        AFTER_E4,
+        AFTER_E4_E5,
+        "e5",
+        MoveMarking.TO_REMEMBER,
+        false,
+        now,
+        TEST_DEVICE,
+        DeviceSeq(3L),
+      )
 
     row.toDataManualHold() shouldBe hold()
   }

@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.engine.GameEngine
@@ -29,8 +30,12 @@ class TestRepertoireMoveExporter {
 
   private fun exporter(fixture: Fixture) = RepertoireMoveExporter(fixture.tree, fixture.tagStore)
 
-  private fun move(from: PositionKey, san: String, to: PositionKey, isGood: Boolean = true) =
-    RepertoireMove(from, san, to, isGood)
+  private fun move(
+    from: PositionKey,
+    san: String,
+    to: PositionKey,
+    marking: MoveMarking = MoveMarking.TO_REMEMBER,
+  ) = RepertoireMove(from, san, to, marking)
 
   @Test
   fun exportOfARepertoireWithNoTaggedEdgesIsEmpty() = runTest {
@@ -69,7 +74,10 @@ class TestRepertoireMoveExporter {
     val result = exporter(fixture).export("italian-game") as RepertoireExportResult.Moves
 
     result.moves shouldContainExactlyInAnyOrder
-      listOf(move(rootKey, "e4", afterE4), move(afterE4, "e5", afterE4E5, isGood = false))
+      listOf(
+        move(rootKey, "e4", afterE4),
+        move(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_COUNTER),
+      )
   }
 
   @Test
@@ -259,7 +267,7 @@ class TestRepertoireMoveExporter {
   fun exportThenImportReproducesTheSameMovesAndMarkings() = runTest {
     val authored =
       repertoireMovesOf("1. e4 e5 (1... c5 2. Nf3 d6) 2. Nf3 Nc6 *").mapIndexed { index, move ->
-        move.copy(isGood = index % 3 != 0)
+        move.copy(marking = if (index % 3 != 0) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER)
       }
     val author = TestDatabases.empty()
     val authorTree = testTreeStore(author)

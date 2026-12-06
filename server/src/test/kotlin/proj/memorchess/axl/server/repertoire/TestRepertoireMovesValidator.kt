@@ -3,6 +3,7 @@ package proj.memorchess.axl.server.repertoire
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlin.test.Test
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.engine.GameEngine
 
@@ -53,7 +54,8 @@ class TestRepertoireMovesValidator {
   fun `rejects two entries for the same origin and destination`() {
     val e4 = line("e4").single()
 
-    validate(listOf(e4, e4.copy(isGood = false))).shouldBeInstanceOf<MoveListValidation.Rejected>()
+    validate(listOf(e4, e4.copy(marking = MoveMarking.TO_COUNTER)))
+      .shouldBeInstanceOf<MoveListValidation.Rejected>()
   }
 
   @Test

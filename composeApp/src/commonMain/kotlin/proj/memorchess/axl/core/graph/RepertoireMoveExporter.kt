@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.graph
 
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
@@ -53,7 +54,12 @@ class RepertoireMoveExporter(
       for (edge in included) {
         val isNew = (edge.from to edge.to) !in moves
         moves[edge.from to edge.to] =
-          RepertoireMove(edge.from, canonical(edge), edge.to, edge.isGood == true)
+          RepertoireMove(
+            edge.from,
+            canonical(edge),
+            edge.to,
+            if (edge.isGood == true) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
+          )
         if (isNew) collect(edge.to)
       }
       line -= position
