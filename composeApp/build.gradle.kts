@@ -252,13 +252,11 @@ tasks.named<Test>("jvmTest") { extensions.configure<JacocoTaskExtension> { isEna
 // restricted and will block by default in a future release.
 tasks.withType<Test>().configureEach { jvmArgs("--enable-native-access=ALL-UNNAMED") }
 
-// The lite engine the engine tests install from (#445): local files, so no test downloads at test
-// time.
-val stockfishTestFiles: Configuration by
-  configurations.creating {
-    isCanBeConsumed = false
-    isTransitive = false
-  }
+// The lite engine the engine tests install from: local files, so no test downloads at test time.
+val stockfishTestFiles: Configuration by configurations.creating {
+  isCanBeConsumed = false
+  isTransitive = false
+}
 
 dependencies {
   stockfishTestFiles("stockfish-networks:nn-37f18f62d772:sf18@nnue")
