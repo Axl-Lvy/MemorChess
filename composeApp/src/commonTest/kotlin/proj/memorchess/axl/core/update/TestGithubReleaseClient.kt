@@ -69,6 +69,54 @@ class TestGithubReleaseClient {
   }
 
   @Test
+  fun generatedNotesDropTheCommentCreditsContributorsAndChangelogLink() = runTest {
+    val body =
+      listOf(
+          "<!-- Release notes generated using configuration in .github/release.yml at abc -->",
+          "",
+          "## What's Changed",
+          "### Features",
+          "* feat(board): drag and drop pieces by @Axl-Lvy in https://github.com/Axl-Lvy/MemorChess/pull/515",
+          "### Other",
+          "* chore(deps): update ktor by @renovate[bot] in https://github.com/Axl-Lvy/MemorChess/pull/512",
+          "",
+          "## New Contributors",
+          "* @someone made their first contribution in https://github.com/Axl-Lvy/MemorChess/pull/510",
+          "",
+          "",
+          "**Full Changelog**: https://github.com/Axl-Lvy/MemorChess/compare/v0.1.0...v0.1.1",
+        )
+        // Escaped for the JSON body. Notes edited on github.com come back with CRLF.
+        .joinToString("\\r\\n")
+
+    val notes = client(releaseJson(tag = "v0.1.4", notes = body)).latest()?.notes
+
+    notes shouldBe
+      listOf(
+          "## What's Changed",
+          "### Features",
+          "* feat(board): drag and drop pieces",
+          "### Other",
+          "* chore(deps): update ktor",
+        )
+        .joinToString("\n")
+  }
+
+  @Test
+  fun notesWithOnlyTheChangelogLinkBecomeEmpty() = runTest {
+    val body = "**Full Changelog**: https://github.com/Axl-Lvy/MemorChess/compare/v0.1.0...v0.1.1"
+
+    client(releaseJson(tag = "v0.1.4", notes = body)).latest()?.notes shouldBe ""
+  }
+
+  @Test
+  fun handWrittenNotesKeepTheirLinks() = runTest {
+    val body = "* Faster board, see [the guide](https://example.org/guide)"
+
+    client(releaseJson(tag = "v0.1.4", notes = body)).latest()?.notes shouldBe body
+  }
+
+  @Test
   fun latestRethrowsCancellation() = runTest {
     val started = CompletableDeferred<Unit>()
     val client =

@@ -71,6 +71,17 @@ class TestUpdateUi {
   }
 
   @Test
+  fun markdownNotesShowAsFormattedText() = runComposeUiTest {
+    val controller = availableController(notes = "## What's Changed\\n* **Faster** board")
+    show(controller)
+
+    assertNodeWithTextExists("What's Changed")
+    assertNodeWithTextExists("Faster board")
+    onAllNodesWithText("#", substring = true).assertCountEquals(0)
+    onAllNodesWithText("**", substring = true).assertCountEquals(0)
+  }
+
+  @Test
   fun emptyNotesShowNoNotes() = runComposeUiTest {
     val controller = availableController(notes = "")
     show(controller)
