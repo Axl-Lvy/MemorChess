@@ -384,4 +384,5 @@
   <string name="settings_nav_about">À propos</string>
   <string name="settings_about_version">Version installée : %1$s</string>
   <string name="settings_about_development_build">Version de développement</string>
+  <string name="explorer_engine_missing_hint">Téléchargez un moteur dans Réglages › Moteur pour utiliser l’analyse.</string>
 </resources>

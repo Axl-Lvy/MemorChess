@@ -384,4 +384,5 @@
   <string name="settings_nav_about">About</string>
   <string name="settings_about_version">Installed version: %1$s</string>
   <string name="settings_about_development_build">Development build</string>
+  <string name="explorer_engine_missing_hint">Download an engine in Settings › Engine to use analysis.</string>
 </resources>

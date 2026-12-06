@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,15 +36,21 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.BarChart2
 import fr.axl_lvy.stockfish_multiplatform.EngineDownload
+import fr.axl_lvy.stockfish_multiplatform.StockfishInstall
+import fr.axl_lvy.stockfish_multiplatform.installedStockfish
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.description_board_next_move
 import memorchess.composeapp.generated.resources.description_toggle_eval_bar
+import memorchess.composeapp.generated.resources.explorer_engine_missing_hint
 import memorchess.composeapp.generated.resources.tag_conflict
 import memorchess.composeapp.generated.resources.tag_not_saved
 import memorchess.composeapp.generated.resources.tag_partial
@@ -85,6 +94,7 @@ import proj.memorchess.axl.ui.layout.explore.ExploreLayoutContent
 import proj.memorchess.axl.ui.layout.explore.LandscapeExploreLayout
 import proj.memorchess.axl.ui.layout.explore.PortraitExploreLayout
 import proj.memorchess.axl.ui.theme.LocalKineticPalette
+import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 /**
  * Makes [ExplorerContent] read-only: Save, Delete and save-state indicators are hidden.
@@ -147,11 +157,32 @@ fun ExplorerContent(
     mutableStateOf(BEST_MOVE_ARROW_ENABLED_SETTING.getValue())
   }
 
-  // Evaluator is created/destroyed based on the toggles so the device stops computing when off.
-  val needsEngine = evalBarEnabled || bestMoveArrowEnabled
+  val install by installedStockfish.collectAsState()
+  val engineInstalled = install != StockfishInstall.None
+  // The evaluator follows the toggles and the installed engine: the device stops computing when
+  // they are off, and an install or a switch restarts it on the new engine.
+  val needsEngine = engineInstalled && (evalBarEnabled || bestMoveArrowEnabled)
   val maxDepth = remember { ENGINE_MAX_DEPTH_SETTING.getValue() }
-  var evaluator by remember {
-    mutableStateOf(if (needsEngine) StockfishEvaluator(maxDepth) else null)
+  val evaluator =
+    remember(needsEngine, install) { if (needsEngine) StockfishEvaluator(maxDepth) else null }
+  DisposableEffect(evaluator) { onDispose { evaluator?.close() } }
+  val currentEvaluator by rememberUpdatedState(evaluator)
+  var engineHintRequested by remember { mutableStateOf(false) }
+  LaunchedEffect(engineHintRequested) {
+    if (engineHintRequested) {
+      delay(ENGINE_HINT_DURATION)
+      engineHintRequested = false
+    }
+  }
+  val showEngineHint = !engineInstalled && (evalBarEnabled || engineHintRequested)
+  val toggleEval = {
+    val next = !evalBarEnabled
+    if (next && !engineInstalled) {
+      engineHintRequested = true
+    } else {
+      evalBarEnabled = next
+      EVAL_BAR_ENABLED_SETTING.setValue(next)
+    }
   }
   val evaluation by (evaluator?.evaluation ?: flowOf(null)).collectAsState(initial = null)
   val currentDepth by (evaluator?.currentDepth ?: flowOf(null)).collectAsState(initial = null)
@@ -182,8 +213,6 @@ fun ExplorerContent(
     if (viewerMode != null) viewerMode.cornerTag else stringResource(nodeStateLabel(nodeState))
   val cornerTagColor = if (readOnly) palette.ink2 else nodeStateColor(nodeState, palette)
 
-  DisposableEffect(Unit) { onDispose { evaluator?.close() } }
-
   LaunchedEffect(evaluator) {
     evaluator?.evaluate(explorer.engine.toFen(), explorer.engine.playerTurn)
   }
@@ -200,7 +229,7 @@ fun ExplorerContent(
         nextMoves.addAll(moves)
         refreshYours(nextMoves.map { it.move }, myTreeStore, explorer, yoursBySan)
       }
-      evaluator?.let { eval ->
+      currentEvaluator?.let { eval ->
         coroutineScope.launch { eval.evaluate(explorer.engine.toFen(), explorer.engine.playerTurn) }
       }
     }
@@ -226,17 +255,11 @@ fun ExplorerContent(
       playerTurnIndicator = { PlayerTurnIndicator(explorer) },
       stateIndicators = { if (!readOnly) StateIndicator(it, explorer.state) },
       evaluationPanel = {
-        if (evalBarEnabled) {
+        if (evalBarEnabled && engineInstalled) {
           EvaluationBar(evaluation = evaluation, currentDepth = currentDepth, modifier = it)
         }
       },
-      evaluationBarToggle = {
-        EvalBarToggleButton(evalBarEnabled, it) { enabled ->
-          evalBarEnabled = enabled
-          EVAL_BAR_ENABLED_SETTING.setValue(enabled)
-          evaluator = updateEvaluator(enabled, evaluator, maxDepth)
-        }
-      },
+      evaluationBarToggle = { EvalBarToggleButton(evalBarEnabled, it) { _ -> toggleEval() } },
       saveButton = { _ -> },
       deleteButton = { _ -> },
       board = { boardModifier ->
@@ -255,7 +278,7 @@ fun ExplorerContent(
           compact = false,
           eval =
             ExploreEvalState(
-              enabled = evalBarEnabled,
+              enabled = evalBarEnabled && engineInstalled,
               ratio = computeEvalRatio(evaluation),
               displayValue =
                 engineDownloadLabel(engineDownload)
@@ -279,27 +302,25 @@ fun ExplorerContent(
         )
       },
       controlBar = { ctrlModifier ->
-        ExploreCtrlBar(
-          modifier = ctrlModifier,
-          actions =
-            ExploreCtrlBarActions(
-              onReset = { coroutineScope.launch { explorer.reset() } },
-              onReverse = { inverted = !inverted },
-              onBack = { coroutineScope.launch { explorer.back() } },
-              onForward = { coroutineScope.launch { explorer.forward() } },
-              onToggleEval = {
-                val next = !evalBarEnabled
-                evalBarEnabled = next
-                EVAL_BAR_ENABLED_SETTING.setValue(next)
-                evaluator = updateEvaluator(next, evaluator, maxDepth)
-              },
-              onSave = onSave,
-              onDelete = onDelete,
-            ),
-          evalEnabled = evalBarEnabled,
-          sideToMove = sideToMove,
-          showSaveDelete = !readOnly,
-        )
+        Column(ctrlModifier) {
+          if (showEngineHint) EngineMissingHint()
+          ExploreCtrlBar(
+            modifier = Modifier.fillMaxWidth(),
+            actions =
+              ExploreCtrlBarActions(
+                onReset = { coroutineScope.launch { explorer.reset() } },
+                onReverse = { inverted = !inverted },
+                onBack = { coroutineScope.launch { explorer.back() } },
+                onForward = { coroutineScope.launch { explorer.forward() } },
+                onToggleEval = toggleEval,
+                onSave = onSave,
+                onDelete = onDelete,
+              ),
+            evalEnabled = evalBarEnabled,
+            sideToMove = sideToMove,
+            showSaveDelete = !readOnly,
+          )
+        }
       },
       sideInfo = { sideModifier ->
         ExploreSidebar(
@@ -517,23 +538,18 @@ private fun EvalBarToggleButton(
   }
 }
 
-/**
- * Returns the evaluator to use after a toggle change: creates a new one when [shouldRun] is `true`
- * and none exists, or closes and returns `null` when [shouldRun] is `false`.
- */
-private fun updateEvaluator(
-  shouldRun: Boolean,
-  current: StockfishEvaluator?,
-  maxDepth: Int,
-): StockfishEvaluator? =
-  when {
-    shouldRun && current == null -> StockfishEvaluator(maxDepth)
-    !shouldRun -> {
-      current?.close()
-      null
-    }
-    else -> current
-  }
+private const val ENGINE_HINT_TAG = "explorerEngineHint"
+private val ENGINE_HINT_DURATION = 4.seconds
+
+/** Tells the user to install an engine in Settings before using analysis. */
+@Composable
+private fun EngineMissingHint() {
+  Text(
+    text = stringResource(Res.string.explorer_engine_missing_hint),
+    style = LocalKineticTypography.current.labelSm.copy(color = LocalKineticPalette.current.ink2),
+    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(ENGINE_HINT_TAG),
+  )
+}
 
 @Composable
 private fun NextMoveButton(move: String, playMove: () -> Unit) {
