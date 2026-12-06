@@ -91,9 +91,6 @@ class TreeStore(
     fromDepth: Int,
   ): Edge {
     val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
-    // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
-    // no seq.
-    val stamp = isGood?.let { holdStore.write(from, to, move, it) }
     val edge =
       Edge(
         from = from,
@@ -105,10 +102,13 @@ class TreeStore(
     // Load the destination first so an uncached node is not recreated empty and overwritten.
     node(to)
     cache.upsertEdge(edge, fromDepth)
-    if (stamp != null) {
+    // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
+    // no seq. The hold follows the move rows, so a write that dies in between queues nothing.
+    if (isGood != null) {
       val storedDepths = storedDepths(listOf(from, to))
       persistNode(from)
       persistNode(to)
+      holdStore.write(from, to, move, isGood)
       depths.lowerBelow(storedDepths.filter { (key, stored) -> cachedDepth(key) < stored }.keys)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
       trainable.recompute(from)
@@ -122,12 +122,9 @@ class TreeStore(
     if (moves.isEmpty()) return
     val now = DateUtil.now()
     val staging = BatchStaging()
+    val held = mutableListOf<Pair<MoveInsertion, Boolean>>()
     for (insertion in moves) {
       val createdAt = node(insertion.from)?.outgoing?.get(insertion.move)?.createdAt ?: now
-      val stamp =
-        insertion.isGood?.let {
-          holdStore.write(insertion.from, insertion.to, insertion.move, it, now)
-        }
       val edge =
         Edge(
           from = insertion.from,
@@ -136,14 +133,20 @@ class TreeStore(
           isGood = insertion.isGood,
           createdAt = createdAt,
         )
-      if (stamp == null) {
+      val isGood = insertion.isGood
+      if (isGood == null) {
         cache.upsertEdge(edge, insertion.fromDepth)
       } else {
         staging.upsertEdge(edge, insertion.fromDepth)
+        held += insertion to isGood
       }
     }
     if (staging.isEmpty()) return
     val touched = staging.persist()
+    // After the move rows, like [addMove].
+    for ((insertion, isGood) in held) {
+      holdStore.write(insertion.from, insertion.to, insertion.move, isGood, now)
+    }
     depths.lowerBelow(staging.lowered())
     for (origin in touched) trainable.recompute(origin)
     notifyDirty()

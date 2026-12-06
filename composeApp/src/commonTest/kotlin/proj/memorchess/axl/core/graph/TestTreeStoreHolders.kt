@@ -1,9 +1,12 @@
 package proj.memorchess.axl.core.graph
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
+import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
@@ -22,6 +25,38 @@ class TestTreeStoreHolders {
 
   private suspend fun InMemoryDatabaseQueryManager.move(from: PositionKey, san: String): DataMove =
     getPositionIncludingDeleted(from)!!.previousAndNextMoves.nextMoves.getValue(san)
+
+  /** A store whose position writes fail, as when the app is killed before the moves persist. */
+  private class FailingPositionWrites(delegate: DatabaseQueryManager) :
+    DatabaseQueryManager by delegate {
+    override suspend fun insertNodes(vararg positions: DataNode) = error("killed")
+  }
+
+  @Test
+  fun addMoveQueuesNoHoldWhenItsMoveFailsToPersist() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(FailingPositionWrites(database))
+
+    shouldThrow<IllegalStateException> {
+      store.addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    }
+
+    database.getHold(start, posA) shouldBe null
+    database.getOutbox() shouldBe emptyList()
+  }
+
+  @Test
+  fun addMovesQueuesNoHoldWhenTheMovesFailToPersist() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(FailingPositionWrites(database))
+
+    shouldThrow<IllegalStateException> {
+      store.addMoves(listOf(MoveInsertion(start, "e4", posA, isGood = true, fromDepth = 0)))
+    }
+
+    database.getHold(start, posA) shouldBe null
+    database.getOutbox() shouldBe emptyList()
+  }
 
   @Test
   fun installWritesMovesWithNoManualHold() = runTest {

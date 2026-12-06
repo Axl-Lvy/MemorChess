@@ -104,7 +104,7 @@ An exploration move is a move played on the explorer board but not saved. Its `i
 
 ### How a saved move is stored
 
-A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). The row is derived from the move's holders and never syncs. `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The player's own marking goes to a separate manual hold row (`ManualHoldEntity`), which `TreeStore` writes through [`ManualHoldStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/ManualHoldStore.kt). Only the hold row syncs. The diagram shows `addMove` for 1.e4 with `isGood = true`:
+A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). The row is derived from the move's holders and never syncs. `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The player's own marking goes to a separate manual hold row (`ManualHoldEntity`), which `TreeStore` writes through [`ManualHoldStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/ManualHoldStore.kt). Only the hold row syncs. `TreeStore` writes the hold after the move rows, so a write that stops in between queues nothing for push. The diagram shows `addMove` for 1.e4 with `isGood = true`:
 
 ```mermaid
 sequenceDiagram
@@ -114,11 +114,11 @@ sequenceDiagram
     participant DB as DatabaseQueryManager
     participant TP as TrainableProjection
 
-    TS->>MH: write(start, after 1.e4, e4, good)
-    MH->>DB: insertHold(hold), queues EdgeKey(start, after 1.e4)
     TS->>NC: upsertEdge(start -e4-> after 1.e4)
     TS->>DB: insertNodes(start, with its outgoing move e4)
     TS->>DB: insertNodes(after 1.e4, with its incoming move e4)
+    TS->>MH: write(start, after 1.e4, e4, good)
+    MH->>DB: insertHold(hold), queues EdgeKey(start, after 1.e4)
     TS->>TP: recompute(start)
     Note over TS: notifyDirty schedules a sync push
 ```
