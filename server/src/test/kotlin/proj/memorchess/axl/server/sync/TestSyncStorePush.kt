@@ -12,6 +12,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
@@ -617,6 +618,37 @@ internal class TestSyncStorePush {
     store.push(user, DEVICE, tagsRequest(emptyList(), listOf(toCounter)), serverNow)
 
     stored(user).tags.single().marking shouldBe MoveMarking.TO_COUNTER
+  }
+
+  @Test
+  fun anEdgeToCounterAndAMembershipOnlyTagSurvivePushAndPull() = runTest {
+    val user = newUser()
+    val origin = fresh()
+    val destination = fresh()
+    val theEdge = edge(origin, destination, marking = MoveMarking.TO_COUNTER, at = serverNow)
+    val tag =
+      EdgeRepertoireTagSyncRow(
+        origin = origin,
+        destination = destination,
+        repertoireId = "london",
+        move = "e4",
+        marking = TagMarking.MembershipOnly,
+        isDeleted = false,
+        updatedAt = serverNow,
+        originDevice = DeviceId("device-a"),
+        deviceSeq = DeviceSeq(1L),
+      )
+
+    store.push(
+      user,
+      DEVICE,
+      tagsRequest(emptyList(), listOf(tag)).copy(edges = listOf(theEdge)),
+      serverNow,
+    )
+    val pulled = stored(user)
+
+    pulled.edges.single().marking shouldBe MoveMarking.TO_COUNTER
+    pulled.tags.single().marking shouldBe TagMarking.MembershipOnly
   }
 
   private fun tagsRequest(

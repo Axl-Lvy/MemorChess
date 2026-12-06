@@ -3,18 +3,20 @@ package proj.memorchess.axl.server.repertoire
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.Timestamp
+import java.sql.Types
 import javax.sql.DataSource
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
+import proj.memorchess.axl.server.db.moveMarkingOfSqlLabel
 import proj.memorchess.axl.server.db.resolveEdgeIds
+import proj.memorchess.axl.server.db.sqlLabel
 import proj.memorchess.axl.server.db.storedKey
 
 /** Largest number of non removed repertoires one author may own at once. */
@@ -434,7 +436,7 @@ private fun Connection.insertVersion(row: RepertoireRow) {
 private fun Connection.insertMoves(row: RepertoireRow, moves: List<RepertoireMove>) {
   val edgeIds = resolveEdgeIds(moves.map { EdgeIdentity(it.from, it.to, it.move) })
   prepareStatement(
-      "INSERT INTO repertoire_edge (repertoire_id, version, edge_id, move, is_good) " +
+      "INSERT INTO repertoire_edge (repertoire_id, version, edge_id, move, marking) " +
         "VALUES (?, ?, ?, ?, ?)",
     )
     .use { statement ->
@@ -443,7 +445,7 @@ private fun Connection.insertMoves(row: RepertoireRow, moves: List<RepertoireMov
         statement.setInt(2, row.version)
         statement.setLong(3, edgeIds.getValue(EdgeIdentity(move.from, move.to, move.move)))
         statement.setString(4, move.move)
-        statement.setBoolean(5, move.marking == MoveMarking.TO_REMEMBER)
+        statement.setObject(5, move.marking.sqlLabel(), Types.OTHER)
         statement.addBatch()
       }
       statement.executeBatch()
@@ -464,7 +466,7 @@ private fun Connection.statusOf(id: String, version: Int): RepertoireStatus? =
 /** Every move of [id]'s [version], in a stable order. */
 private fun Connection.movesOf(id: String, version: Int): List<RepertoireMove> =
   prepareStatement(
-      "SELECT o.position_key, r.move, d.position_key, r.is_good FROM repertoire_edge r " +
+      "SELECT o.position_key, r.move, d.position_key, r.marking FROM repertoire_edge r " +
         "JOIN move_edge e ON e.id = r.edge_id " +
         "JOIN position o ON o.id = e.origin_id " +
         "JOIN position d ON d.id = e.destination_id " +
@@ -481,7 +483,7 @@ private fun Connection.movesOf(id: String, version: Int): List<RepertoireMove> =
                 storedKey(rows.getBytes(1)),
                 rows.getString(2),
                 storedKey(rows.getBytes(3)),
-                if (rows.getBoolean(4)) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
+                moveMarkingOfSqlLabel(rows.getString(4)),
               ),
             )
           }
