@@ -53,7 +53,7 @@ class TestNodeWithMovesMapping {
         origin = AFTER_E4,
         destination = AFTER_E4_E5,
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = createdAt,
       )
     val roundTripped = MoveEntity.convertToEntity(move).toStoredMove()
@@ -92,15 +92,15 @@ class TestNodeWithMovesMapping {
       step = 0,
     )
 
-  private fun move(isGood: Boolean) =
+  private fun move(marking: MoveMarking) =
     DataMove(
       origin = AFTER_E4,
       destination = AFTER_E4_E5,
       move = "e4",
-      isGood = isGood,
+      marking = marking,
     )
 
-  private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {
+  private fun hasMoveToRememberAfterConversion(nextMoves: List<DataMove>): Boolean {
     val dataNode =
       DataNode(
         AFTER_E4,
@@ -113,22 +113,22 @@ class TestNodeWithMovesMapping {
   }
 
   /**
-   * Regression: [GraphSerializer] leaves hasGoodOutgoing at its default, so the entity mapping must
-   * derive it from the moves it holds.
+   * Regression: [GraphSerializer] leaves hasMoveToRemember at its default, so the entity mapping
+   * must derive it from the moves it holds.
    */
   @Test
-  fun aGoodNextMoveMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = true))) shouldBe true
+  fun aNextMoveToRememberMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
+    hasMoveToRememberAfterConversion(listOf(move(MoveMarking.TO_REMEMBER))) shouldBe true
   }
 
   @Test
   fun noNextMovesMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(emptyList()) shouldBe false
+    hasMoveToRememberAfterConversion(emptyList()) shouldBe false
   }
 
   @Test
-  fun aBadNextMoveAloneMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = false))) shouldBe false
+  fun aNextMoveToCounterAloneMakesTheFlagFalse() {
+    hasMoveToRememberAfterConversion(listOf(move(MoveMarking.TO_COUNTER))) shouldBe false
   }
 
   @Test
@@ -138,7 +138,7 @@ class TestNodeWithMovesMapping {
         AFTER_E4,
         PreviousAndNextMoves(),
         defaultCard,
-        hasGoodOutgoing = true,
+        hasMoveToRemember = true,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )

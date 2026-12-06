@@ -74,7 +74,7 @@ class TestRepertoireMoves {
     decoded shouldBe request
   }
 
-  /** Plays [sans] from the starting position, every move marked good. */
+  /** Plays [sans] from the starting position, every move marked to remember. */
   @Test
   fun aRepertoireMoveEncodesItsMarkingAsIsGood() {
     val move = line("e4").single().copy(marking = MoveMarking.TO_COUNTER)

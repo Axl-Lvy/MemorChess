@@ -19,9 +19,9 @@ data class DataMove(
 
   /**
    * The effective marking, derived from the manual hold and the installed repertoires holding the
-   * move. A bad move is still stored, since the user has to learn to counter it.
+   * move. A move to counter is still stored, since the player has to learn to answer it.
    */
-  val isGood: Boolean? = null,
+  val marking: EdgeMarking = EdgeMarking.Unclassified,
 
   /** When the move was first added. Excluded from equality. */
   val createdAt: Instant = DateUtil.now(),
@@ -39,7 +39,7 @@ data class DataMove(
     val origin: PositionKey,
     val destination: PositionKey,
     val move: String,
-    val isGood: Boolean?,
+    val marking: EdgeMarking,
   ) {
     constructor(
       storedNode: DataMove,
@@ -47,7 +47,7 @@ data class DataMove(
       storedNode.origin,
       storedNode.destination,
       storedNode.move,
-      storedNode.isGood,
+      storedNode.marking,
     )
   }
 }

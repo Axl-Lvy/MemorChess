@@ -5,6 +5,7 @@ import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
@@ -42,7 +43,7 @@ object TestDatabases {
           currentPosition,
           engine.toPositionKey(),
           move,
-          true,
+          MoveMarking.TO_REMEMBER,
         )
       val node =
         DataNode(
@@ -50,7 +51,7 @@ object TestDatabases {
           PreviousAndNextMoves(previousMove?.let { listOf(it) } ?: listOf(), listOf(dataMove)),
           CardStateFactory.new(),
           depth,
-          hasGoodOutgoing = true,
+          hasMoveToRemember = true,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         )
@@ -70,7 +71,7 @@ object TestDatabases {
           origin = move.origin,
           destination = move.destination,
           move = move.move,
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           updatedAt = move.createdAt,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
@@ -97,7 +98,7 @@ object TestDatabases {
               storedNode.positionKey,
               PreviousAndNextMoves(previousMoves, newMoves),
               CardStateFactory.new(),
-              hasGoodOutgoing = newMoves.any { it.isGood == true },
+              hasMoveToRemember = newMoves.any { it.marking == MoveMarking.TO_REMEMBER },
               originDevice = TEST_DEVICE,
               deviceSeq = DeviceSeq(1L),
             )

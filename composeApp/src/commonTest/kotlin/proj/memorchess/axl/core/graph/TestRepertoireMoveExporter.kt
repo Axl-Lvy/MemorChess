@@ -4,6 +4,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.EdgeMarking
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
@@ -49,9 +50,9 @@ class TestRepertoireMoveExporter {
     val fixture = store()
     val afterE4 = after("e4")
     val afterE4E5 = after("e4", "e5")
-    fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
-    fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
 
     val result = exporter(fixture).export("italian-game") as RepertoireExportResult.Moves
@@ -66,9 +67,9 @@ class TestRepertoireMoveExporter {
     val fixture = store()
     val afterE4 = after("e4")
     val afterE4E5 = after("e4", "e5")
-    fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
-    fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = false, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_COUNTER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
 
     val result = exporter(fixture).export("italian-game") as RepertoireExportResult.Moves
@@ -86,11 +87,11 @@ class TestRepertoireMoveExporter {
     val afterE4 = after("e4")
     val afterE4E5 = after("e4", "e5")
     val afterE4C5 = after("e4", "c5")
-    fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
-    fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
-    fixture.tree.addMove(afterE4, "c5", afterE4C5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "c5", afterE4C5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4C5, "italian-game")
 
     val result = exporter(fixture).export("italian-game") as RepertoireExportResult.Moves
@@ -104,8 +105,8 @@ class TestRepertoireMoveExporter {
     val fixture = store()
     val afterE4 = after("e4")
     val afterE4E5 = after("e4", "e5")
-    fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    fixture.tree.addMove(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
 
     val result = exporter(fixture).export("italian-game") as RepertoireExportResult.Moves
@@ -120,11 +121,11 @@ class TestRepertoireMoveExporter {
     val afterE4 = after("e4")
     val afterE4E5 = after("e4", "e5")
     val afterE4C5 = after("e4", "c5")
-    fixture.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterE4, "italian-game")
-    fixture.tree.addMove(afterE4, "e5", afterE4E5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "e5", afterE4E5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4E5, "italian-game")
-    fixture.tree.addMove(afterE4, "c5", afterE4C5, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(afterE4, "c5", afterE4C5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     fixture.tagStore.tag(afterE4, afterE4C5, "italian-game")
     fixture.tree.deleteMove(afterE4, "c5")
 
@@ -143,15 +144,15 @@ class TestRepertoireMoveExporter {
     val afterC5 = after("e4", "c5")
     val afterNf3 = after("e4", "c5", "Nf3")
     val afterD6 = after("e4", "c5", "Nf3", "d6")
-    writer.tree.addMove(rootKey, "e4", afterE4, isGood = true, fromDepth = 0)
+    writer.tree.addMove(rootKey, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     writer.tagStore.tag(rootKey, afterE4, "italian-game")
-    writer.tree.addMove(afterE4, "e5", afterE5, isGood = true, fromDepth = 1)
+    writer.tree.addMove(afterE4, "e5", afterE5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     writer.tagStore.tag(afterE4, afterE5, "italian-game")
-    writer.tree.addMove(afterE4, "c5", afterC5, isGood = true, fromDepth = 1)
+    writer.tree.addMove(afterE4, "c5", afterC5, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     writer.tagStore.tag(afterE4, afterC5, "sicilian")
-    writer.tree.addMove(afterC5, "Nf3", afterNf3, isGood = true, fromDepth = 2)
+    writer.tree.addMove(afterC5, "Nf3", afterNf3, marking = MoveMarking.TO_REMEMBER, fromDepth = 2)
     writer.tagStore.tag(afterC5, afterNf3, "sicilian")
-    writer.tree.addMove(afterNf3, "d6", afterD6, isGood = true, fromDepth = 3)
+    writer.tree.addMove(afterNf3, "d6", afterD6, marking = MoveMarking.TO_REMEMBER, fromDepth = 3)
     writer.tagStore.tag(afterNf3, afterD6, "sicilian")
     database.getPositionCalls.clear()
     val coldExporter =
@@ -176,13 +177,25 @@ class TestRepertoireMoveExporter {
     val converged = after("d4", "d5", "c4")
     val afterE6 = after("d4", "d5", "c4", "e6")
     after("c4", "d5", "d4") shouldBe converged
-    fixture.tree.addMove(rootKey, "d4", afterD4, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(rootKey, "c4", afterC4, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(afterD4, "d5", afterD4D5, isGood = false, fromDepth = 1)
-    fixture.tree.addMove(afterC4, "d5", afterC4D5, isGood = false, fromDepth = 1)
-    fixture.tree.addMove(afterD4D5, "c4", converged, isGood = true, fromDepth = 2)
-    fixture.tree.addMove(afterC4D5, "d4", converged, isGood = true, fromDepth = 2)
-    fixture.tree.addMove(converged, "e6", afterE6, isGood = false, fromDepth = 3)
+    fixture.tree.addMove(rootKey, "d4", afterD4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "c4", afterC4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    fixture.tree.addMove(afterD4, "d5", afterD4D5, marking = MoveMarking.TO_COUNTER, fromDepth = 1)
+    fixture.tree.addMove(afterC4, "d5", afterC4D5, marking = MoveMarking.TO_COUNTER, fromDepth = 1)
+    fixture.tree.addMove(
+      afterD4D5,
+      "c4",
+      converged,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
+    fixture.tree.addMove(
+      afterC4D5,
+      "d4",
+      converged,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
+    fixture.tree.addMove(converged, "e6", afterE6, marking = MoveMarking.TO_COUNTER, fromDepth = 3)
     fixture.tagStore.tag(converged, afterE6, "queens-gambit")
 
     val result = exporter(fixture).export("queens-gambit") as RepertoireExportResult.Moves
@@ -195,7 +208,13 @@ class TestRepertoireMoveExporter {
   fun exportsALegacyOverDisambiguatedMoveInCanonicalSan() = runTest {
     val fixture = store()
     val afterNf3 = GameEngine().apply { playSanMove("Nf3") }.toPositionKey()
-    fixture.tree.addMove(rootKey, "Ngf3", afterNf3, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(
+      rootKey,
+      "Ngf3",
+      afterNf3,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     fixture.tagStore.tag(rootKey, afterNf3, "reti")
 
     val result = exporter(fixture).export("reti") as RepertoireExportResult.Moves
@@ -208,11 +227,23 @@ class TestRepertoireMoveExporter {
     val fixture = store()
     val afterNf3 = after("Nf3")
     val afterNf6 = after("Nf3", "Nf6")
-    fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
+    fixture.tree.addMove(rootKey, "Nf3", afterNf3, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     fixture.tagStore.tag(rootKey, afterNf3, "reti")
-    fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = true, fromDepth = 1)
+    fixture.tree.addMove(
+      afterNf3,
+      "Nf6",
+      afterNf6,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     fixture.tagStore.tag(afterNf3, afterNf6, "reti")
-    fixture.tree.addMove(afterNf6, "Ng1", afterNf3, isGood = true, fromDepth = 2)
+    fixture.tree.addMove(
+      afterNf6,
+      "Ng1",
+      afterNf3,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
     fixture.tagStore.tag(afterNf6, afterNf3, "reti")
 
     val result = exporter(fixture).export("reti") as RepertoireExportResult.Moves
@@ -231,14 +262,32 @@ class TestRepertoireMoveExporter {
     val afterD5 = after("Nf3", "Nf6", "d4", "d5")
     val exploredD4 = after("d4")
     val exploredNf6 = after("d4", "Nf6")
-    fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = false, fromDepth = 1)
-    fixture.tree.addMove(afterNf6, "d4", afterD4, isGood = true, fromDepth = 2)
-    fixture.tree.addMove(afterD4, "d5", afterD5, isGood = false, fromDepth = 3)
+    fixture.tree.addMove(rootKey, "Nf3", afterNf3, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    fixture.tree.addMove(afterNf3, "Nf6", afterNf6, marking = MoveMarking.TO_COUNTER, fromDepth = 1)
+    fixture.tree.addMove(afterNf6, "d4", afterD4, marking = MoveMarking.TO_REMEMBER, fromDepth = 2)
+    fixture.tree.addMove(afterD4, "d5", afterD5, marking = MoveMarking.TO_COUNTER, fromDepth = 3)
     fixture.tagStore.tag(afterD4, afterD5, "london")
-    fixture.tree.addMove(rootKey, "d4", exploredD4, isGood = null, fromDepth = 0)
-    fixture.tree.addMove(exploredD4, "Nf6", exploredNf6, isGood = null, fromDepth = 1)
-    fixture.tree.addMove(exploredNf6, "Nf3", afterD4, isGood = null, fromDepth = 2)
+    fixture.tree.addMove(
+      rootKey,
+      "d4",
+      exploredD4,
+      marking = EdgeMarking.Unclassified,
+      fromDepth = 0,
+    )
+    fixture.tree.addMove(
+      exploredD4,
+      "Nf6",
+      exploredNf6,
+      marking = EdgeMarking.Unclassified,
+      fromDepth = 1,
+    )
+    fixture.tree.addMove(
+      exploredNf6,
+      "Nf3",
+      afterD4,
+      marking = EdgeMarking.Unclassified,
+      fromDepth = 2,
+    )
 
     val result = exporter(fixture).export("london") as RepertoireExportResult.Moves
 
@@ -252,10 +301,22 @@ class TestRepertoireMoveExporter {
     val afterNf3 = after("Nf3")
     val afterNf6 = after("Nf3", "Nf6")
     val afterD4 = after("Nf3", "Nf6", "d4")
-    fixture.tree.addMove(rootKey, "Nf3", afterNf3, isGood = true, fromDepth = 0)
-    fixture.tree.addMove(afterNf3, "Nf6", afterNf6, isGood = true, fromDepth = 1)
-    fixture.tree.addMove(afterNf6, "Ng1", afterNf3, isGood = true, fromDepth = 2)
-    fixture.tree.addMove(afterNf6, "d4", afterD4, isGood = true, fromDepth = 2)
+    fixture.tree.addMove(rootKey, "Nf3", afterNf3, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    fixture.tree.addMove(
+      afterNf3,
+      "Nf6",
+      afterNf6,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    fixture.tree.addMove(
+      afterNf6,
+      "Ng1",
+      afterNf3,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
+    fixture.tree.addMove(afterNf6, "d4", afterD4, marking = MoveMarking.TO_REMEMBER, fromDepth = 2)
     fixture.tagStore.tag(afterNf6, afterD4, "reti")
 
     val result = exporter(fixture).export("reti") as RepertoireExportResult.Moves

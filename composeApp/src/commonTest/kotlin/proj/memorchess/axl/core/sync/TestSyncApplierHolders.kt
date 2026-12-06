@@ -92,8 +92,8 @@ class TestSyncApplierHolders {
     applier.applyTag(tag("a", marking = MoveMarking.TO_COUNTER))
 
     val move = database.move()!!
-    move.isGood shouldBe false
-    database.getHold(origin, destination)?.isGood shouldBe null
+    move.marking shouldBe MoveMarking.TO_COUNTER
+    database.getHold(origin, destination)?.marking shouldBe null
   }
 
   @Test
@@ -124,10 +124,10 @@ class TestSyncApplierHolders {
 
     applier.applyTag(tag("a", marking = MoveMarking.TO_REMEMBER))
     applier.applyTag(tag("b", marking = MoveMarking.TO_COUNTER))
-    database.move()!!.isGood shouldBe true
+    database.move()!!.marking shouldBe MoveMarking.TO_REMEMBER
 
     applier.applyTag(tag("a", marking = MoveMarking.TO_REMEMBER, deleted = true, seq = 2L))
-    database.move()!!.isGood shouldBe false
+    database.move()!!.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
@@ -137,8 +137,8 @@ class TestSyncApplierHolders {
 
     applier.applyHold(edge(marking = MoveMarking.TO_COUNTER))
 
-    database.move()!!.isGood shouldBe false
-    database.getHold(origin, destination)?.isGood shouldBe false
+    database.move()!!.marking shouldBe MoveMarking.TO_COUNTER
+    database.getHold(origin, destination)?.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
@@ -150,8 +150,8 @@ class TestSyncApplierHolders {
     applier.applyHold(edge(marking = MoveMarking.TO_COUNTER, deleted = true, seq = 2L))
 
     val move = database.move()!!
-    move.isGood shouldBe true
-    database.getHold(origin, destination)?.isGood shouldBe null
+    move.marking shouldBe MoveMarking.TO_REMEMBER
+    database.getHold(origin, destination)?.marking shouldBe null
   }
 
   @Test
@@ -161,14 +161,14 @@ class TestSyncApplierHolders {
     val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
     store.install(
       "a",
-      listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
+      listOf(InstalledMove(origin, "Ng3", destination, MoveMarking.TO_REMEMBER, 0)),
     )
 
     val outcome = applier.applyHold(edge(marking = MoveMarking.TO_COUNTER))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.getHold(origin, destination)?.isGood shouldBe false
-    database.move()!!.isGood shouldBe false
+    database.getHold(origin, destination)?.marking shouldBe MoveMarking.TO_COUNTER
+    database.move()!!.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
@@ -178,7 +178,7 @@ class TestSyncApplierHolders {
     val applier = testSyncApplier(database, CoroutineScope(Dispatchers.Unconfined))
     store.install(
       "a",
-      listOf(InstalledMove(origin, "Ng3", destination, true, 0)),
+      listOf(InstalledMove(origin, "Ng3", destination, MoveMarking.TO_REMEMBER, 0)),
     )
     database.getHold(origin, destination) shouldBe null
 
@@ -186,7 +186,7 @@ class TestSyncApplierHolders {
     val outcome = applier.applyHold(edge(marking = MoveMarking.TO_COUNTER, seq = 4L))
 
     outcome shouldBe ResolutionSource.REMOTE
-    database.getHold(origin, destination)?.isGood shouldBe false
+    database.getHold(origin, destination)?.marking shouldBe MoveMarking.TO_COUNTER
     database.getHold(origin, destination)!!.originDevice shouldBe DeviceId("remote")
     database.getHold(origin, destination)!!.deviceSeq shouldBe DeviceSeq(4L)
   }
@@ -211,8 +211,8 @@ class TestSyncApplierHolders {
 
     applier.applyNode(node(origin))
 
-    database.move()!!.isGood shouldBe true
-    database.getPosition(origin)!!.hasGoodOutgoing shouldBe true
+    database.move()!!.marking shouldBe MoveMarking.TO_REMEMBER
+    database.getPosition(origin)!!.hasMoveToRemember shouldBe true
   }
 
   @Test
@@ -337,7 +337,7 @@ class TestSyncApplierHolders {
     applier.applyNode(node(origin))
     applier.applyNode(node(destination))
 
-    database.move()!!.isGood shouldBe true
+    database.move()!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test

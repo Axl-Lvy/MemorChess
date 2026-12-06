@@ -9,6 +9,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataManualHold
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.engine.GameEngine
@@ -34,23 +36,29 @@ class TestPgnImporter {
     return engine.toPositionKey()
   }
 
-  /** `isGood` of the persisted [move] leaving [from], or `null` when the move was not stored. */
-  private suspend fun isGoodOf(from: PositionKey, move: String): Boolean? =
-    database.getPosition(from)?.previousAndNextMoves?.nextMoves?.get(move)?.isGood
+  /** Marking of the persisted [move] leaving [from], or `null` when the move was not stored. */
+  private suspend fun markingOf(from: PositionKey, move: String): EdgeMarking? =
+    database.getPosition(from)?.previousAndNextMoves?.nextMoves?.get(move)?.marking
 
   @Test
   fun anInstalledMoveIsNotAlreadyPresentForAPgnImport() = runTest {
     store.install(
       "london",
       listOf(
-        proj.memorchess.axl.core.graph.InstalledMove(keyAfter(), "e4", keyAfter("e4"), true, 0),
+        proj.memorchess.axl.core.graph.InstalledMove(
+          keyAfter(),
+          "e4",
+          keyAfter("e4"),
+          MoveMarking.TO_REMEMBER,
+          0,
+        ),
       ),
     )
 
     val summary = importer.import(PgnParser.parse("1. e4 *"), perspective = Player.WHITE)
 
     assertEquals(1, summary.movesAdded)
-    assertEquals(true, database.getHold(keyAfter(), keyAfter("e4"))?.isGood)
+    assertEquals(MoveMarking.TO_REMEMBER, database.getHold(keyAfter(), keyAfter("e4"))?.marking)
   }
 
   @Test
@@ -60,7 +68,7 @@ class TestPgnImporter {
         origin = keyAfter(),
         destination = keyAfter("e4"),
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
@@ -72,7 +80,7 @@ class TestPgnImporter {
     importer.import(PgnParser.parse("1. e4 *"), perspective = Player.WHITE, repertoireId = "r")
 
     assertEquals(0, preview.movesInCommon)
-    assertEquals(true, isGoodOf(keyAfter(), "e4"))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(keyAfter(), "e4"))
   }
 
   @Test
@@ -92,7 +100,13 @@ class TestPgnImporter {
   fun overlapPreservesCardStateAndAddsOnlyNewMoves() = runTest {
     val startKey = keyAfter()
     val afterE4Key = keyAfter("e4")
-    store.addMove(from = startKey, move = "e4", to = afterE4Key, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startKey,
+      move = "e4",
+      to = afterE4Key,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val reviewedState = CardStateFactory.new().copy(stability = 3.5, difficulty = 4.2, reps = 7)
     store.updateCardState(startKey, reviewedState)
     val games = PgnParser.parse("1. e4 e5 *")
@@ -214,7 +228,7 @@ class TestPgnImporter {
   }
 
   @Test
-  fun blackPerspectiveMarksOnlyBlackMovesAsGood() = runTest {
+  fun blackPerspectiveMarksOnlyBlackMovesToRemember() = runTest {
     // The Scandinavian, a black repertoire.
     val games = PgnParser.parse("1. e4 d5 2. exd5 Qxd5 *")
 
@@ -222,23 +236,23 @@ class TestPgnImporter {
 
     // White's moves are stored but not trainable, black's are the repertoire.
     assertEquals(PgnImportSummary(movesAdded = 4, movesAlreadyPresent = 0), summary)
-    assertEquals(false, isGoodOf(keyAfter(), "e4"))
-    assertEquals(true, isGoodOf(keyAfter("e4"), "d5"))
-    assertEquals(false, isGoodOf(keyAfter("e4", "d5"), "exd5"))
-    assertEquals(true, isGoodOf(keyAfter("e4", "d5", "exd5"), "Qxd5"))
+    assertEquals(MoveMarking.TO_COUNTER, markingOf(keyAfter(), "e4"))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(keyAfter("e4"), "d5"))
+    assertEquals(MoveMarking.TO_COUNTER, markingOf(keyAfter("e4", "d5"), "exd5"))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(keyAfter("e4", "d5", "exd5"), "Qxd5"))
   }
 
   @Test
-  fun whitePerspectiveMarksOnlyWhiteMovesAsGood() = runTest {
+  fun whitePerspectiveMarksOnlyWhiteMovesToRemember() = runTest {
     // The London System, a white repertoire.
     val games = PgnParser.parse("1. d4 d5 2. Bf4 *")
 
     val summary = importer.import(games, perspective = Player.WHITE)
 
     assertEquals(PgnImportSummary(movesAdded = 3, movesAlreadyPresent = 0), summary)
-    assertEquals(true, isGoodOf(keyAfter(), "d4"))
-    assertEquals(false, isGoodOf(keyAfter("d4"), "d5"))
-    assertEquals(true, isGoodOf(keyAfter("d4", "d5"), "Bf4"))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(keyAfter(), "d4"))
+    assertEquals(MoveMarking.TO_COUNTER, markingOf(keyAfter("d4"), "d5"))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(keyAfter("d4", "d5"), "Bf4"))
   }
 
   @Test
@@ -292,7 +306,7 @@ class TestPgnImporter {
     val games = PgnParser.parse("1. e4 d5 2. exd5 Qxd5 *")
     importer.import(games, perspective = Player.BLACK)
 
-    // White's good moves (e4, exd5) are stored as not good, so none match.
+    // White's moves (e4, exd5) are stored to counter, so none match.
     val preview = importer.preview(games, perspective = Player.WHITE)
 
     assertEquals(PgnImportPreview(totalMoves = 4, movesInCommon = 0), preview)

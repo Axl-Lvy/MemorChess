@@ -54,6 +54,7 @@ import org.jetbrains.compose.resources.stringResource
 import proj.memorchess.axl.core.config.BEST_MOVE_ARROW_ENABLED_SETTING
 import proj.memorchess.axl.core.config.ENGINE_MAX_DEPTH_SETTING
 import proj.memorchess.axl.core.config.EVAL_BAR_ENABLED_SETTING
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.explorer.CachedExplorer
 import proj.memorchess.axl.core.data.explorer.ExplorerViewModel
 import proj.memorchess.axl.core.engine.ChessPiece
@@ -110,7 +111,7 @@ internal fun rememberExplorerViewModel(
 /**
  * Explorer board, moves trail and side panels for [explorer], with save and delete controls.
  *
- * @param myTreeStore Store whose good moves at the current position are tagged YOURS.
+ * @param myTreeStore Store whose moves to remember at the current position are tagged YOURS.
  * @param markedForPruning Highlights the branch from the current position as selected for pruning.
  */
 @Composable
@@ -368,8 +369,9 @@ private fun handleNavigationKey(
 }
 
 /**
- * Marks each SAN in [moves] as YOURS in [yoursBySan] when [myTreeStore] holds it as a good move at
- * [explorer]'s current position. No-op when [myTreeStore] is `null` or [moves] is empty.
+ * Marks each SAN in [moves] as YOURS in [yoursBySan] when [myTreeStore] holds it as a move to
+ * remember at [explorer]'s current position. No-op when [myTreeStore] is `null` or [moves] is
+ * empty.
  */
 private suspend fun refreshYours(
   moves: List<String>,
@@ -384,7 +386,7 @@ private suspend fun refreshYours(
       .node(explorer.engine.toPositionKey())
       ?.outgoing
       ?.values
-      ?.filter { it.isGood == true }
+      ?.filter { it.marking == MoveMarking.TO_REMEMBER }
       ?.map { it.move }
       ?.toSet()
       .orEmpty()
@@ -403,7 +405,7 @@ private fun nodeStateLabel(state: NodeState): StringResource =
     NodeState.BAD_STATE -> Res.string.tag_conflict
   }
 
-/** Corner-tag tint for a [NodeState]: progress for good lines, destructive for conflicts. */
+/** Corner-tag tint for a [NodeState]: progress for lines to remember, destructive for conflicts. */
 private fun nodeStateColor(
   state: NodeState,
   palette: proj.memorchess.axl.ui.theme.KineticPalette,

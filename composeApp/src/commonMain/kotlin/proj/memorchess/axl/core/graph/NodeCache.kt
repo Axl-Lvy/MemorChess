@@ -286,7 +286,7 @@ private fun DataMove.toEdge(): Edge =
     from = origin,
     move = move,
     to = destination,
-    isGood = isGood,
+    marking = marking,
     createdAt = createdAt,
   )
 

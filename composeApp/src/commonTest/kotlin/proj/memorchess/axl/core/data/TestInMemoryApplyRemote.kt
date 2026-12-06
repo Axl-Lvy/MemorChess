@@ -56,7 +56,7 @@ class TestInMemoryApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -93,7 +93,7 @@ class TestInMemoryApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -112,7 +112,7 @@ class TestInMemoryApplyRemote {
         AFTER_E4,
         AFTER_C4,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 

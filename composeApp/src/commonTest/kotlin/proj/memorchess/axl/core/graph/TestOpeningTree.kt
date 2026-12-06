@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.scheduling.CardStateFactory
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
@@ -36,29 +37,59 @@ class TestOpeningTree {
   @Test
   fun computeStateSavedGood() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     assertEquals(NodeState.SAVED_GOOD, store.computeState(posA, startPos))
   }
 
   @Test
   fun computeStateSavedBad() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = false, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
     assertEquals(NodeState.SAVED_BAD, store.computeState(posA, startPos))
   }
 
   @Test
   fun computeStateMixedGoodBadReturnsBadState() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posB, move = "d4", to = posA, isGood = false, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posB,
+      move = "d4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
     assertEquals(NodeState.BAD_STATE, store.computeState(posA, startPos))
   }
 
   @Test
   fun computeStateSavedGoodButUnknownMove() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     assertEquals(NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE, store.computeState(posA, posB))
   }
 

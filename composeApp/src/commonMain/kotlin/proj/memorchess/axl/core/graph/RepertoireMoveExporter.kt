@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.graph
 
+import proj.memorchess.axl.core.data.EdgeMarking
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
@@ -58,7 +59,7 @@ class RepertoireMoveExporter(
             edge.from,
             canonical(edge),
             edge.to,
-            if (edge.isGood == true) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
+            edge.marking as? MoveMarking ?: MoveMarking.TO_COUNTER,
           )
         if (isNew) collect(edge.to)
       }
@@ -97,7 +98,7 @@ class RepertoireMoveExporter(
   }
 
   /** A saved edge. Explored-only edges have no marking. */
-  private fun Edge.isLive(): Boolean = isGood != null
+  private fun Edge.isLive(): Boolean = marking != EdgeMarking.Unclassified
 
   /** The move as the board spells it, or as stored if it cannot be replayed. */
   private fun canonical(edge: Edge): String =

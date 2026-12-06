@@ -8,6 +8,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
@@ -46,8 +47,8 @@ class TestRepertoireMoveImporter {
     }
   }
 
-  private suspend fun isGoodOf(move: RepertoireMove): Boolean? =
-    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.isGood
+  private suspend fun markingOf(move: RepertoireMove): EdgeMarking? =
+    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.marking
 
   private suspend fun isLive(move: RepertoireMove): Boolean =
     database
@@ -63,29 +64,36 @@ class TestRepertoireMoveImporter {
     val summary = importer.import(moves, repertoireId = "a")
 
     assertEquals(PgnImportSummary(movesAdded = 3, movesAlreadyPresent = 0), summary)
-    assertEquals(listOf<Boolean?>(true, false, true), moves.map { isGoodOf(it) })
+    assertEquals(
+      listOf<EdgeMarking?>(
+        MoveMarking.TO_REMEMBER,
+        MoveMarking.TO_COUNTER,
+        MoveMarking.TO_REMEMBER,
+      ),
+      moves.map { markingOf(it) },
+    )
   }
 
   @Test
-  fun importKeepsAnExistingGoodMoveGoodWhenTheAuthorMarksItBad() = runTest {
+  fun importKeepsAnExistingMoveToRememberWhenTheAuthorMarksItToCounter() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4), repertoireId = "a")
 
     val summary =
       importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "b")
 
-    assertEquals(true, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 0, movesAlreadyPresent = 1), summary)
   }
 
   @Test
-  fun importUpgradesAnExistingBadMoveWhenTheAuthorMarksItGood() = runTest {
+  fun importUpgradesAnExistingMoveToCounterWhenTheAuthorMarksItToRemember() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "a")
 
     val summary = importer.import(listOf(e4), repertoireId = "b")
 
-    assertEquals(true, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 1, movesAlreadyPresent = 0), summary)
   }
 
@@ -96,13 +104,13 @@ class TestRepertoireMoveImporter {
       e4.from,
       e4.move,
       e4.to,
-      isGood = false,
+      marking = MoveMarking.TO_COUNTER,
       fromDepth = 0,
     )
 
     val summary = importer.import(listOf(e4), repertoireId = "a")
 
-    assertEquals(false, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_COUNTER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 0, movesAlreadyPresent = 1), summary)
   }
 
@@ -147,11 +155,11 @@ class TestRepertoireMoveImporter {
       importer.import(line("e4") + detached, repertoireId = "a")
     }
 
-    assertNull(isGoodOf(line("e4").single()))
+    assertNull(markingOf(line("e4").single()))
   }
 
   @Test
-  fun previewCountsAGoodExistingMoveMarkedBadByTheAuthorAsPresent() = runTest {
+  fun previewCountsAnExistingMoveToRememberMarkedToCounterByTheAuthorAsPresent() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4), repertoireId = "a")
 
@@ -162,7 +170,7 @@ class TestRepertoireMoveImporter {
   }
 
   @Test
-  fun previewCountsABadExistingMoveMarkedGoodByTheAuthorAsMissing() = runTest {
+  fun previewCountsAnExistingMoveToCounterMarkedToRememberByTheAuthorAsMissing() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "a")
 
@@ -177,7 +185,7 @@ class TestRepertoireMoveImporter {
 
     importer.preview(listOf(e4), repertoireId = "b")
 
-    assertNull(isGoodOf(e4))
+    assertNull(markingOf(e4))
   }
 
   @Test

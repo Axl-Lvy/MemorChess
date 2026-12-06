@@ -167,7 +167,7 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     origin = origin.toPositionKey(),
     destination = destination.toPositionKey(),
     move = move,
-    isGood = isGood,
+    marking = moveMarkingOf(isGood),
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
   )
 
@@ -195,7 +195,7 @@ private fun JsNodeEntity.toDataNode(
     depth = depth,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     isDeleted = isDeleted,
-    hasGoodOutgoing = hasGoodOutgoing == 1,
+    hasMoveToRemember = hasGoodOutgoing == 1,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
     originDevice = DeviceId(originDevice),
     deviceSeq = DeviceSeq(deviceSeq.toLong()),
@@ -254,7 +254,9 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
     step = node.cardState.step
     depth = node.depth
     hasGoodOutgoing =
-      if (node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }) {
+      if (
+        node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
+      ) {
         1
       } else {
         0
@@ -269,15 +271,11 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
 
 private fun DataMove.toJsMoveEntity(): JsMoveEntity {
   val dataMove = this
-  val isGoodValue = dataMove.isGood
-  checkNotNull(isGoodValue) {
-    "A DataMove must have a isGood value to be inserted into the database"
-  }
   return emptyObject<JsMoveEntity>().apply {
     origin = dataMove.origin.toJsKey()
     destination = dataMove.destination.toJsKey()
     move = dataMove.move
-    isGood = isGoodValue
+    isGood = dataMove.storedMarking()
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
   }
 }
@@ -314,7 +312,7 @@ private fun DataManualHold.toJsManualHoldEntity(): JsManualHoldEntity {
     origin = hold.origin.toJsKey()
     destination = hold.destination.toJsKey()
     move = hold.move
-    isGood = hold.isGood
+    isGood = hold.marking.toStored()
     isDeleted = hold.isDeleted
     updatedAt = hold.updatedAt.epochSeconds.toDouble()
     originDevice = hold.originDevice.value
@@ -327,7 +325,7 @@ private fun JsManualHoldEntity.toDataManualHold(): DataManualHold =
     origin = origin.toPositionKey(),
     destination = destination.toPositionKey(),
     move = move,
-    isGood = isGood,
+    marking = moveMarkingOf(isGood),
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     originDevice = DeviceId(originDevice),
@@ -341,7 +339,7 @@ private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoir
     destination = tag.destination.toJsKey()
     repertoireId = tag.repertoireId
     move = tag.move
-    isGood = tag.isGood
+    isGood = tag.marking.toStored()
     isDeleted = tag.isDeleted
     updatedAt = tag.updatedAt.epochSeconds.toDouble()
     originDevice = tag.originDevice.value
@@ -355,7 +353,7 @@ private fun JsEdgeRepertoireTagEntity.toDataEdgeRepertoireTag(): DataEdgeReperto
     destination = destination.toPositionKey(),
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    marking = tagMarkingOf(isGood),
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     originDevice = DeviceId(originDevice),
@@ -675,7 +673,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
             origin = origin,
             destination = destination,
             move = move,
-            isGood = false,
+            marking = MoveMarking.TO_COUNTER,
             isDeleted = true,
             updatedAt = updatedAt,
             originDevice = originDevice,
@@ -812,7 +810,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val database = db()
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
+      dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
         .minWithOrNull(compareBy { it.depth })
         ?.toTrainingEntry()
     }
@@ -825,7 +823,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val database = db()
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId)
+      dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId)
         .minWithOrNull(compareBy({ it.depth }, { it.createdAt }))
         ?.toTrainingEntry()
     }
@@ -835,7 +833,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
    * Live trainable rows of [phase] due before [dayEnd], optionally scoped to [repertoireId]. The
    * caller applies the tier's ordering, since the index orders by due date first.
    */
-  private suspend fun com.juul.indexeddb.Transaction.dueGoodRows(
+  private suspend fun com.juul.indexeddb.Transaction.dueTrainableRows(
     phase: String,
     dayEnd: Double,
     repertoireId: String? = null,
@@ -894,8 +892,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           .map { it.value as JsNodeEntity }
           .toList()
           .count { !it.isDeleted && it.lastReview > 0.0 }
-      val dueReviews = dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end).size
-      val dueNew = dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end).size
+      val dueReviews = dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end).size
+      val dueNew = dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end).size
       val inSession = inSessionRows(repertoireId = null)
       SchedulingCounts(
         introducedToday = introduced,
@@ -941,9 +939,10 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
       val dueReviews =
-        dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId).size
+        dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
+          .size
       val dueNew =
-        dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId).size
+        dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId).size
       val inSession = inSessionRows(repertoireId)
       ScopedSchedulingCounts(
         dueReviews = dueReviews,

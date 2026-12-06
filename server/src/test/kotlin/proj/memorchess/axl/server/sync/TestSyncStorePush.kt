@@ -599,7 +599,7 @@ internal class TestSyncStorePush {
   @Test
   fun aLaterTagPushReplacesTheStoredMarking() = runTest {
     val user = newUser()
-    val good =
+    val toRemember =
       EdgeRepertoireTagSyncRow(
         origin = fresh(),
         destination = fresh(),
@@ -611,10 +611,10 @@ internal class TestSyncStorePush {
         originDevice = DeviceId("device-a"),
         deviceSeq = DeviceSeq(1L),
       )
-    val bad = good.copy(marking = MoveMarking.TO_COUNTER, deviceSeq = DeviceSeq(2L))
+    val toCounter = toRemember.copy(marking = MoveMarking.TO_COUNTER, deviceSeq = DeviceSeq(2L))
 
-    store.push(user, DEVICE, tagsRequest(emptyList(), listOf(good)), serverNow)
-    store.push(user, DEVICE, tagsRequest(emptyList(), listOf(bad)), serverNow)
+    store.push(user, DEVICE, tagsRequest(emptyList(), listOf(toRemember)), serverNow)
+    store.push(user, DEVICE, tagsRequest(emptyList(), listOf(toCounter)), serverNow)
 
     stored(user).tags.single().marking shouldBe MoveMarking.TO_COUNTER
   }

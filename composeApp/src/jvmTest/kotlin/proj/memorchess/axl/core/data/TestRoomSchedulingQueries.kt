@@ -55,23 +55,24 @@ class TestRoomSchedulingQueries {
     keyName: String,
     phase: CardPhase,
     dueDate: Instant,
-    hasGoodOutgoing: Boolean = true,
+    hasMoveToRemember: Boolean = true,
     depth: Int = 0,
     createdAt: Instant = Instant.fromEpochSeconds(0),
     lastReview: Instant? = null,
     firstReview: Instant? = null,
     isDeleted: Boolean = false,
   ) {
-    // The persistence layer derives hasGoodOutgoing from the node's own next moves, so a node that
-    // must be trainable needs a real good outgoing move rather than a hand set flag.
+    // The persistence layer derives hasMoveToRemember from the node's own next moves, so a node
+    // that
+    // must be trainable needs a real outgoing move to remember rather than a hand set flag.
     val nextMoves =
-      if (hasGoodOutgoing) {
+      if (hasMoveToRemember) {
         listOf(
           DataMove(
             origin = key(keyName),
             destination = key("$keyName-child"),
             move = "e4",
-            isGood = true,
+            marking = MoveMarking.TO_REMEMBER,
           ),
         )
       } else {
@@ -95,7 +96,7 @@ class TestRoomSchedulingQueries {
           ),
         depth = depth,
         isDeleted = isDeleted,
-        hasGoodOutgoing = hasGoodOutgoing,
+        hasMoveToRemember = hasMoveToRemember,
         createdAt = createdAt,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
@@ -112,7 +113,7 @@ class TestRoomSchedulingQueries {
       CardPhase.REVIEW,
       dueDate = Instant.fromEpochSeconds(50),
       depth = 0,
-      hasGoodOutgoing = false,
+      hasMoveToRemember = false,
     )
     insert("new", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(50), depth = 0)
     manager.nextDueReviewCard(dayEnd)?.positionKey shouldBe key("shallow")
@@ -191,7 +192,7 @@ class TestRoomSchedulingQueries {
                 origin = key("depthOmitted"),
                 destination = key("depthOmitted-child"),
                 move = "e4",
-                isGood = true,
+                marking = MoveMarking.TO_REMEMBER,
               ),
             ),
           ),
@@ -205,7 +206,7 @@ class TestRoomSchedulingQueries {
             reps = 0,
             lapses = 0,
           ),
-        hasGoodOutgoing = true,
+        hasMoveToRemember = true,
         createdAt = Instant.fromEpochSeconds(50),
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
@@ -370,8 +371,8 @@ class TestRoomSchedulingQueries {
     val start = START
     val mid = AFTER_E4
     val end = AFTER_E4_E5
-    val e4 = DataMove(start, mid, "e4", isGood = true)
-    val e5 = DataMove(mid, end, "e5", isGood = true)
+    val e4 = DataMove(start, mid, "e4", marking = MoveMarking.TO_REMEMBER)
+    val e5 = DataMove(mid, end, "e5", marking = MoveMarking.TO_REMEMBER)
     manager.insertNodes(
       DataNode(
         start,
@@ -551,7 +552,7 @@ class TestRoomSchedulingQueries {
         "untrainable",
         CardPhase.LEARNING,
         Instant.fromEpochSeconds(100),
-        hasGoodOutgoing = false,
+        hasMoveToRemember = false,
         lastReview = Instant.fromEpochSeconds(1),
       )
       insert(

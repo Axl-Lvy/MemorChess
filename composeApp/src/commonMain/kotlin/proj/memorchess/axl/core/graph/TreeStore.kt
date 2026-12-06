@@ -6,6 +6,8 @@ import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PruneImpact
 import proj.memorchess.axl.core.data.TaggedEdge
@@ -21,9 +23,9 @@ import proj.memorchess.axl.core.sync.toDataNode
  * [SyncApplier].
  *
  * Persistence is authoritative; [NodeCache] holds only a bounded working set. Mutations write
- * through the cache and persist. Unclassified exploration edges (`isGood == null`) stay in the
- * cache. The store holds no lock: [NodeCache] owns it, and a mutation's edits survive a load of the
- * same key already in flight.
+ * through the cache and persist. Unclassified exploration edges ([EdgeMarking.Unclassified]) stay
+ * in the cache. The store holds no lock: [NodeCache] owns it, and a mutation's edits survive a load
+ * of the same key already in flight.
  *
  * @param notifyDirty Called after a local write queues an outbox entry, so a push can be scheduled.
  */
@@ -73,21 +75,21 @@ class TreeStore(
   }
 
   /**
-   * Adds or replaces the edge [from] -[move]-> [to], persisting it only when [isGood] is not
-   * `null`.
+   * Adds or replaces the edge [from] -[move]-> [to], persisting it only when [marking] is not
+   * [EdgeMarking.Unclassified].
    *
    * An existing edge keeps its [Edge.createdAt], so re-browsing a line does not reshuffle new
    * cards. The prior edge is resolved through [node], so this holds even when the origin was
    * evicted.
    *
-   * @param isGood Classification of the move. `null` means exploration only.
+   * @param marking Classification of the move. [EdgeMarking.Unclassified] means exploration only.
    * @return The [Edge] now present in the cache.
    */
   suspend fun addMove(
     from: PositionKey,
     move: String,
     to: PositionKey,
-    isGood: Boolean?,
+    marking: EdgeMarking,
     fromDepth: Int,
   ): Edge {
     val createdAt = node(from)?.outgoing?.get(move)?.createdAt ?: DateUtil.now()
@@ -96,19 +98,19 @@ class TreeStore(
         from = from,
         move = move,
         to = to,
-        isGood = isGood,
+        marking = marking,
         createdAt = createdAt,
       )
     // Load the destination first so an uncached node is not recreated empty and overwritten.
     node(to)
     cache.upsertEdge(edge, fromDepth)
-    // An exploration move (isGood == null) is never persisted, so it is no manual hold and takes
-    // no seq. The hold follows the move rows, so a write that dies in between queues nothing.
-    if (isGood != null) {
+    // An exploration move (unclassified) is never persisted, so it is no manual hold and takes no
+    // seq. The hold follows the move rows, so a write that dies in between queues nothing.
+    if (marking is MoveMarking) {
       val storedDepths = storedDepths(listOf(from, to))
       persistNode(from)
       persistNode(to)
-      holdStore.write(from, to, move, isGood)
+      holdStore.write(from, to, move, marking)
       depths.lowerBelow(storedDepths.filter { (key, stored) -> cachedDepth(key) < stored }.keys)
       // [to]'s outgoing edges are unchanged, so only [from] needs recomputing.
       trainable.recompute(from)
@@ -122,7 +124,7 @@ class TreeStore(
     if (moves.isEmpty()) return
     val now = DateUtil.now()
     val staging = BatchStaging()
-    val held = mutableListOf<Pair<MoveInsertion, Boolean>>()
+    val held = mutableListOf<Pair<MoveInsertion, MoveMarking>>()
     for (insertion in moves) {
       val createdAt = node(insertion.from)?.outgoing?.get(insertion.move)?.createdAt ?: now
       val edge =
@@ -130,22 +132,22 @@ class TreeStore(
           from = insertion.from,
           move = insertion.move,
           to = insertion.to,
-          isGood = insertion.isGood,
+          marking = insertion.marking,
           createdAt = createdAt,
         )
-      val isGood = insertion.isGood
-      if (isGood == null) {
-        cache.upsertEdge(edge, insertion.fromDepth)
-      } else {
-        staging.upsertEdge(edge, insertion.fromDepth)
-        held += insertion to isGood
+      when (val marking = insertion.marking) {
+        EdgeMarking.Unclassified -> cache.upsertEdge(edge, insertion.fromDepth)
+        is MoveMarking -> {
+          staging.upsertEdge(edge, insertion.fromDepth)
+          held += insertion to marking
+        }
       }
     }
     if (staging.isEmpty()) return
     val touched = staging.persist()
     // After the move rows, like [addMove].
-    for ((insertion, isGood) in held) {
-      holdStore.write(insertion.from, insertion.to, insertion.move, isGood, now)
+    for ((insertion, marking) in held) {
+      holdStore.write(insertion.from, insertion.to, insertion.move, marking, now)
     }
     depths.lowerBelow(staging.lowered())
     for (origin in touched) trainable.recompute(origin)
@@ -160,7 +162,7 @@ class TreeStore(
     if (moves.isEmpty()) return
     val dropped = droppedBy(repertoireId, moves.map { TaggedEdge(it.from, it.to, it.move) })
     for (move in moves) {
-      tagStore.tagInstalled(move.from, move.to, repertoireId, move.move, move.isGood)
+      tagStore.tagInstalled(move.from, move.to, repertoireId, move.move, move.marking)
     }
     val now = DateUtil.now()
     val staging = BatchStaging()
@@ -169,15 +171,16 @@ class TreeStore(
       val hold = holdStore.hold(move.from, move.to)
       val effective =
         effectiveMarking(
-          hold?.isGood,
-          database.getTags(move.from, move.to).mapNotNull { it.isGood },
-        ) ?: continue
+          hold?.marking,
+          database.getTags(move.from, move.to).map { it.marking }.filterIsInstance<MoveMarking>(),
+        )
+      if (effective == EdgeMarking.Unclassified) continue
       val edge =
         Edge(
           from = move.from,
           move = move.move,
           to = move.to,
-          isGood = effective,
+          marking = effective,
           createdAt = prior?.createdAt ?: now,
         )
       staging.upsertEdge(edge, move.fromDepth)
@@ -207,14 +210,14 @@ class TreeStore(
     val kept = edges.map { it.origin to it.destination }.toSet()
     return tagStore.edgesTaggedWith(repertoireId).filter {
       (it.origin to it.destination) !in kept &&
-        tagStore.markings(it.origin, it.destination)[repertoireId] != null
+        tagStore.markings(it.origin, it.destination)[repertoireId] is MoveMarking
     }
   }
 
   /** The persisted edge for [move] from [from], whose `createdAt` an install keeps. */
   private suspend fun priorEdge(from: PositionKey, move: String): Edge? {
     val live = node(from)?.outgoing?.get(move)
-    if (live != null && live.isGood != null) return live
+    if (live != null && live.marking != EdgeMarking.Unclassified) return live
     val stored =
       database.getPositionIncludingDeleted(from)?.previousAndNextMoves?.nextMoves?.get(move)
         ?: return null
@@ -222,7 +225,7 @@ class TreeStore(
       from = stored.origin,
       move = stored.move,
       to = stored.destination,
-      isGood = stored.isGood,
+      marking = stored.marking,
       createdAt = stored.createdAt,
     )
   }
@@ -232,7 +235,7 @@ class TreeStore(
     for (tagged in edges) {
       val origin = node(tagged.origin) ?: continue
       val edge = origin.outgoing[tagged.move] ?: continue
-      val marking = edge.isGood ?: continue
+      val marking = edge.marking as? MoveMarking ?: continue
       if (holdStore.hold(edge.from, edge.to) != null) continue
       addMove(edge.from, edge.move, edge.to, marking, origin.depth)
     }
@@ -312,18 +315,19 @@ class TreeStore(
     val survivingOrigins =
       (edges.map { it.origin } + deleted.map { it.origin }).toSet() - plan.positions.toSet()
     for (origin in survivingOrigins) {
-      refreshHasGoodOutgoing(origin)
+      refreshHasMoveToRemember(origin)
       trainable.recompute(origin)
     }
     notifyDirty()
   }
 
-  /** Re-derives the stored [DataNode.hasGoodOutgoing] of [origin], without an outbox entry. */
-  private suspend fun refreshHasGoodOutgoing(origin: PositionKey) {
+  /** Re-derives the stored [DataNode.hasMoveToRemember] of [origin], without an outbox entry. */
+  private suspend fun refreshHasMoveToRemember(origin: PositionKey) {
     val node = database.getPosition(origin) ?: return
-    val recomputed = node.previousAndNextMoves.nextMoves.values.any { it.isGood == true }
-    if (recomputed != node.hasGoodOutgoing) {
-      database.applyRemoteNode(node.copy(hasGoodOutgoing = recomputed))
+    val recomputed =
+      node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
+    if (recomputed != node.hasMoveToRemember) {
+      database.applyRemoteNode(node.copy(hasMoveToRemember = recomputed))
     }
   }
 
@@ -363,8 +367,8 @@ class TreeStore(
   }
 
   /**
-   * Deletes the move [move] leaving [from], keeping the derived `hasGoodOutgoing` of [from] and the
-   * depths below it current. The edge and the surviving [from] node are marked dirty by the
+   * Deletes the move [move] leaving [from], keeping the derived `hasMoveToRemember` of [from] and
+   * the depths below it current. The edge and the surviving [from] node are marked dirty by the
    * database call that writes their row.
    */
   suspend fun deleteMove(from: PositionKey, move: String) {
@@ -474,12 +478,12 @@ class TreeStore(
       positionKey = positionKey,
       previousAndNextMoves =
         PreviousAndNextMoves(
-          previousMoves = incoming.values.filter { it.isGood != null }.map { it.toDataMove() },
-          nextMoves = outgoing.values.filter { it.isGood != null }.map { it.toDataMove() },
+          previousMoves = incoming.values.filter { it.isHeld() }.map { it.toDataMove() },
+          nextMoves = outgoing.values.filter { it.isHeld() }.map { it.toDataMove() },
         ),
       cardState = cardState,
       depth = depth,
-      hasGoodOutgoing = outgoing.values.any { it.isGood == true },
+      hasMoveToRemember = outgoing.values.any { it.marking == MoveMarking.TO_REMEMBER },
       createdAt = incoming.values.minOfOrNull { it.createdAt } ?: DateUtil.now(),
       updatedAt = DateUtil.now(),
       originDevice = deviceIdentity.originDevice,
@@ -492,16 +496,16 @@ data class MoveInsertion(
   val from: PositionKey,
   val move: String,
   val to: PositionKey,
-  val isGood: Boolean?,
+  val marking: EdgeMarking,
   val fromDepth: Int,
 )
 
-/** One move to write through [TreeStore.install]. [isGood] is the author's marking. */
+/** One move to write through [TreeStore.install]. [marking] is the author's marking. */
 data class InstalledMove(
   val from: PositionKey,
   val move: String,
   val to: PositionKey,
-  val isGood: Boolean,
+  val marking: MoveMarking,
   val fromDepth: Int,
 )
 
@@ -510,8 +514,10 @@ private fun Edge.toDataMove(): DataMove =
     origin = from,
     destination = to,
     move = move,
-    isGood = isGood,
+    marking = marking,
     createdAt = createdAt,
   )
+
+private fun Edge.isHeld(): Boolean = marking != EdgeMarking.Unclassified
 
 private val LOGGER = Logger.withTag("TreeStore")

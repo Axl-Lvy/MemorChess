@@ -61,7 +61,9 @@ data class NodeWithMoves(
           step = card.step,
           depth = dataNode.depth,
           hasGoodOutgoing =
-            dataNode.previousAndNextMoves.nextMoves.values.any { it.isGood == true },
+            dataNode.previousAndNextMoves.nextMoves.values.any {
+              it.marking == MoveMarking.TO_REMEMBER
+            },
           createdAt = dataNode.createdAt,
           isDeleted = dataNode.isDeleted,
           updatedAt = dataNode.updatedAt,

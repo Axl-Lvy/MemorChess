@@ -28,6 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.DataRepertoire
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.RepertoireMasterySnapshot
 import proj.memorchess.axl.core.data.explorer.ExplorerSource
@@ -218,10 +219,16 @@ class TestRepertoireView : TestWithKoin() {
           from = PositionKey.START_POSITION,
           move = "e4",
           to = afterE4,
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           fromDepth = 0,
         )
-        store.addMove(from = afterE4, move = "e5", to = afterE4E5, isGood = true, fromDepth = 1)
+        store.addMove(
+          from = afterE4,
+          move = "e5",
+          to = afterE4E5,
+          marking = MoveMarking.TO_REMEMBER,
+          fromDepth = 1,
+        )
       },
     ) {
       onNodeWithText("READ ONLY").assertExists()
@@ -234,7 +241,7 @@ class TestRepertoireView : TestWithKoin() {
     }
 
   @Test
-  fun yoursTagOnlyMarksClassifiedGoodMoves() =
+  fun yoursTagOnlyMarksClassifiedMovesToRemember() =
     runViewer(
       pgn = "1. e4 (1. d4) 1... e5 *",
       seedTreeStore = { store ->
@@ -244,14 +251,14 @@ class TestRepertoireView : TestWithKoin() {
           from = PositionKey.START_POSITION,
           move = "e4",
           to = afterE4,
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           fromDepth = 0,
         )
         store.addMove(
           from = PositionKey.START_POSITION,
           move = "d4",
           to = afterD4,
-          isGood = false,
+          marking = MoveMarking.TO_COUNTER,
           fromDepth = 0,
         )
       },

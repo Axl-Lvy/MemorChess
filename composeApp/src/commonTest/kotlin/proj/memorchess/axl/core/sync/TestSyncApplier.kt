@@ -113,7 +113,7 @@ class TestSyncApplier {
   }
 
   @Test
-  fun applyMoveOnExistingEndpointsWritesAndFlipsHasGoodOutgoing() = runTest {
+  fun applyMoveOnExistingEndpointsWritesAndFlipsHasMoveToRemember() = runTest {
     val database = InMemoryDatabaseQueryManager()
     val cache = testNodeCache(database, CoroutineScope(Dispatchers.Unconfined))
     val applier = SyncApplier(database, cache, TrainableProjection(database, cache))
@@ -346,6 +346,6 @@ class TestSyncApplier {
       )
 
     outcome shouldBe ResolutionSource.LOCAL
-    database.getHold(AFTER_E4, AFTER_E4_E5)!!.isGood shouldBe true
+    database.getHold(AFTER_E4, AFTER_E4_E5)!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 }

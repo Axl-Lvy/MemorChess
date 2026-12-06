@@ -69,18 +69,19 @@ class RepertoireMoveImporter(
         depths[move.from]
           ?: throw PgnImportException("Move ${move.move} from ${move.from} is not connected")
       val existing = treeStore.node(from)?.outgoing?.get(move.move)
-      val markings = (tagStore.markings(from, to) - repertoireId).values.filterNotNull()
-      val own = treeStore.manualHold(from, to)?.isGood
-      val effective = effectiveMarking(own, markings + (move.marking == MoveMarking.TO_REMEMBER))
+      val markings =
+        (tagStore.markings(from, to) - repertoireId).values.filterIsInstance<MoveMarking>()
+      val own = treeStore.manualHold(from, to)?.marking
+      val effective = effectiveMarking(own, markings + move.marking)
       PlannedMove(
         InstalledMove(
           from = from,
           move = move.move,
           to = to,
-          isGood = move.marking == MoveMarking.TO_REMEMBER,
+          marking = move.marking,
           fromDepth = depth,
         ),
-        unchanged = existing?.isGood == effective,
+        unchanged = existing?.marking == effective,
       )
     }
   }

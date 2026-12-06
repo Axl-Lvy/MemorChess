@@ -21,6 +21,7 @@ import kotlinx.datetime.LocalDate
 import proj.memorchess.axl.core.data.DailyActivityRecord
 import proj.memorchess.axl.core.data.DailyActivityStore
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.date.DateUtil
@@ -182,7 +183,13 @@ class TestToday : TestWithKoin() {
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
     val destination = AFTER_E4
-    treeStore.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
+    treeStore.addMove(
+      PositionKey.START_POSITION,
+      "e4",
+      destination,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     treeStore.updateCardState(
       PositionKey.START_POSITION,

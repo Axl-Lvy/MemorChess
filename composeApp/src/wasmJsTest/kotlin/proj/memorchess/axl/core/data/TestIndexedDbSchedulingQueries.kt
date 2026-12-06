@@ -39,7 +39,7 @@ class TestIndexedDbSchedulingQueries {
     val nextMoves =
       if (hasGoodOutgoing) {
         listOf(
-          DataMove(key, key("$keyName-child"), "e4", isGood = true),
+          DataMove(key, key("$keyName-child"), "e4", marking = MoveMarking.TO_REMEMBER),
         )
       } else {
         emptyList()

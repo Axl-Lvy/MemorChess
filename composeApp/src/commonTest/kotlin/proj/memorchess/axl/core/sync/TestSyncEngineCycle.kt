@@ -156,7 +156,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val rejectBody =
@@ -187,7 +187,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val engine = MockEngine { request ->
@@ -226,7 +226,7 @@ class TestSyncEngineCycle {
         from = START,
         move = "e4",
         to = AFTER_D4,
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         fromDepth = 0,
       )
     var pullCalls = 0
@@ -270,7 +270,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val engine = MockEngine { request ->
@@ -349,7 +349,13 @@ class TestSyncEngineCycle {
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
     val origin = PositionKey.START_POSITION
     val destination = AFTER_C4
-    store.addMove(from = origin, move = "e4", to = destination, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = origin,
+      move = "e4",
+      to = destination,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(origin, destination, "italian-game")
     var pushBody: String? = null
     val engine = MockEngine { request ->
@@ -387,7 +393,7 @@ class TestSyncEngineCycle {
         origin = PositionKey.START_POSITION,
         destination = AFTER_C4,
         move = "c4",
-        isGood = false,
+        marking = MoveMarking.TO_COUNTER,
         updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
         originDevice = DeviceId("this-device"),
         deviceSeq = DeviceSeq(3L),
@@ -426,7 +432,9 @@ class TestSyncEngineCycle {
     val destination = AFTER_C4
     store.install(
       "london",
-      listOf(InstalledMove(origin, "d4", destination, isGood = true, fromDepth = 0)),
+      listOf(
+        InstalledMove(origin, "d4", destination, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+      ),
     )
     var pushBody: String? = null
     val engine = MockEngine { request ->
@@ -464,7 +472,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val identity = DeviceIdentity.ephemeral()
@@ -616,7 +624,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     database.getPosition(AFTER_D4).shouldNotBeNull()
@@ -664,7 +672,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val resetFlags = mutableListOf<Boolean>()
@@ -706,7 +714,7 @@ class TestSyncEngineCycle {
       from = START,
       move = "e4",
       to = AFTER_D4,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       fromDepth = 0,
     )
     val resetFlags = mutableListOf<Boolean>()

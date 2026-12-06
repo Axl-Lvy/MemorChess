@@ -3,6 +3,8 @@ package proj.memorchess.axl.core.graph
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 
@@ -37,12 +39,12 @@ class HolderCleanup(private val database: DatabaseQueryManager) {
     private suspend fun consider(candidate: TaggedEdge) {
       if (candidate in deleted || overlay?.added?.contains(candidate) == true) return
       val stored = storedMove(candidate) ?: return
-      val own = database.getHold(candidate.origin, candidate.destination)?.isGood
+      val own = database.getHold(candidate.origin, candidate.destination)?.marking
       val effective = effectiveMarking(own, markings(candidate))
       when (effective) {
-        null -> delete(candidate, stored)
-        stored.isGood -> Unit
-        else -> remarked += stored.copy(isGood = effective)
+        EdgeMarking.Unclassified -> delete(candidate, stored)
+        stored.marking -> Unit
+        else -> remarked += stored.copy(marking = effective)
       }
     }
 
@@ -72,11 +74,12 @@ class HolderCleanup(private val database: DatabaseQueryManager) {
     }
 
     /** The install markings of [edge]'s live tags, with [overlay]'s dropped tags left out. */
-    private suspend fun markings(edge: TaggedEdge): List<Boolean> =
+    private suspend fun markings(edge: TaggedEdge): List<MoveMarking> =
       database
         .getTags(edge.origin, edge.destination)
         .filter { overlay?.drops(it.repertoireId, edge) != true }
-        .mapNotNull { it.isGood }
+        .map { it.marking }
+        .filterIsInstance<MoveMarking>()
 
     private suspend fun nodeOf(key: PositionKey): DataNode? =
       nodes.getOrPut(key) { database.getPositionIncludingDeleted(key) }

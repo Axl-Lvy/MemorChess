@@ -2,31 +2,40 @@ package proj.memorchess.axl.core.graph
 
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 
 class TestMoveHolders {
 
   @Test
+  fun noHolderLeavesTheMoveUnclassified() {
+    effectiveMarking(null, emptyList()) shouldBe EdgeMarking.Unclassified
+  }
+
+  @Test
+  fun aSingleInstallToCounterGivesToCounter() {
+    effectiveMarking(null, listOf(MoveMarking.TO_COUNTER)) shouldBe MoveMarking.TO_COUNTER
+  }
+
+  @Test
+  fun aSingleInstallToRememberGivesToRemember() {
+    effectiveMarking(null, listOf(MoveMarking.TO_REMEMBER)) shouldBe MoveMarking.TO_REMEMBER
+  }
+
+  @Test
+  fun toRememberBeatsToCounterAmongInstalls() {
+    effectiveMarking(null, listOf(MoveMarking.TO_COUNTER, MoveMarking.TO_REMEMBER)) shouldBe
+      MoveMarking.TO_REMEMBER
+  }
+
+  @Test
   fun ownMarkingWins() {
-    effectiveMarking(false, listOf(true)) shouldBe false
-  }
-
-  @Test
-  fun goodBeatsBad() {
-    effectiveMarking(null, listOf(false, true)) shouldBe true
-  }
-
-  @Test
-  fun badWhenEveryInstallSaysBad() {
-    effectiveMarking(null, listOf(false)) shouldBe false
-  }
-
-  @Test
-  fun noHolder() {
-    effectiveMarking(null, emptyList()) shouldBe null
+    effectiveMarking(MoveMarking.TO_COUNTER, listOf(MoveMarking.TO_REMEMBER)) shouldBe
+      MoveMarking.TO_COUNTER
   }
 
   @Test
   fun ownMarkingAlone() {
-    effectiveMarking(true, emptyList()) shouldBe true
+    effectiveMarking(MoveMarking.TO_REMEMBER, emptyList()) shouldBe MoveMarking.TO_REMEMBER
   }
 }

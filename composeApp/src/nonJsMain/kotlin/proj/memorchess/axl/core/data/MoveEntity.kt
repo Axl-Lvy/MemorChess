@@ -35,22 +35,18 @@ data class MoveEntity(
       origin.toPositionKey(),
       destination.toPositionKey(),
       move,
-      isGood,
+      moveMarkingOf(isGood),
       createdAt,
     )
 
   companion object {
     /** Converts an [DataMove] to a [MoveEntity]. */
     fun convertToEntity(dataMove: DataMove): MoveEntity {
-      val isGood = dataMove.isGood
-      checkNotNull(isGood) {
-        "A StoredMove must have a isGood value to be inserted into the database"
-      }
       return MoveEntity(
         dataMove.origin.toBytes(),
         dataMove.destination.toBytes(),
         dataMove.move,
-        isGood,
+        dataMove.storedMarking(),
         dataMove.createdAt,
       )
     }

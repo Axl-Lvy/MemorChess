@@ -30,7 +30,7 @@ abstract class ManualHoldContract {
     origin: PositionKey = START,
     destination: PositionKey = AFTER_E4,
     move: String = "e4",
-    isGood: Boolean = true,
+    marking: MoveMarking = MoveMarking.TO_REMEMBER,
     isDeleted: Boolean = false,
     seq: Long = 1L,
     device: DeviceId = TEST_DEVICE,
@@ -39,7 +39,7 @@ abstract class ManualHoldContract {
       origin = origin,
       destination = destination,
       move = move,
-      isGood = isGood,
+      marking = marking,
       isDeleted = isDeleted,
       updatedAt = now,
       originDevice = device,
@@ -70,14 +70,14 @@ abstract class ManualHoldContract {
         START,
         AFTER_E4,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = now,
       )
     insertNodes(node(START, next = listOf(move)), node(AFTER_E4, previous = listOf(move)))
   }
 
   private fun deleterTombstone() =
-    hold(isDeleted = true, isGood = false, seq = 7L, device = deleter)
+    hold(isDeleted = true, marking = MoveMarking.TO_COUNTER, seq = 7L, device = deleter)
 
   @Test
   fun deletingAMoveWritesAHoldTombstoneEvenWithoutAHold() = runTest {
@@ -166,10 +166,11 @@ abstract class ManualHoldContract {
   fun aTombstoneIsHiddenFromGetHoldButNotFromGetHoldIncludingDeleted() = runTest {
     val manager = freshManager()
 
-    manager.applyRemoteHold(hold(isDeleted = true, isGood = false))
+    manager.applyRemoteHold(hold(isDeleted = true, marking = MoveMarking.TO_COUNTER))
 
     manager.getHold(START, AFTER_E4) shouldBe null
-    manager.getHoldIncludingDeleted(START, AFTER_E4) shouldBe hold(isDeleted = true, isGood = false)
+    manager.getHoldIncludingDeleted(START, AFTER_E4) shouldBe
+      hold(isDeleted = true, marking = MoveMarking.TO_COUNTER)
   }
 
   @Test
@@ -186,7 +187,13 @@ abstract class ManualHoldContract {
   fun holdsTouchingSeesBothDirectionsAndSkipsTombstones() = runTest {
     val manager = freshManager()
     val incoming = hold()
-    val outgoing = hold(origin = AFTER_E4, destination = AFTER_E4_E5, move = "e5", isGood = false)
+    val outgoing =
+      hold(
+        origin = AFTER_E4,
+        destination = AFTER_E4_E5,
+        move = "e5",
+        marking = MoveMarking.TO_COUNTER,
+      )
     manager.applyRemoteHold(incoming)
     manager.applyRemoteHold(outgoing)
     manager.applyRemoteHold(hold(origin = AFTER_E4_E5, destination = AFTER_E4, isDeleted = true))
@@ -204,7 +211,7 @@ abstract class ManualHoldContract {
     manager.applyRemoteHold(
       hold(
         isDeleted = true,
-        isGood = false,
+        marking = MoveMarking.TO_COUNTER,
         seq = DeviceSeq.ERASE.value,
         device = DeviceId.ERASE_ORIGIN,
       ),

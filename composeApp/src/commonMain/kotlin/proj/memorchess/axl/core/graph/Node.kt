@@ -1,5 +1,7 @@
 package proj.memorchess.axl.core.graph
 
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.scheduling.CardState
 import proj.memorchess.axl.core.scheduling.CardStateFactory
@@ -27,45 +29,39 @@ data class Node(
   fun computeState(arrivedFrom: PositionKey?): NodeState {
     if (incoming.isEmpty()) return NodeState.FIRST
 
-    var aggregateGood: Boolean? = null
-    var arrivalGood: Boolean? = null
+    var aggregateMarking: MoveMarking? = null
+    var arrivalMarking: EdgeMarking = EdgeMarking.Unclassified
     for (edge in incoming.values) {
-      when (edge.isGood) {
-        true -> {
-          if (aggregateGood == false) return NodeState.BAD_STATE
-          aggregateGood = true
-        }
-        false -> {
-          if (aggregateGood == true) return NodeState.BAD_STATE
-          aggregateGood = false
-        }
-        null -> Unit
+      val marking = edge.marking
+      if (marking is MoveMarking) {
+        if (aggregateMarking != null && aggregateMarking != marking) return NodeState.BAD_STATE
+        aggregateMarking = marking
       }
       if (arrivedFrom != null && arrivedFrom == edge.from) {
-        arrivalGood = edge.isGood
+        arrivalMarking = marking
       }
     }
-    return determineState(aggregateGood, arrivalGood)
+    return determineState(aggregateMarking, arrivalMarking)
   }
 
-  private fun determineState(aggregateGood: Boolean?, arrivalGood: Boolean?): NodeState =
-    when (aggregateGood) {
+  private fun determineState(aggregate: MoveMarking?, arrival: EdgeMarking): NodeState =
+    when (aggregate) {
       null ->
-        when (arrivalGood) {
-          null -> NodeState.UNKNOWN
+        when (arrival) {
+          EdgeMarking.Unclassified -> NodeState.UNKNOWN
           else -> NodeState.BAD_STATE
         }
-      true ->
-        when (arrivalGood) {
-          null -> NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE
-          true -> NodeState.SAVED_GOOD
-          false -> NodeState.BAD_STATE
+      MoveMarking.TO_REMEMBER ->
+        when (arrival) {
+          EdgeMarking.Unclassified -> NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE
+          MoveMarking.TO_REMEMBER -> NodeState.SAVED_GOOD
+          MoveMarking.TO_COUNTER -> NodeState.BAD_STATE
         }
-      false ->
-        when (arrivalGood) {
-          null -> NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE
-          true -> NodeState.BAD_STATE
-          false -> NodeState.SAVED_BAD
+      MoveMarking.TO_COUNTER ->
+        when (arrival) {
+          EdgeMarking.Unclassified -> NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE
+          MoveMarking.TO_REMEMBER -> NodeState.BAD_STATE
+          MoveMarking.TO_COUNTER -> NodeState.SAVED_BAD
         }
     }
 }

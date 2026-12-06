@@ -11,7 +11,9 @@ import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.DirtyKey
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.GameEngine
@@ -75,11 +77,11 @@ class TestLinesExplorer : TestWithKoin() {
 
     val storedNode = database.getPosition(startPosition)
     val savedMove = storedNode?.previousAndNextMoves?.nextMoves?.values?.find { it.move == "e4" }
-    assertEquals(true, savedMove?.isGood, "Move should be saved as good")
+    assertEquals(MoveMarking.TO_REMEMBER, savedMove?.marking, "Move should be saved to remember")
   }
 
   @Test
-  fun testSaveGoodThenBad() = test {
+  fun testSaveToRememberThenToCounter() = test {
     val startPosition = interactionsManager.engine.toPositionKey()
     clickOnTile("e2")
     clickOnTile("e4")
@@ -91,9 +93,9 @@ class TestLinesExplorer : TestWithKoin() {
     clickOnTile("c3")
     interactionsManager.save()
 
-    verifyStoredNode(startPosition, true, "e4")
-    verifyStoredNode(secondPosition, false, "e5")
-    verifyStoredNode(thirdPosition, true, "Nc3")
+    verifyStoredNode(startPosition, MoveMarking.TO_REMEMBER, "e4")
+    verifyStoredNode(secondPosition, MoveMarking.TO_COUNTER, "e5")
+    verifyStoredNode(thirdPosition, MoveMarking.TO_REMEMBER, "Nc3")
   }
 
   @Test
@@ -105,7 +107,7 @@ class TestLinesExplorer : TestWithKoin() {
     clickOnTile("e2")
     clickOnTile("e4")
     interactionsManager.save()
-    verifyStoredNode(startPosition, true, "e4")
+    verifyStoredNode(startPosition, MoveMarking.TO_REMEMBER, "e4")
     val dataNode = database.getPosition(startPosition)
     val savedSideMove = dataNode?.previousAndNextMoves?.nextMoves?.values?.find { it.move == "e3" }
     // e3 was never classified, so it is not persisted.
@@ -134,10 +136,14 @@ class TestLinesExplorer : TestWithKoin() {
     assertNull(interactionsManager.selectedTile, "Invalid move should reset selected tile.")
   }
 
-  private suspend fun verifyStoredNode(positionKey: PositionKey, isGood: Boolean, move: String) {
+  private suspend fun verifyStoredNode(
+    positionKey: PositionKey,
+    marking: MoveMarking,
+    move: String,
+  ) {
     val dataNode = database.getPosition(positionKey)
     val savedMove = dataNode?.previousAndNextMoves?.nextMoves?.values?.find { it.move == move }
-    assertEquals(isGood, savedMove?.isGood, "Move classification mismatch")
+    assertEquals(marking, savedMove?.marking, "Move classification mismatch")
   }
 
   private fun assertPawnOnE4() {
@@ -338,7 +344,7 @@ class TestLinesExplorer : TestWithKoin() {
     explorer.save()
 
     assertEquals(setOf("italian-game"), tagStore.tagsFor(origin, destination))
-    assertEquals(null, database.getTags(origin, destination).single().isGood)
+    assertEquals(TagMarking.MembershipOnly, database.getTags(origin, destination).single().marking)
   }
 
   @Test
@@ -359,7 +365,7 @@ class TestLinesExplorer : TestWithKoin() {
   }
 
   @Test
-  fun aGoodMoveCarriesTheCurrentPositionCard() = test {
+  fun aMoveToRememberCarriesTheCurrentPositionCard() = test {
     interactionsManager.playMove("e4")
     interactionsManager.save()
     interactionsManager.back()
@@ -393,12 +399,12 @@ class TestLinesExplorer : TestWithKoin() {
   }
 
   @Test
-  fun aMoveIntoAPositionWithoutGoodMovesHasNoReview() = test {
+  fun aMoveIntoAPositionWithoutMovesToRememberHasNoReview() = test {
     treeStore.addMove(
       from = PositionKey.START_POSITION,
       move = "d4",
       to = keyAfter("d4"),
-      isGood = false,
+      marking = MoveMarking.TO_COUNTER,
       fromDepth = 0,
     )
 
@@ -442,12 +448,12 @@ class TestLinesExplorer : TestWithKoin() {
   private fun keyAfter(vararg sans: String): PositionKey =
     GameEngine().apply { sans.forEach { playSanMove(it) } }.toPositionKey()
 
-  private fun installed(isGood: Boolean, vararg sans: String): InstalledMove =
+  private fun installed(marking: MoveMarking, vararg sans: String): InstalledMove =
     InstalledMove(
       from = keyAfter(*sans.dropLast(1).toTypedArray()),
       move = sans.last(),
       to = keyAfter(*sans),
-      isGood = isGood,
+      marking = marking,
       fromDepth = sans.size - 1,
     )
 
@@ -459,12 +465,12 @@ class TestLinesExplorer : TestWithKoin() {
       .getValue(sans.last())
 
   /** The marking of the user's manual hold on the move that ends [sans], or `null` without one. */
-  private suspend fun ownMarking(vararg sans: String): Boolean? =
-    database.getHold(keyAfter(*sans.dropLast(1).toTypedArray()), keyAfter(*sans))?.isGood
+  private suspend fun ownMarking(vararg sans: String): MoveMarking? =
+    database.getHold(keyAfter(*sans.dropLast(1).toTypedArray()), keyAfter(*sans))?.marking
 
   @Test
   fun replayingAnInstalledMoveHoldsNothing() = test {
-    treeStore.install("london", listOf(installed(true, "e4")))
+    treeStore.install("london", listOf(installed(MoveMarking.TO_REMEMBER, "e4")))
     for (entry in database.getOutbox()) database.clearDirty(listOf(entry))
     interactionsManager.initState()
 
@@ -479,9 +485,9 @@ class TestLinesExplorer : TestWithKoin() {
     treeStore.install(
       "london",
       listOf(
-        installed(true, "e4"),
-        installed(true, "e4", "e5"),
-        installed(true, "e4", "e5", "Nf3"),
+        installed(MoveMarking.TO_REMEMBER, "e4"),
+        installed(MoveMarking.TO_REMEMBER, "e4", "e5"),
+        installed(MoveMarking.TO_REMEMBER, "e4", "e5", "Nf3"),
       ),
     )
     interactionsManager.initState()
@@ -492,10 +498,10 @@ class TestLinesExplorer : TestWithKoin() {
 
     interactionsManager.save()
 
-    assertEquals(true, ownMarking("e4"))
-    assertEquals(true, ownMarking("e4", "e5"))
-    assertEquals(true, ownMarking("e4", "e5", "Nf3"))
-    assertEquals(true, ownMarking("e4", "e5", "Nf3", "Nc6"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4", "e5"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4", "e5", "Nf3"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4", "e5", "Nf3", "Nc6"))
   }
 
   @Test
@@ -504,9 +510,9 @@ class TestLinesExplorer : TestWithKoin() {
     treeStore.install(
       "london",
       listOf(
-        installed(true, "d4"),
-        installed(false, "d4", "d5"),
-        installed(false, "d4", "d5", "Nf3"),
+        installed(MoveMarking.TO_REMEMBER, "d4"),
+        installed(MoveMarking.TO_COUNTER, "d4", "d5"),
+        installed(MoveMarking.TO_COUNTER, "d4", "d5", "Nf3"),
       ),
     )
     interactionsManager.initState()
@@ -518,19 +524,25 @@ class TestLinesExplorer : TestWithKoin() {
 
     val transposition = storedMove("d4", "d5", "Nf3")
     assertEquals(null, ownMarking("d4", "d5", "Nf3"))
-    assertEquals(false, transposition.isGood)
-    assertEquals(true, ownMarking("Nf3", "d5", "d4"))
+    assertEquals(MoveMarking.TO_COUNTER, transposition.marking)
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("Nf3", "d5", "d4"))
   }
 
   @Test
-  fun anOffPathManualMoveTurnsGoodOnSave() = test {
+  fun anOffPathManualMoveTurnsToRememberOnSave() = test {
     interactionsManager.initState()
     interactionsManager.playMove("d4")
     interactionsManager.playMove("d5")
     interactionsManager.playMove("Nf3")
     interactionsManager.playMove("Nf6")
     interactionsManager.save()
-    treeStore.addMove(keyAfter("d4", "d5"), "Nf3", keyAfter("d4", "d5", "Nf3"), false, 2)
+    treeStore.addMove(
+      keyAfter("d4", "d5"),
+      "Nf3",
+      keyAfter("d4", "d5", "Nf3"),
+      MoveMarking.TO_COUNTER,
+      2,
+    )
     val explorer = LinesExplorer(treeStore = treeStore, tagStore = tagStore)
     explorer.initState()
     explorer.playMove("Nf3")
@@ -539,12 +551,18 @@ class TestLinesExplorer : TestWithKoin() {
 
     explorer.save()
 
-    assertEquals(true, ownMarking("d4", "d5", "Nf3"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("d4", "d5", "Nf3"))
   }
 
   @Test
   fun savingBelowANonStartRootHoldsTheLineAboveIt() = test {
-    treeStore.install("london", listOf(installed(true, "e4"), installed(false, "e4", "e5")))
+    treeStore.install(
+      "london",
+      listOf(
+        installed(MoveMarking.TO_REMEMBER, "e4"),
+        installed(MoveMarking.TO_COUNTER, "e4", "e5"),
+      ),
+    )
     val explorer =
       LinesExplorer(position = keyAfter("e4", "e5"), treeStore = treeStore, tagStore = tagStore)
     explorer.initState()
@@ -552,9 +570,9 @@ class TestLinesExplorer : TestWithKoin() {
 
     explorer.save()
 
-    assertEquals(true, ownMarking("e4"))
-    assertEquals(false, ownMarking("e4", "e5"))
-    assertEquals(true, ownMarking("e4", "e5", "Nf3"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4"))
+    assertEquals(MoveMarking.TO_COUNTER, ownMarking("e4", "e5"))
+    assertEquals(MoveMarking.TO_REMEMBER, ownMarking("e4", "e5", "Nf3"))
   }
 
   @Test

@@ -4,7 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.test_util.TestDatabases
@@ -22,7 +24,8 @@ class TestRepertoireTagStore {
   fun tagAddsToAnEdgesExistingTagsRatherThanReplacingThem() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
 
     tagStore.tag(start, posA, "italian-game")
     tagStore.tag(start, posA, "ruy-lopez")
@@ -34,7 +37,8 @@ class TestRepertoireTagStore {
   fun edgesTaggedWithReadsThroughToTheDatabase() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     tagStore.tag(start, posA, "italian-game")
 
     val edges = tagStore.edgesTaggedWith("italian-game")
@@ -43,10 +47,11 @@ class TestRepertoireTagStore {
   }
 
   @Test
-  fun taggingAGoodEdgeMakesItsOriginTrainableInThatRepertoire() = runTest {
+  fun taggingAnEdgeToRememberMakesItsOriginTrainableInThatRepertoire() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
 
     tagStore.tag(start, posA, "italian-game")
 
@@ -60,10 +65,11 @@ class TestRepertoireTagStore {
   }
 
   @Test
-  fun taggingABadEdgeDoesNotMakeItsOriginTrainable() = runTest {
+  fun taggingAnEdgeToCounterDoesNotMakeItsOriginTrainable() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = false, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_COUNTER, fromDepth = 0)
 
     tagStore.tag(start, posA, "italian-game")
 
@@ -118,7 +124,8 @@ class TestRepertoireTagStore {
   fun forkCopiesTheSourcesTaggedEdgesToTheNewId() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     tagStore.tag(start, posA, "italian-game")
 
     tagStore.fork("italian-game", "italian-game-copy", "Italian Game copy", RepertoireColor.WHITE)
@@ -133,7 +140,8 @@ class TestRepertoireTagStore {
   fun forkLeavesTheSourcesOwnTagsUntouched() = runTest {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
-    testTreeStore(database).addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    testTreeStore(database)
+      .addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     tagStore.tag(start, posA, "italian-game")
 
     tagStore.fork("italian-game", "italian-game-copy", "Italian Game copy", RepertoireColor.WHITE)
@@ -156,10 +164,16 @@ class TestRepertoireTagStore {
     val database = TestDatabases.empty()
     val tagStore = testRepertoireTagStore(database)
     testTreeStore(database)
-      .install("x", listOf(InstalledMove(start, "e4", posA, isGood = true, fromDepth = 0)))
+      .install(
+        "x",
+        listOf(InstalledMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)),
+      )
 
     tagStore.tag(start, posA, "x")
 
-    assertEquals(mapOf<String, Boolean?>("x" to true), tagStore.markings(start, posA))
+    assertEquals(
+      mapOf<String, TagMarking>("x" to MoveMarking.TO_REMEMBER),
+      tagStore.markings(start, posA),
+    )
   }
 }

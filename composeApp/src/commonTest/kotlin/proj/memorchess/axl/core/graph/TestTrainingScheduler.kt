@@ -20,6 +20,7 @@ import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -109,7 +110,13 @@ class TestTrainingScheduler {
   @Test
   fun gradeRecordsFirstReviewOfTheDayOnTheStreak() = runTest {
     val (store, scheduler, _) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
 
     scheduler.grade(startPos, ReviewGrade.GOOD)
 
@@ -120,7 +127,13 @@ class TestTrainingScheduler {
   @Test
   fun gradeOnTheSamePositionTwiceTodayCountsOnceOnTheStreak() = runTest {
     val (store, scheduler, _) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
 
     scheduler.grade(startPos, ReviewGrade.AGAIN)
     scheduler.grade(startPos, ReviewGrade.GOOD)
@@ -131,8 +144,20 @@ class TestTrainingScheduler {
   @Test
   fun gradeOnTwoDistinctPositionsTodayCountsBothOnTheStreak() = runTest {
     val (store, scheduler, _) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = startPos, move = "d4", to = posB, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = startPos,
+      move = "d4",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
 
     scheduler.grade(startPos, ReviewGrade.GOOD)
     scheduler.grade(posA, ReviewGrade.GOOD)
@@ -143,7 +168,13 @@ class TestTrainingScheduler {
   @Test
   fun `a good first grade of the day emits the first day`() = runTest {
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val received = collectMilestones(streakTracker)
 
     scheduler.grade(startPos, ReviewGrade.GOOD)
@@ -154,7 +185,13 @@ class TestTrainingScheduler {
   @Test
   fun `a failed first grade of the day emits nothing`() = runTest {
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val received = collectMilestones(streakTracker)
 
     scheduler.grade(startPos, ReviewGrade.AGAIN)
@@ -165,7 +202,13 @@ class TestTrainingScheduler {
   @Test
   fun `a correct retry after a failed first grade emits the milestone`() = runTest {
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val received = collectMilestones(streakTracker)
 
     scheduler.grade(startPos, ReviewGrade.AGAIN)
@@ -177,8 +220,20 @@ class TestTrainingScheduler {
   @Test
   fun `a good grade on the next card after a failed first grade emits the milestone`() = runTest {
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val received = collectMilestones(streakTracker)
 
     scheduler.grade(startPos, ReviewGrade.AGAIN)
@@ -190,7 +245,13 @@ class TestTrainingScheduler {
   @Test
   fun `a good grade on a card reviewed on an earlier day emits back on it`() = runTest {
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val now = DateUtil.now()
     store.updateCardState(posA, reviewCard(now).copy(lastReview = now - 3.days))
     val received = collectMilestones(streakTracker)
@@ -204,7 +265,13 @@ class TestTrainingScheduler {
   fun gradeRecordsAPositionSyncedFromAnotherDeviceAsTodaysOnlyLocalReview() = runTest {
     // Lets this device's first local review of the day count, despite a pulled lastReview.
     val (store, scheduler, streakTracker) = newSchedulerWithStreak()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val today = DateUtil.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
     val earlierToday = today.atStartOfDayIn(TimeZone.currentSystemDefault()) + 9.hours
     store.updateCardState(posA, reviewCard(earlierToday + 1.days).copy(lastReview = earlierToday))
@@ -219,8 +286,20 @@ class TestTrainingScheduler {
   fun reviewExactlyAtLocalMidnightDoesNotCountAsANewLocalReview() = runTest {
     val zone = UtcOffset(hours = 1).asTimeZone()
     val (store, scheduler, streakTracker) = newSchedulerWithStreak(zone)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val today = DateUtil.now().toLocalDateTime(zone).date
     val dayStart = today.atStartOfDayIn(zone)
     // Prime today's streak count on a distinct position so the "store empty for today" fallback
@@ -237,8 +316,20 @@ class TestTrainingScheduler {
   fun reviewJustBeforeLocalMidnightYesterdayCountsAsANewLocalReview() = runTest {
     val zone = UtcOffset(hours = 1).asTimeZone()
     val (store, scheduler, streakTracker) = newSchedulerWithStreak(zone)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val today = DateUtil.now().toLocalDateTime(zone).date
     val dayStart = today.atStartOfDayIn(zone)
     val yesterdayLate = dayStart - 1.minutes
@@ -257,8 +348,20 @@ class TestTrainingScheduler {
     val zoneBehind = UtcOffset(hours = -12).asTimeZone()
     val (storeAhead, schedulerAhead, streakAhead) = newSchedulerWithStreak(zoneAhead)
     val (storeBehind, schedulerBehind, streakBehind) = newSchedulerWithStreak(zoneBehind)
-    storeAhead.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    storeBehind.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    storeAhead.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    storeBehind.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val dayAhead = DateUtil.now().toLocalDateTime(zoneAhead).date
     val dayBehind = DateUtil.now().toLocalDateTime(zoneBehind).date
 
@@ -274,7 +377,13 @@ class TestTrainingScheduler {
   @Test
   fun cardsCompletedTodayAndStreakDaysAreZeroWithoutAStreakTracker() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
 
     scheduler.grade(startPos, ReviewGrade.GOOD)
 
@@ -283,9 +392,15 @@ class TestTrainingScheduler {
   }
 
   @Test
-  fun nextDueReturnsPositionWithGoodOutgoingEdge() = runTest {
+  fun nextDueReturnsPositionWithAnOutgoingEdgeToRemember() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val entry = scheduler.nextDue()
     assertNotNull(entry)
     assertEquals(startPos, entry.positionKey)
@@ -295,24 +410,48 @@ class TestTrainingScheduler {
   fun nextDuePicksMinimumDepth() = runTest {
     val (store, scheduler) = newScheduler()
     // posA via startPos at depth 0, posB via posA at depth 1
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val entry = scheduler.nextDue()
     assertNotNull(entry)
     assertEquals(startPos, entry.positionKey)
   }
 
   @Test
-  fun nextDueIgnoresPositionsWithoutGoodOutgoing() = runTest {
+  fun nextDueIgnoresPositionsWithoutAMoveToRemember() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = false, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
     assertNull(scheduler.nextDue())
   }
 
   @Test
   fun nextDueSkipsFutureDueDates() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val futureState = CardStateFactory.new(DateUtil.now() + 5.days)
     store.updateCardState(startPos, futureState)
     assertNull(scheduler.nextDue())
@@ -321,11 +460,35 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterPrefersReachableDestination() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = startPos, move = "d4", to = posB, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = startPos,
+      move = "d4",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     // Each child has its own next move so it is trainable
-    store.addMove(from = posA, move = "e5", to = posC, isGood = true, fromDepth = 1)
-    store.addMove(from = posB, move = "d5", to = posC, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posC,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    store.addMove(
+      from = posB,
+      move = "d5",
+      to = posC,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val entry = scheduler.nextAfter(startPos)
     assertNotNull(entry)
     // Must be one of the immediate children
@@ -336,16 +499,40 @@ class TestTrainingScheduler {
   fun pendingCount() = runTest {
     val (store, scheduler) = newScheduler()
     assertEquals(0, scheduler.pendingCount())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(2, scheduler.pendingCount())
   }
 
   @Test
   fun readyLearningCardWithEarlierDueComesFirst() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     val now = DateUtil.now()
     // Both are ready (overdue) learning cards. startPos has the smaller depth, but posA is due
     // earlier, so the earliest-due card wins regardless of depth.
@@ -357,8 +544,20 @@ class TestTrainingScheduler {
   @Test
   fun pendingLearningDoesNotPreemptDueReviewCards() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // startPos is a fresh (review-like) card due today; posA is a learning card not yet due. The
     // review card must be served first rather than re-showing the just-failed card too early.
     store.updateCardState(posA, learningCard(DateUtil.now() + 10.minutes))
@@ -368,9 +567,27 @@ class TestTrainingScheduler {
   @Test
   fun pendingLearningResurfacesEarliestDueWhenNothingElseIsDue() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-    store.addMove(from = posB, move = "Nf3", to = posC, isGood = true, fromDepth = 2)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    store.addMove(
+      from = posB,
+      move = "Nf3",
+      to = posC,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
     val now = DateUtil.now()
     // No review card is due (startPos pushed far into the future); only sub-day learning cards
     // remain, both not yet due. The earliest-due learning card resurfaces — one minute before ten.
@@ -383,8 +600,20 @@ class TestTrainingScheduler {
   @Test
   fun nextDueServesDueReviewCardsBeforeNewCards() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // startPos is a brand new card at depth 0; posA is a graduated review card due in the past at
     // depth 1. The due review wins even though the new card is shallower.
     store.updateCardState(posA, reviewCard(DateUtil.now() - 1.days))
@@ -408,9 +637,9 @@ class TestTrainingScheduler {
       dataNode(startPos, 0, emptyList(), listOf(e4, d4), createdAt = t1),
       dataNode(posA, 1, listOf(e4), listOf(e5), createdAt = t1),
       dataNode(posB, 2, listOf(e5), listOf(g3), createdAt = t1),
-      dataNode(endOfOldLine, 3, listOf(g3), emptyList(), createdAt = t1, hasGoodOutgoing = false),
+      dataNode(endOfOldLine, 3, listOf(g3), emptyList(), createdAt = t1, hasMoveToRemember = false),
       dataNode(posC, 1, listOf(d4), listOf(d5), createdAt = t2),
-      dataNode(endOfNewLine, 2, listOf(d5), emptyList(), createdAt = t2, hasGoodOutgoing = false),
+      dataNode(endOfNewLine, 2, listOf(d5), emptyList(), createdAt = t2, hasMoveToRemember = false),
     )
     val store = testTreeStore(database)
     val scheduler =
@@ -432,8 +661,20 @@ class TestTrainingScheduler {
   @Test
   fun newLimitZeroServesNoNewCards() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 0)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(0, scheduler.pendingCount())
     assertNull(scheduler.nextDue())
   }
@@ -441,8 +682,20 @@ class TestTrainingScheduler {
   @Test
   fun newLimitOneServesExactlyOneNewCard() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 1)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(1, scheduler.pendingCount())
     assertEquals(startPos, scheduler.nextDue()?.positionKey)
   }
@@ -450,32 +703,80 @@ class TestTrainingScheduler {
   @Test
   fun newLimitExactlyAtBoundaryServesAllNewCards() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 2)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(2, scheduler.pendingCount())
   }
 
   @Test
   fun newLimitOneAboveBoundaryServesAllNewCards() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 3)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(2, scheduler.pendingCount())
   }
 
   @Test
   fun largeNewLimitServesEverything() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 1_000_000)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     assertEquals(2, scheduler.pendingCount())
   }
 
   @Test
   fun totalLimitZeroStillServesInSessionLearningCards() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 0)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // posA is mid learning and ready. Even with the total cap at zero it must finish its steps,
     // while the brand new startPos card stays blocked.
     store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes))
@@ -486,8 +787,20 @@ class TestTrainingScheduler {
   @Test
   fun totalLimitConsumedByReviewsBeforeNewCards() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 1)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // startPos is a due review; posA is a brand new card. With only one slot left, the review is
     // served and the new card is held back.
     store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
@@ -498,9 +811,27 @@ class TestTrainingScheduler {
   @Test
   fun totalLimitReachedByCardsTrainedTodayServesNothing() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 1)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-    store.addMove(from = posC, move = "Nf3", to = posB, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    store.addMove(
+      from = posC,
+      move = "Nf3",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     // posC was already trained today (and is not due again), so it consumes the single daily slot
     // and nothing else is served.
     store.updateCardState(posC, reviewedTodayCard())
@@ -511,8 +842,20 @@ class TestTrainingScheduler {
   @Test
   fun totalLimitOneServesExactlyOneCard() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 1)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
     store.updateCardState(posA, reviewCard(DateUtil.now() - 1.days))
     assertEquals(1, scheduler.pendingCount())
@@ -521,8 +864,20 @@ class TestTrainingScheduler {
   @Test
   fun totalLimitExactlyAtBoundaryServesAllCards() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 2)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
     store.updateCardState(posA, reviewCard(DateUtil.now() - 1.days))
     assertEquals(2, scheduler.pendingCount())
@@ -531,8 +886,20 @@ class TestTrainingScheduler {
   @Test
   fun totalLimitOneAboveBoundaryServesAllCards() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 3)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
     store.updateCardState(posA, reviewCard(DateUtil.now() - 1.days))
     assertEquals(2, scheduler.pendingCount())
@@ -541,8 +908,20 @@ class TestTrainingScheduler {
   @Test
   fun largeTotalLimitServesEverything() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 1_000_000)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     store.updateCardState(startPos, reviewCard(DateUtil.now() - 1.days))
     store.updateCardState(posA, reviewCard(DateUtil.now() - 1.days))
     assertEquals(2, scheduler.pendingCount())
@@ -551,17 +930,47 @@ class TestTrainingScheduler {
   @Test
   fun pendingCountReflectsTheNewCap() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 1, maxTotal = 5)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-    store.addMove(from = posB, move = "Nf3", to = posC, isGood = true, fromDepth = 2)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    store.addMove(
+      from = posB,
+      move = "Nf3",
+      to = posC,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
     assertEquals(1, scheduler.pendingCount())
   }
 
   @Test
   fun nextAfterServesAnEligibleReachableChild() = runTest {
     val (store, scheduler) = newScheduler()
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // With budget available, nextAfter returns the first eligible reachable child so the session
     // stays in the current line.
     assertEquals(posA, scheduler.nextAfter(startPos)?.positionKey)
@@ -570,8 +979,20 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterRespectsTheNewCap() = runTest {
     val (store, scheduler) = newScheduler(maxNew = 0)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
     // posA is a brand new card. With the new-card cap at zero, staying in the line must not
     // introduce it: nextAfter honors the cap and returns null for the reachable NEW child.
     assertNull(scheduler.nextAfter(startPos))
@@ -580,9 +1001,27 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterReturnsNullWhenTotalBudgetIsExhausted() = runTest {
     val (store, scheduler) = newScheduler(maxTotal = 1)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-    store.addMove(from = posC, move = "Nf3", to = posB, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posA,
+      move = "e5",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 1,
+    )
+    store.addMove(
+      from = posC,
+      move = "Nf3",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     // posC already consumed the single daily slot today, so the total budget is exhausted. Even a
     // reachable, otherwise-eligible child must not be served.
     store.updateCardState(posC, reviewedTodayCard())
@@ -592,9 +1031,15 @@ class TestTrainingScheduler {
   @Test
   fun nextAfterReturnsNullWhenNoReachableChildIsEligible() = runTest {
     val (store, scheduler) = newScheduler()
-    // startPos's only child posA has no good outgoing edge, so it is not trainable and not
+    // startPos's only child posA has no outgoing edge to remember, so it is not trainable and not
     // eligible; nextAfter then finds nothing reachable.
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     assertNull(scheduler.nextAfter(startPos))
   }
 
@@ -608,7 +1053,13 @@ class TestTrainingScheduler {
     val yesterdayLate = LocalDateTime(2026, 6, 12, 23, 59).toInstant(zone)
     // posC was introduced and trained yesterday at 23:59 local. After midnight that no longer
     // counts against today's budget.
-    store.addMove(from = posC, move = "Nf3", to = posB, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = posC,
+      move = "Nf3",
+      to = posB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     store.updateCardState(
       posC,
       CardState(
@@ -624,7 +1075,13 @@ class TestTrainingScheduler {
       ),
     )
     val todayMorning = LocalDateTime(2026, 6, 13, 9, 0).toInstant(zone)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     store.updateCardState(startPos, CardStateFactory.new(todayMorning))
     assertEquals(1, scheduler.pendingCount(today))
     assertEquals(startPos, scheduler.nextDue(today)?.positionKey)
@@ -646,7 +1103,13 @@ class TestTrainingScheduler {
     // dueDate sits exactly on the exclusive day boundary (next local midnight). Because the bound
     // is exclusive, the review belongs to the next day and must not be served for today.
     val nextMidnight = LocalDateTime(2026, 6, 14, 0, 0).toInstant(zone)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     store.updateCardState(startPos, reviewCard(nextMidnight))
     assertNull(scheduler.nextDue(today))
     assertEquals(0, scheduler.pendingCount(today))
@@ -659,7 +1122,13 @@ class TestTrainingScheduler {
     val today = LocalDate(2026, 6, 13)
     // One second below the exclusive boundary: still due today.
     val justBeforeMidnight = LocalDateTime(2026, 6, 13, 23, 59, 59).toInstant(zone)
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     store.updateCardState(startPos, reviewCard(justBeforeMidnight))
     assertEquals(startPos, scheduler.nextDue(today)?.positionKey)
     assertEquals(1, scheduler.pendingCount(today))
@@ -673,9 +1142,27 @@ class TestTrainingScheduler {
     val (storeAhead, schedulerAhead) = newScheduler(maxTotal = 1, timeZone = zoneAhead)
     val (storeBehind, schedulerBehind) = newScheduler(maxTotal = 1, timeZone = zoneBehind)
     for (store in listOf(storeAhead, storeBehind)) {
-      store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-      store.addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-      store.addMove(from = posC, move = "Nf3", to = posB, isGood = true, fromDepth = 0)
+      store.addMove(
+        from = startPos,
+        move = "e4",
+        to = posA,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
+      store.addMove(
+        from = posA,
+        move = "e5",
+        to = posB,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 1,
+      )
+      store.addMove(
+        from = posC,
+        move = "Nf3",
+        to = posB,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
       store.updateCardState(posC, reviewedTodayCard())
     }
 
@@ -703,7 +1190,7 @@ class TestTrainingScheduler {
       origin = from,
       destination = to,
       move = san,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = createdAt,
     )
 
@@ -713,14 +1200,14 @@ class TestTrainingScheduler {
     incoming: List<DataMove>,
     outgoing: List<DataMove>,
     createdAt: Instant = DateUtil.now(),
-    hasGoodOutgoing: Boolean = true,
+    hasMoveToRemember: Boolean = true,
   ) =
     DataNode(
       positionKey = key,
       previousAndNextMoves = PreviousAndNextMoves(incoming, outgoing),
       cardState = CardStateFactory.new(),
       depth = depth,
-      hasGoodOutgoing = hasGoodOutgoing,
+      hasMoveToRemember = hasMoveToRemember,
       createdAt = createdAt,
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
@@ -759,12 +1246,12 @@ class TestTrainingScheduler {
     val destinationB = AFTER_D4
     val leafA = AFTER_D4_NF6
     val leafB = AFTER_E4_E5_NF3_NC6
-    store.addMove(startPos, "e4", destinationA, isGood = true, fromDepth = 0)
-    store.addMove(startPos, "d4", destinationB, isGood = true, fromDepth = 0)
-    // Each destination needs its own good outgoing edge to be eligible; see
+    store.addMove(startPos, "e4", destinationA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(startPos, "d4", destinationB, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    // Each destination needs its own outgoing edge to remember to be eligible; see
     // nextAfterReturnsNullWhenNoReachableChildIsEligible above.
-    store.addMove(destinationA, "e5", leafA, isGood = true, fromDepth = 1)
-    store.addMove(destinationB, "d5", leafB, isGood = true, fromDepth = 1)
+    store.addMove(destinationA, "e5", leafA, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
+    store.addMove(destinationB, "d5", leafB, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     tagStore.tag(startPos, destinationA, "italian-game")
     tagStore.tag(startPos, destinationB, "queens-gambit")
     // Each destination must be trainable in scope too, via its own tagged outgoing edge.
@@ -781,8 +1268,8 @@ class TestTrainingScheduler {
     val (store, scheduler, tagStore) = newScheduler()
     val destinationA = AFTER_E4
     val destinationB = AFTER_D4
-    store.addMove(startPos, "e4", destinationA, isGood = true, fromDepth = 0)
-    store.addMove(startPos, "d4", destinationB, isGood = true, fromDepth = 0)
+    store.addMove(startPos, "e4", destinationA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(startPos, "d4", destinationB, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     tagStore.tag(startPos, destinationA, "italian-game")
     tagStore.tag(startPos, destinationB, "queens-gambit")
 
@@ -796,10 +1283,10 @@ class TestTrainingScheduler {
     val italianLeaf = EN_PASSANT
     val gambitA = AFTER_NF3
     val gambitLeaf = after("c4", "e5")
-    store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
-    store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
-    store.addMove(startPos, "d4", gambitA, isGood = true, fromDepth = 0)
-    store.addMove(gambitA, "d5", gambitLeaf, isGood = true, fromDepth = 1)
+    store.addMove(startPos, "e4", italianA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(italianA, "e5", italianLeaf, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
+    store.addMove(startPos, "d4", gambitA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(gambitA, "d5", gambitLeaf, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     // Only italianA's own outgoing edge is tagged, so only italianA (not startPos, which reaches
     // it through an untagged edge) is trainable within "italian-game".
     tagStore.tag(italianA, italianLeaf, "italian-game")
@@ -816,10 +1303,10 @@ class TestTrainingScheduler {
     val italianLeaf = EN_PASSANT
     val gambitA = AFTER_NF3
     val gambitLeaf = after("c4", "e5")
-    store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
-    store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
-    store.addMove(startPos, "d4", gambitA, isGood = true, fromDepth = 0)
-    store.addMove(gambitA, "d5", gambitLeaf, isGood = true, fromDepth = 1)
+    store.addMove(startPos, "e4", italianA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(italianA, "e5", italianLeaf, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
+    store.addMove(startPos, "d4", gambitA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(gambitA, "d5", gambitLeaf, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     tagStore.tag(italianA, italianLeaf, "italian-game")
     tagStore.tag(gambitA, gambitLeaf, "queens-gambit")
 
@@ -833,8 +1320,8 @@ class TestTrainingScheduler {
     val (store, scheduler, tagStore) = newScheduler()
     val italianA = AFTER_C4
     val italianLeaf = EN_PASSANT
-    store.addMove(startPos, "e4", italianA, isGood = true, fromDepth = 0)
-    store.addMove(italianA, "e5", italianLeaf, isGood = true, fromDepth = 1)
+    store.addMove(startPos, "e4", italianA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(italianA, "e5", italianLeaf, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     tagStore.tag(italianA, italianLeaf, "italian-game")
     // italianA is mid learning (in-session) and ready, not a due review or due new card.
     store.updateCardState(italianA, learningCard(DateUtil.now() - 1.minutes))
@@ -857,11 +1344,19 @@ class TestTrainingScheduler {
   private val yesterday: Instant
     get() = DateUtil.now() - 1.days
 
-  /** Chain of three cards, `startPos`, `posA` and `posB`, each with a good outgoing move. */
+  /**
+   * Chain of three cards, `startPos`, `posA` and `posB`, each with an outgoing move to remember.
+   */
   private suspend fun TreeStore.addThreeCardChain() {
-    addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    addMove(from = posA, move = "e5", to = posB, isGood = true, fromDepth = 1)
-    addMove(from = posB, move = "Nf3", to = posC, isGood = true, fromDepth = 2)
+    addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    addMove(from = posA, move = "e5", to = posB, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
+    addMove(from = posB, move = "Nf3", to = posC, marking = MoveMarking.TO_REMEMBER, fromDepth = 2)
   }
 
   @Test
@@ -1013,8 +1508,8 @@ class TestTrainingScheduler {
         { Int.MAX_VALUE },
         { cap },
       )
-    store.addMove(startPos, "e4", posA, isGood = true, fromDepth = 0)
-    store.addMove(posA, "e5", posB, isGood = true, fromDepth = 1)
+    store.addMove(startPos, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    store.addMove(posA, "e5", posB, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     tagStore.tag(posA, posB, "italian-game")
     store.updateCardState(posA, learningCard(DateUtil.now() - 1.minutes, lastReview = yesterday))
     val capped = schedulerWithTotalCap(0)

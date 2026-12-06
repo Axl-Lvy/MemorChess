@@ -26,8 +26,8 @@ class TestInMemoryDatabaseQueryManager {
   private val key0 = keyAfter()
   private val key1 = keyAfter("e4")
   private val key2 = keyAfter("e4", "e5")
-  private val moveE4 = DataMove(key0, key1, "e4", isGood = true)
-  private val moveE5 = DataMove(key1, key2, "e5", isGood = true)
+  private val moveE4 = DataMove(key0, key1, "e4", marking = MoveMarking.TO_REMEMBER)
+  private val moveE5 = DataMove(key1, key2, "e5", marking = MoveMarking.TO_REMEMBER)
 
   private fun keyAfter(vararg moves: String): PositionKey {
     val engine = GameEngine()
@@ -141,7 +141,7 @@ class TestInMemoryDatabaseQueryManager {
   @Test
   fun deletingOneOfSeveralMovesKeepsTheOthers() = runTest {
     val keyD4 = keyAfter("d4")
-    val moveD4 = DataMove(key0, keyD4, "d4", isGood = true)
+    val moveD4 = DataMove(key0, keyD4, "d4", marking = MoveMarking.TO_REMEMBER)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       node(key0, previous = listOf(), next = listOf(moveE4, moveD4)),
@@ -175,7 +175,7 @@ class TestInMemoryDatabaseQueryManager {
     keyName: String,
     phase: CardPhase,
     dueDate: Instant,
-    hasGoodOutgoing: Boolean = true,
+    hasMoveToRemember: Boolean = true,
     depth: Int = 0,
     createdAt: Instant = Instant.fromEpochSeconds(0),
     lastReview: Instant? = null,
@@ -199,7 +199,7 @@ class TestInMemoryDatabaseQueryManager {
         ),
       depth = depth,
       isDeleted = isDeleted,
-      hasGoodOutgoing = hasGoodOutgoing,
+      hasMoveToRemember = hasMoveToRemember,
       createdAt = createdAt,
       originDevice = TEST_DEVICE,
       deviceSeq = DeviceSeq(1L),
@@ -211,13 +211,13 @@ class TestInMemoryDatabaseQueryManager {
     database.insertNodes(
       schedNode("deep", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(100), depth = 5),
       schedNode("shallow", CardPhase.REVIEW, dueDate = Instant.fromEpochSeconds(200), depth = 1),
-      // Not good: excluded even though shallowest and due.
+      // No move to remember: excluded even though shallowest and due.
       schedNode(
         "notgood",
         CardPhase.REVIEW,
         dueDate = Instant.fromEpochSeconds(50),
         depth = 0,
-        hasGoodOutgoing = false,
+        hasMoveToRemember = false,
       ),
       // Wrong phase.
       schedNode("new", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(50), depth = 0),
@@ -339,7 +339,7 @@ class TestInMemoryDatabaseQueryManager {
         lastReview = dayEnd,
         depth = 2,
       ),
-      // due new, good.
+      // due new, with a move to remember.
       schedNode("dueNew", CardPhase.NEW, dueDate = Instant.fromEpochSeconds(400), depth = 3),
       // in session.
       schedNode("learning", CardPhase.LEARNING, dueDate = Instant.fromEpochSeconds(500), depth = 4),
@@ -427,7 +427,7 @@ class TestInMemoryDatabaseQueryManager {
     // key0 -e4-> key1 -e5-> key2, plus a second parent posB -d4-> key2. Deleting key0's subtree
     // would keep key2 (reachable through posB), so it is not counted.
     val posB = keyAfter("d4")
-    val d4 = DataMove(posB, key2, "d4", isGood = true)
+    val d4 = DataMove(posB, key2, "d4", marking = MoveMarking.TO_REMEMBER)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       countNode(key0, previous = listOf(), next = listOf(moveE4)),
@@ -522,7 +522,7 @@ class TestInMemoryDatabaseQueryManager {
   fun pruneImpactIgnoresAReviewedConvergentPosition() = runTest {
     // key2 is reachable through posB as well, so a delete from key0 keeps it and its history.
     val posB = keyAfter("d4")
-    val d4 = DataMove(posB, key2, "d4", isGood = true)
+    val d4 = DataMove(posB, key2, "d4", marking = MoveMarking.TO_REMEMBER)
     val database = InMemoryDatabaseQueryManager()
     database.insertNodes(
       countNode(key0, previous = listOf(), next = listOf(moveE4)),
@@ -667,7 +667,10 @@ class TestInMemoryDatabaseQueryManager {
   fun pruneImpactIsCappedAtTheRequestedBound() = runTest {
     // A linear chain of 10 nodes: key_0 -> key_1 -> ... -> key_9.
     val keys = (0 until 10).map { key("chain$it x K") }
-    val moves = (0 until 9).map { DataMove(keys[it], keys[it + 1], "m$it", isGood = true) }
+    val moves =
+      (0 until 9).map {
+        DataMove(keys[it], keys[it + 1], "m$it", marking = MoveMarking.TO_REMEMBER)
+      }
     val database = InMemoryDatabaseQueryManager()
     val nodes = keys.mapIndexed { index, key ->
       val incoming = if (index == 0) emptyList() else listOf(moves[index - 1])
@@ -1216,7 +1219,7 @@ class TestInMemoryDatabaseQueryManager {
           "untrainable",
           CardPhase.LEARNING,
           dueDate = Instant.fromEpochSeconds(100),
-          hasGoodOutgoing = false,
+          hasMoveToRemember = false,
           lastReview = Instant.fromEpochSeconds(1),
         ),
         schedNode(
