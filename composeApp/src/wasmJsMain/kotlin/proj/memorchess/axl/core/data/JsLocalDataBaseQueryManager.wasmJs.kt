@@ -42,7 +42,7 @@ private external interface JsNodeEntity : JsAny {
   var phase: String // CardPhase name
   var step: Int
   var depth: Int
-  var hasGoodOutgoing: Int // 0/1; IndexedDB cannot range-index a JS boolean directly
+  var hasMoveToRemember: Int // 0/1; IndexedDB cannot range-index a JS boolean directly
   var createdAt: Double // epoch seconds (Double avoids Long to BigInt)
   var isDeleted: Boolean
   var updatedAt: Double // epoch seconds (Double avoids Long to BigInt)
@@ -55,7 +55,7 @@ private external interface JsMoveEntity : JsAny {
   var origin: Uint8Array
   var destination: Uint8Array
   var move: String
-  var isGood: Boolean
+  var toRemember: Boolean
   var createdAt: Double // epoch seconds (Double avoids Long→BigInt)
 }
 
@@ -110,7 +110,7 @@ private external interface JsEdgeRepertoireTagEntity : JsAny {
   var destination: Uint8Array
   var repertoireId: String
   var move: String
-  var isGood: Boolean? // null for a membership only tag
+  var toRemember: Boolean? // null for a membership only tag
   var isDeleted: Boolean
   var updatedAt: Double // epoch seconds
   var originDevice: String
@@ -122,7 +122,7 @@ private external interface JsManualHoldEntity : JsAny {
   var origin: Uint8Array
   var destination: Uint8Array
   var move: String
-  var isGood: Boolean
+  var toRemember: Boolean
   var isDeleted: Boolean
   var updatedAt: Double // epoch seconds
   var originDevice: String
@@ -167,7 +167,7 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     origin = origin.toPositionKey(),
     destination = destination.toPositionKey(),
     move = move,
-    marking = moveMarkingOf(isGood),
+    marking = moveMarkingOf(toRemember),
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
   )
 
@@ -195,7 +195,7 @@ private fun JsNodeEntity.toDataNode(
     depth = depth,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     isDeleted = isDeleted,
-    hasMoveToRemember = hasGoodOutgoing == 1,
+    hasMoveToRemember = hasMoveToRemember == 1,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
     originDevice = DeviceId(originDevice),
     deviceSeq = DeviceSeq(deviceSeq.toLong()),
@@ -253,7 +253,7 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
     phase = node.cardState.phase.name
     step = node.cardState.step
     depth = node.depth
-    hasGoodOutgoing =
+    hasMoveToRemember =
       if (
         node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
       ) {
@@ -275,7 +275,7 @@ private fun DataMove.toJsMoveEntity(): JsMoveEntity {
     origin = dataMove.origin.toJsKey()
     destination = dataMove.destination.toJsKey()
     move = dataMove.move
-    isGood = dataMove.storedMarking()
+    toRemember = dataMove.storedMarking()
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
   }
 }
@@ -312,7 +312,7 @@ private fun DataManualHold.toJsManualHoldEntity(): JsManualHoldEntity {
     origin = hold.origin.toJsKey()
     destination = hold.destination.toJsKey()
     move = hold.move
-    isGood = hold.marking.toStored()
+    toRemember = hold.marking.toStored()
     isDeleted = hold.isDeleted
     updatedAt = hold.updatedAt.epochSeconds.toDouble()
     originDevice = hold.originDevice.value
@@ -325,7 +325,7 @@ private fun JsManualHoldEntity.toDataManualHold(): DataManualHold =
     origin = origin.toPositionKey(),
     destination = destination.toPositionKey(),
     move = move,
-    marking = moveMarkingOf(isGood),
+    marking = moveMarkingOf(toRemember),
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     originDevice = DeviceId(originDevice),
@@ -339,7 +339,7 @@ private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoir
     destination = tag.destination.toJsKey()
     repertoireId = tag.repertoireId
     move = tag.move
-    isGood = tag.marking.toStored()
+    toRemember = tag.marking.toStored()
     isDeleted = tag.isDeleted
     updatedAt = tag.updatedAt.epochSeconds.toDouble()
     originDevice = tag.originDevice.value
@@ -353,7 +353,7 @@ private fun JsEdgeRepertoireTagEntity.toDataEdgeRepertoireTag(): DataEdgeReperto
     destination = destination.toPositionKey(),
     repertoireId = repertoireId,
     move = move,
-    marking = tagMarkingOf(isGood),
+    marking = tagMarkingOf(toRemember),
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     originDevice = DeviceId(originDevice),
@@ -449,10 +449,10 @@ internal const val TAGS_STORE = "edgeRepertoireTags"
 internal const val MANUAL_HOLDS_STORE = "manualHolds"
 internal const val NODE_REPERTOIRE_TRAINABLE_STORE = "nodeRepertoireTrainable"
 internal const val DB_NAME = "memorchess"
-internal const val DB_VERSION = 18
+internal const val DB_VERSION = 19
 
-/** Compound-key value for `hasGoodOutgoing = true`. */
-private val GOOD: JsAny = 1.toJsKey()
+/** Compound-key value for `hasMoveToRemember = true`. */
+private val HAS_MOVE_TO_REMEMBER: JsAny = 1.toJsKey()
 
 /** The two in-session phases, used to span both LEARNING and RELEARNING with bounded queries. */
 private val IN_SESSION_PHASES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
@@ -756,7 +756,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   /**
    * Earliest-due in-session card: due at or before [now] when [ready], otherwise after it. Runs one
-   * bounded cursor per in-session phase on `good_phase_due` and keeps the smaller due date, to
+   * bounded cursor per in-session phase on `remember_phase_due` and keeps the smaller due date, to
    * match the Room query. A card last reviewed before [lastReviewedSince] is skipped, and so is a
    * never reviewed one (stored as `0.0`), like a `NULL` in Room.
    */
@@ -769,19 +769,19 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val reviewedSince = lastReviewedSince?.epochSeconds?.toDouble()
     val database = db()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      val index = objectStore(NODES_STORE).index("good_phase_due")
+      val index = objectStore(NODES_STORE).index("remember_phase_due")
       var best: JsNodeEntity? = null
       for (phase in IN_SESSION_PHASES) {
         val range =
           if (ready) {
             bound(
-              jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-              jsKeyArray(GOOD, phase.toJsString(), dueBound.toJsKey()),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), dueBound.toJsKey()),
             )
           } else {
             bound(
-              jsKeyArray(GOOD, phase.toJsString(), dueBound.toJsKey()),
-              jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), dueBound.toJsKey()),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), HIGH_NUMBER),
               lowerOpen = true,
             )
           }
@@ -840,12 +840,18 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   ): List<JsNodeEntity> {
     val range =
       bound(
-        jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER, LOW_NUMBER, LOW_NUMBER),
-        jsKeyArray(GOOD, phase.toJsString(), dayEnd.toJsKey(), LOW_NUMBER, LOW_NUMBER),
+        jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER, LOW_NUMBER, LOW_NUMBER),
+        jsKeyArray(
+          HAS_MOVE_TO_REMEMBER,
+          phase.toJsString(),
+          dayEnd.toJsKey(),
+          LOW_NUMBER,
+          LOW_NUMBER,
+        ),
         upperOpen = true,
       )
     return objectStore(NODES_STORE)
-      .index("good_phase_due_depth_created")
+      .index("remember_phase_due_depth_created")
       .openCursor(range, Cursor.Direction.Next)
       .map { it.value as JsNodeEntity }
       .toList()
@@ -919,7 +925,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       // One primary-key get per candidate, in order.
       for (key in keys) {
         val node = store.get(Key(key.toJsKey()))?.unsafeCast<JsNodeEntity>() ?: continue
-        if (node.isDeleted || node.hasGoodOutgoing != 1) continue
+        if (node.isDeleted || node.hasMoveToRemember != 1) continue
         if (!isTrainableFor(node.positionKey, repertoireId)) continue
         val inSession =
           node.phase == CardPhase.LEARNING.name || node.phase == CardPhase.RELEARNING.name
@@ -958,11 +964,11 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     repertoireId: String?,
   ): List<JsNodeEntity> = IN_SESSION_PHASES.flatMap { phase ->
     objectStore(NODES_STORE)
-      .index("good_phase_due")
+      .index("remember_phase_due")
       .openCursor(
         bound(
-          jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-          jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
+          jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER),
+          jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), HIGH_NUMBER),
         ),
         Cursor.Direction.Next,
       )

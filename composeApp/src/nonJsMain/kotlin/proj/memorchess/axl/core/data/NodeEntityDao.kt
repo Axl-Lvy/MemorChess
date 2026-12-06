@@ -110,7 +110,7 @@ interface NodeEntityDao {
         origin = origin,
         destination = destination,
         move = move,
-        isGood = false,
+        toRemember = false,
         isDeleted = true,
         updatedAt = updatedAt,
         originDevice = originDevice,
@@ -197,7 +197,7 @@ interface NodeEntityDao {
    */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate <= :now " +
       "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -213,7 +213,7 @@ interface NodeEntityDao {
   /** Next learning card due after [now], earliest first. See [nextReadyLearningCard]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate > :now " +
       "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -229,7 +229,7 @@ interface NodeEntityDao {
   /** Next due review card before [dayEndExclusive], shallowest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'REVIEW' " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND phase = 'REVIEW' " +
       "AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
@@ -243,7 +243,7 @@ interface NodeEntityDao {
   /** Next due new card before [dayEndExclusive], shallowest then oldest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'NEW' " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND phase = 'NEW' " +
       "AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
@@ -270,7 +270,7 @@ interface NodeEntityDao {
 
   /** Count of trainable graduated cards due before [dayEndExclusive], optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase = 'REVIEW' AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -279,7 +279,7 @@ interface NodeEntityDao {
 
   /** Count of trainable brand new cards due before [dayEndExclusive], optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase = 'NEW' AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -288,7 +288,7 @@ interface NodeEntityDao {
 
   /** Count of trainable cards currently mid learning, optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -300,7 +300,7 @@ interface NodeEntityDao {
    * optionally scoped.
    */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN (:phases) " +
       "AND (lastReview IS NULL OR lastReview < :dayStart) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -342,7 +342,7 @@ interface NodeEntityDao {
   /** Eligible projections among [keys]: learning, or due before [dayEndExclusive]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND positionKey IN (:keys) " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND positionKey IN (:keys) " +
       "AND (phase IN ('LEARNING', 'RELEARNING') OR dueDate < :dayEndExclusive) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",

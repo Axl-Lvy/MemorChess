@@ -8,14 +8,14 @@ import proj.memorchess.axl.core.date.DateUtil
 /**
  * Room entity for a [DataMove]: derived from the manual hold and the tags, never synced.
  *
- * @property isGood Effective marking.
+ * @property toRemember Effective marking: `true` to remember, `false` to counter.
  */
 @Entity(
   tableName = "MoveEntity",
   primaryKeys = ["origin", "destination"],
   indices =
     [
-      Index(value = ["isGood"]),
+      Index(value = ["toRemember"]),
       Index(value = ["destination"]),
     ],
 )
@@ -23,7 +23,7 @@ data class MoveEntity(
   val origin: ByteArray,
   val destination: ByteArray,
   val move: String,
-  val isGood: Boolean,
+  val toRemember: Boolean,
 
   /** The date time at which the move was first added. */
   val createdAt: Instant = DateUtil.now(),
@@ -35,7 +35,7 @@ data class MoveEntity(
       origin.toPositionKey(),
       destination.toPositionKey(),
       move,
-      moveMarkingOf(isGood),
+      moveMarkingOf(toRemember),
       createdAt,
     )
 

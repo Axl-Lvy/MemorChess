@@ -109,7 +109,7 @@ class TestNodeWithMovesMapping {
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
-    return NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing
+    return NodeWithMoves.convertToEntity(dataNode).node.hasMoveToRemember
   }
 
   /**
@@ -142,6 +142,6 @@ class TestNodeWithMovesMapping {
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
-    NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing shouldBe false
+    NodeWithMoves.convertToEntity(dataNode).node.hasMoveToRemember shouldBe false
   }
 }
