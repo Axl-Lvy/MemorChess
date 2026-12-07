@@ -75,7 +75,7 @@ A deletion is a tombstone: a row with `isDeleted` set. It goes through the same 
 
 The server refuses a row whose `updatedAt` is more than 5 minutes ahead of the server clock ([`ClockSkew.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/sync/ClockSkew.kt)). It does not clamp the time, because a clamped row would differ from the author's copy forever. The refused row comes back in the `rejected` list of the push response. The client does not retry it today: it clears refused rows from the outbox with the others. The row goes out again only after the next local edit to it.
 
-A position key that does not decode fails the whole push with `400 Bad Request`. The error message names the key, for example `'%%%' is not a valid position key`, and the server stores no row of the batch. Every client boundary checks keys before it writes them, so a client never sends such a key. A pulled page with such a key fails to decode on the client in the same way. See [Position identity](position-graph.md#position-identity).
+A position key that does not decode fails the whole push with `400 Bad Request`. The error message names the key, for example `'%%%' is not a valid position key`, and the server stores no row of the batch. Every client checks keys before it writes them, so a client never sends such a key. A pulled page with such a key fails to decode on the client in the same way. See [Position identity](position-graph.md#position-identity).
 
 ## Revisions: what a device still has to download
 
