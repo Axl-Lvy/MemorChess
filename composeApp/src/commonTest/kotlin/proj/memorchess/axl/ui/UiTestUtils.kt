@@ -37,15 +37,24 @@ import proj.memorchess.axl.ui.theme.KineticTheme
 import proj.memorchess.axl.ui.util.hasClickLabel
 
 /**
+ * Frames the node tree must stay unchanged before content counts as settled. Two equal frames are
+ * not enough on wasmJs, where string resources can land a few frames after the first stable tree.
+ */
+private const val SETTLED_FRAME_COUNT = 10
+
+/**
  * Sets the test content and suspends until it has settled, resources included. Use it instead of
  * [ComposeUiTest.setContent], whose content may still be loading when it returns on wasmJs.
  */
 suspend fun ComposeUiTest.setTestContent(content: @Composable () -> Unit) {
   setContent { ProvideTestResourceReader(content) }
   var previousTree: String? = null
+  var stableCount = 0
   pumpUntil(TEST_TIMEOUT, "Content settled") {
     val tree = onAllNodes(isRoot(), useUnmergedTree = true).printToString()
-    (tree == previousTree).also { previousTree = tree }
+    stableCount = if (tree == previousTree) stableCount + 1 else 0
+    previousTree = tree
+    stableCount >= SETTLED_FRAME_COUNT
   }
 }
 

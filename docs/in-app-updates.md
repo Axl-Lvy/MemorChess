@@ -10,6 +10,8 @@ Only a nightly release takes part: its `versionName` is exactly `<major>.<minor>
 
 [`GithubReleaseClient`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/GithubReleaseClient.kt) reads `https://api.github.com/repos/Axl-Lvy/MemorChess/releases/latest` without authentication. It takes the release tag (`v0.1.N`) as the version and the asset whose name ends in `.apk` as the download. A release without an APK asset counts as no release.
 
+The release body becomes the notes. GitHub generates that body from [`.github/release.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/release.yml) as markdown for developers. The client removes the HTML comment, the `by @author in <pull request URL>` credit of each line, the "New Contributors" section, and the "Full Changelog" link. The update dialog renders the remaining markdown with [multiplatform-markdown-renderer](https://github.com/mikepenz/multiplatform-markdown-renderer) in the Kinetic text styles.
+
 [`UpdateChecker`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/UpdateChecker.kt) compares versions by their numeric parts, so `0.1.10` is newer than `0.1.9` and `0.2.0` is newer than `0.1.99`.
 
 - The check at start sends at most one request every 6 hours. The time of the last successful check is stored in the settings under `update.lastCheck`, and the release it found under `update.release.*`. A start within those 6 hours answers from the stored release, so a known update still shows. A failed request does not start the 6 hours.

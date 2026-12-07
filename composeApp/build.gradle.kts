@@ -135,6 +135,7 @@ kotlin {
       implementation(libs.material.icons)
       implementation(libs.xfeather.z)
       implementation(libs.material3.adaptive)
+      implementation(libs.markdown.renderer.m3)
 
       // Chess engine
       implementation(libs.chess.core)

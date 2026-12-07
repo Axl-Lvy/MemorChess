@@ -19,8 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
 import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.update_download
 import memorchess.composeapp.generated.resources.update_downloading
@@ -89,9 +96,8 @@ private fun UpdateDialogContent(release: AvailableRelease, progress: Float?) {
       style = typography.display.copy(color = palette.ink),
     )
     if (release.notes.isNotBlank()) {
-      Text(
-        text = release.notes,
-        style = typography.bodySm.copy(color = palette.ink3),
+      ReleaseNotes(
+        notes = release.notes,
         modifier =
           Modifier.fillMaxWidth()
             .heightIn(max = notesMaxHeight)
@@ -107,6 +113,39 @@ private fun UpdateDialogContent(release: AvailableRelease, progress: Float?) {
       UpdateProgressBar(progress)
     }
   }
+}
+
+@Composable
+private fun ReleaseNotes(notes: String, modifier: Modifier) {
+  val palette = LocalKineticPalette.current
+  val typography = LocalKineticTypography.current
+  val text = typography.bodySm.copy(color = palette.ink3)
+  val majorHeading = typography.displaySm.copy(color = palette.ink2)
+  val minorHeading = typography.label.copy(color = palette.ink2)
+  Markdown(
+    // Parsed during composition: the notes are short, and the dialog then animates in with them.
+    markdownState = rememberMarkdownState(notes, immediate = true),
+    colors = markdownColor(text = palette.ink3),
+    typography =
+      markdownTypography(
+        h1 = majorHeading,
+        h2 = majorHeading,
+        h3 = minorHeading,
+        h4 = minorHeading,
+        h5 = minorHeading,
+        h6 = minorHeading,
+        text = text,
+        paragraph = text,
+        ordered = text,
+        bullet = text,
+        list = text,
+        textLink =
+          TextLinkStyles(
+            SpanStyle(color = palette.action, textDecoration = TextDecoration.Underline),
+          ),
+      ),
+    modifier = modifier,
+  )
 }
 
 /** The download progress: indeterminate while [progress] is 0, determinate after. */
