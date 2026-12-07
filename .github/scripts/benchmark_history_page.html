@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MemorChess benchmarks</title>
+<link rel="icon" type="image/svg+xml" href="../docs/assets/images/logo.svg">
 <meta name="description" content="History of the MemorChess JVM and Android benchmarks on master, normalized for CI runner speed.">
 <style>
   :root {
@@ -45,6 +46,7 @@
   code, .mono { font-family: var(--mono); font-size: 0.92em; }
 
   header h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+  header h1 .logo { width: 1.15em; height: 1.15em; margin-right: 0.35em; vertical-align: -0.22em; }
   header p { margin: 8px 0 0; color: var(--muted); max-width: 760px; }
 
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 24px 0 16px; }
@@ -132,7 +134,7 @@
 <body>
 <main>
   <header>
-    <h1>MemorChess benchmarks</h1>
+    <h1><img class="logo" src="../docs/assets/images/logo.svg" alt="">MemorChess benchmarks</h1>
     <p>Every daily benchmark run on master. JVM numbers are normalized for CI runner speed by default, because GitHub runners vary by up to 2× between runs; switch to Raw to see the measured values.</p>
   </header>
   <div class="toolbar">
