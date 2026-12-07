@@ -23,6 +23,7 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
     redirectUri: String,
     codeChallenge: String,
     state: String,
+    linkTicket: LinkTicket? = null,
   ): String =
     "$issuer/oauth/authorize?response_type=code" +
       "&client_id=${clientId.encode()}" +
@@ -30,7 +31,8 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
       "&code_challenge_method=S256" +
       "&code_challenge=${codeChallenge.encode()}" +
       "&scope=${"openid offline_access profile".encode()}" +
-      "&state=${state.encode()}"
+      "&state=${state.encode()}" +
+      linkTicket?.let { "&link_ticket=${it.value.encode()}" }.orEmpty()
 
   /** Exchanges the authorization [code] for a token set, proving possession with [codeVerifier]. */
   suspend fun exchangeCode(

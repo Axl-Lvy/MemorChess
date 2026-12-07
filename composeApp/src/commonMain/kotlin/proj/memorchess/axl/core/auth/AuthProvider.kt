@@ -13,6 +13,12 @@ interface AuthProvider {
   /** Runs the sign in flow. Safe to call repeatedly. Never returns on wasmJs: the page unloads. */
   suspend fun signIn(): SignInResult
 
+  /**
+   * Runs a sign in that adds its login to the signed in account, merging the account that login
+   * already had. Keeps the current session. Never returns on wasmJs: the page unloads.
+   */
+  suspend fun linkSignIn(): SignInResult
+
   /** Clears the stored session locally. The issuer is not called; there is nothing to revoke. */
   fun signOut()
 

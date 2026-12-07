@@ -13,6 +13,7 @@ import kotlinx.serialization.json.Json
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import proj.memorchess.axl.core.auth.AccountLinkClient
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.LICHESS_REDIRECT_URI
 import proj.memorchess.axl.core.auth.LichessOAuthClient
@@ -177,11 +178,13 @@ fun initKoinModules(): Array<Module> {
     }
     single { OidcTokenStore(get()) }
     single { OidcClient(get()) }
+    single { AccountLinkClient(get()) }
     single<AuthProvider> {
       getPlatformSpecificSyncAuthProvider(
         oidcClient = get(),
         tokenStore = get(),
         explorerTokenStore = get(),
+        linkClient = get(),
         launcher = get(),
         redirectUri = SYNC_REDIRECT_URI,
         clientId = SYNC_CLIENT_ID,

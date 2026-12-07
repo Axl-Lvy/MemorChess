@@ -209,4 +209,64 @@ class TestOidcRedirectResumer {
 
     signedInCalls shouldBe 0
   }
+
+  @Test
+  fun `a link callback carries its purpose to the exchange`() {
+    val pending = PendingOidcRedirect("s1", "v1", "#settings", purpose = OidcRedirectPurpose.LINK)
+
+    val decision =
+      decideOidcRedirectExchange(
+        currentPath = "/sync-oauth-callback",
+        redirectPath = "/sync-oauth-callback",
+        queryParams = mapOf("code" to "abc", "state" to "s1"),
+        pending = pending,
+      )
+
+    decision shouldBe
+      OidcRedirectDecision.Callback(
+        cleanedUrl = "/#settings",
+        exchange = PendingExchange("abc", "v1", OidcRedirectPurpose.LINK),
+      )
+  }
+
+  @Test
+  fun `a link redirect exchange keeps the stored tokens`() = runTest {
+    val idToken =
+      "eyJhbGciOiJub25lIn0." + "eyJzdWIiOiJ1c2VyLTEiLCJuYW1lIjoiTWFnbnVzRmFuIn0." + "sig"
+    val engine = MockEngine { _ ->
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok-link","expires_in":3600,"id_token":"$idToken","upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val tokenStore = OidcTokenStore(TestSettings())
+    tokenStore.save(
+      AccessToken("tok-mine"),
+      RefreshToken("ref-mine"),
+      kotlin.time.Instant.parse("2100-01-01T00:00:00Z"),
+      Account("u1", "Ann"),
+    )
+    val explorer = OAuthTokenStore(TestSettings())
+    var signedInCalls = 0
+
+    exchangeOidcRedirectCode(
+      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+      tokenStore = tokenStore,
+      explorerTokenStore = explorer,
+      clientId = "client-1",
+      redirectUri = "https://app.example/sync-oauth-callback",
+      exchange = PendingExchange("abc", "v1", OidcRedirectPurpose.LINK),
+      onSignedIn = { signedInCalls++ },
+    )
+
+    tokenStore.getAccessToken() shouldBe AccessToken("tok-mine")
+    tokenStore.getRefreshToken() shouldBe RefreshToken("ref-mine")
+    tokenStore.currentAccount.value shouldBe Account("u1", "Ann")
+    explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
+    signedInCalls shouldBe 1
+  }
 }

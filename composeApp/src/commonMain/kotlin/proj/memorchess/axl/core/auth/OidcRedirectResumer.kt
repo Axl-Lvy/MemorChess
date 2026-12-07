@@ -17,8 +17,12 @@ internal sealed class OidcRedirectDecision {
     OidcRedirectDecision()
 }
 
-/** A `code`/`codeVerifier` pair ready to exchange for tokens. */
-internal data class PendingExchange(val code: String, val codeVerifier: String)
+/** A `code`/`codeVerifier` pair ready to exchange for tokens, and what the redirect was for. */
+internal data class PendingExchange(
+  val code: String,
+  val codeVerifier: String,
+  val purpose: OidcRedirectPurpose = OidcRedirectPurpose.SIGN_IN,
+)
 
 /** Decides the redirect handling from the URL and the pending record. [queryParams] is decoded. */
 internal fun decideOidcRedirectExchange(
@@ -35,7 +39,7 @@ internal fun decideOidcRedirectExchange(
   val error = queryParams["error"]
   val exchange =
     if (error == null && pending != null && code != null && state == pending.state) {
-      PendingExchange(code, pending.codeVerifier)
+      PendingExchange(code, pending.codeVerifier, pending.purpose)
     } else {
       null
     }
@@ -43,9 +47,9 @@ internal fun decideOidcRedirectExchange(
 }
 
 /**
- * Exchanges the code for tokens, saves them, and calls [onSignedIn] on success. A Lichess sign in
- * also signs the opening explorer in. Logs failures; the caller has already cleared the pending
- * record either way.
+ * Exchanges the code for tokens and calls [onSignedIn] on success. A sign-in saves the tokens; a
+ * link keeps the stored session. A Lichess login also signs the opening explorer in. Logs failures;
+ * the caller has already cleared the pending record either way.
  */
 internal suspend fun exchangeOidcRedirectCode(
   oidcClient: OidcClient,
@@ -61,12 +65,14 @@ internal suspend fun exchangeOidcRedirectCode(
       oidcClient.exchangeCode(clientId, redirectUri, exchange.code, exchange.codeVerifier)
   ) {
     is OidcTokenExchangeResult.Ok -> {
-      tokenStore.save(
-        accessToken = result.accessToken,
-        refreshToken = result.refreshToken,
-        expiresAt = Clock.System.now() + result.expiresInSeconds.seconds,
-        account = result.account,
-      )
+      if (exchange.purpose == OidcRedirectPurpose.SIGN_IN) {
+        tokenStore.save(
+          accessToken = result.accessToken,
+          refreshToken = result.refreshToken,
+          expiresAt = Clock.System.now() + result.expiresInSeconds.seconds,
+          account = result.account,
+        )
+      }
       result.shareLichessSignIn(explorerTokenStore)
       onSignedIn()
     }

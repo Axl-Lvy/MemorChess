@@ -52,4 +52,36 @@ class TestPendingOidcRedirectStore {
 
     store.load() shouldBe PendingOidcRedirect(state = "s1", codeVerifier = "v1", returnHash = "")
   }
+
+  @Test
+  fun `a link record round-trips its purpose`() {
+    val store = PendingOidcRedirectStore(TestSettings())
+    val record = PendingOidcRedirect("s1", "v1", "#settings", purpose = OidcRedirectPurpose.LINK)
+
+    store.save(record)
+
+    store.load() shouldBe record
+  }
+
+  @Test
+  fun `a pending record without a purpose reads as a sign-in`() {
+    val settings = TestSettings()
+    settings.putString("sync.oidc.pending.state", "s1")
+    settings.putString("sync.oidc.pending.verifier", "v1")
+    settings.putString("sync.oidc.pending.return_hash", "#settings")
+
+    PendingOidcRedirectStore(settings).load()!!.purpose shouldBe OidcRedirectPurpose.SIGN_IN
+  }
+
+  @Test
+  fun `clear removes the purpose too`() {
+    val settings = TestSettings()
+    val store = PendingOidcRedirectStore(settings)
+    store.save(PendingOidcRedirect("s1", "v1", "", purpose = OidcRedirectPurpose.LINK))
+    store.clear()
+
+    store.save(PendingOidcRedirect("s2", "v2", ""))
+
+    store.load()!!.purpose shouldBe OidcRedirectPurpose.SIGN_IN
+  }
 }

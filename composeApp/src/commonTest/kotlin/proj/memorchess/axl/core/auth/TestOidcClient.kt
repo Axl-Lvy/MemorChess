@@ -203,4 +203,31 @@ class TestOidcClient {
     result.accessToken shouldBe AccessToken("tok-new")
     result.refreshToken shouldBe RefreshToken("ref-new")
   }
+
+  @Test
+  fun `the authorization url carries the link ticket`() {
+    val client =
+      OidcClient(HttpClient(MockEngine { error("Should not call HTTP") }), "https://issuer.example")
+
+    val url =
+      client.buildAuthorizationUrl(
+        clientId = "client-1",
+        redirectUri = "app.memorchess://oauth",
+        codeChallenge = "abc",
+        state = "s",
+        linkTicket = LinkTicket("t/1"),
+      )
+
+    url shouldContain "&link_ticket=t%2F1"
+  }
+
+  @Test
+  fun `a sign-in authorization url has no link ticket`() {
+    val client =
+      OidcClient(HttpClient(MockEngine { error("Should not call HTTP") }), "https://issuer.example")
+
+    val url = client.buildAuthorizationUrl("client-1", "app.memorchess://oauth", "abc", "s")
+
+    url shouldNotContain "link_ticket"
+  }
 }

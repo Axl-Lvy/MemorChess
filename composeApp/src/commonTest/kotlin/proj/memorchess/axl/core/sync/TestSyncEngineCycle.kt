@@ -52,6 +52,8 @@ private class FakeAuthProvider(private val result: TokenResult) : AuthProvider {
   override suspend fun accessToken(): TokenResult = result
 
   override fun markAccessTokenRejected() = Unit
+
+  override suspend fun linkSignIn(): SignInResult = error("not used")
 }
 
 class TestSyncEngineCycle {

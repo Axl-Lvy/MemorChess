@@ -7,6 +7,7 @@ internal expect fun getPlatformSpecificSyncAuthProvider(
   oidcClient: OidcClient,
   tokenStore: OidcTokenStore,
   explorerTokenStore: OAuthTokenStore,
+  linkClient: AccountLinkClient,
   launcher: OAuthLauncher,
   redirectUri: String,
   clientId: String,

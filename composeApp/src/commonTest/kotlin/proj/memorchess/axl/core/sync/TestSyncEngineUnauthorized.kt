@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.auth.Account
+import proj.memorchess.axl.core.auth.AccountLinkClient
 import proj.memorchess.axl.core.auth.OAuthLaunchResult
 import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.auth.OidcClient
@@ -100,6 +101,7 @@ class TestSyncEngineUnauthorized {
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
       explorerTokenStore = OAuthTokenStore(TestSettings()),
+      linkClient = AccountLinkClient(httpClient(engine), issuer = "https://issuer.example"),
       redirectUri = "app.memorchess://oauth",
       clientId = "client-1",
       now = { now },
