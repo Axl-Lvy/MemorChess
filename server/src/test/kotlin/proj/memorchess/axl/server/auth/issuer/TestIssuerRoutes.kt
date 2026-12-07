@@ -242,7 +242,7 @@ class TestIssuerRoutes {
 
   @Test
   fun `unknown client answers 400`() = withIssuer { client ->
-    client.authorize(clientId = "logto-app").status shouldBe HttpStatusCode.BadRequest
+    client.authorize(clientId = "unknown-app").status shouldBe HttpStatusCode.BadRequest
   }
 
   @Test
@@ -339,9 +339,9 @@ class TestIssuerRoutes {
 
   @Test
   fun `unknown or unconfigured provider answers 404`() = withIssuer { client ->
-    client.get("/oauth/upstream/logto?login=x").status shouldBe HttpStatusCode.NotFound
+    client.get("/oauth/upstream/unknown?login=x").status shouldBe HttpStatusCode.NotFound
     client.get("/oauth/upstream/github?login=x").status shouldBe HttpStatusCode.NotFound
-    client.get("/oauth/callback/logto?state=x&code=y").status shouldBe HttpStatusCode.NotFound
+    client.get("/oauth/callback/unknown?state=x&code=y").status shouldBe HttpStatusCode.NotFound
   }
 
   @Test
@@ -394,7 +394,7 @@ class TestIssuerRoutes {
         Parameters.build {
           append("grant_type", "refresh_token")
           append("refresh_token", "r")
-          append("client_id", "logto-app")
+          append("client_id", "unknown-app")
         },
       )
 
@@ -431,6 +431,14 @@ class TestIssuerRoutes {
       repeat(2) { client.refresh("never-issued") }
 
       client.refresh("never-issued").status shouldBe HttpStatusCode.TooManyRequests
+    }
+
+  @Test
+  fun `authorize is rate limited by IP`() =
+    withIssuer(oauthTier = RateLimitTier(limit = 2, refillPeriod = 1.minutes)) { client ->
+      repeat(2) { client.authorize().status shouldBe HttpStatusCode.OK }
+
+      client.authorize().status shouldBe HttpStatusCode.TooManyRequests
     }
 
   @Test

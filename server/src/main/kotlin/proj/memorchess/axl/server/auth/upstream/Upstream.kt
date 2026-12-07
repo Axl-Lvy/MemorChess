@@ -35,7 +35,6 @@ internal data class UpstreamCredentials(
   val githubSecret: ClientSecret,
 )
 
-/** An identity provider the issuer sends users to, with PKCE on its own leg. */
 /**
  * An upstream access token that the issuer hands to the app once, so the app can call that upstream
  * itself. [toString] is redacted.
@@ -51,6 +50,7 @@ internal data class UpstreamLogin(
   val sharedToken: SharedUpstreamToken? = null,
 )
 
+/** An identity provider the issuer sends users to, with PKCE on its own leg. */
 internal interface Upstream {
 
   /** Which provider this is. */

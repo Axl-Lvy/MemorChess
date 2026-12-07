@@ -142,7 +142,15 @@ sequenceDiagram
 - The access token is an ES256 JWT for the audience `https://api.memorchess.app`, valid 1 hour. The ID token carries the display name of the login used. The refresh token is opaque and rotates on every refresh. A family of refresh tokens ends after 30 days without a refresh, and after 180 days in any case. A rotated refresh token still works for 30 seconds, for two browser tabs or a lost response. After that, its reuse revokes the whole family.
 - Codes, refresh tokens and pending sign-ins are stored as SHA-256 hashes. A nightly job deletes the expired ones.
 - A Lichess sign-in also signs the app in to the Lichess opening explorer. The issuer keeps the Lichess access token in the authorization code row, which the nightly job deletes if the app never redeems it. The code answer of `POST /oauth/token` returns it once, as `upstream_access_token` with `upstream_provider` set to `lichess`. Redeeming the code deletes the row. A refresh answer never carries it. The app saves the token as its explorer sign-in, with the ID token name as the Lichess username.
-- The signing key is a P-256 PEM file (`SYNC_SIGNING_KEY_FILE`, private and public blocks). During a rotation, `SYNC_SIGNING_KEY_PREVIOUS_FILE` keeps the old public key in `/oauth/jwks.json`. [`JwtAuth.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/JwtAuth.kt) checks the issuer, the audience, the expiry and the signature against these local keys, with no clock leeway.
+- The signing key is a P-256 PEM file (`SYNC_SIGNING_KEY_FILE`, private and public blocks). During a rotation, `SYNC_SIGNING_KEY_PREVIOUS_FILE` keeps the old public key in `/oauth/jwks.json`. The previous key file needs only the public block. This command makes a key file:
+
+    ```sh
+    openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt > key.pem
+    openssl pkey -in key.pem -pubout >> key.pem
+    ```
+
+- Each upstream app must register the callback `<issuer>/oauth/callback/<provider>`, for example `https://memorchess.axl-lvy.fr/oauth/callback/google`. Lichess needs no registration. The Google and GitHub client ids and secrets come from `SYNC_GOOGLE_CLIENT_ID`, `SYNC_GOOGLE_CLIENT_SECRET`, `SYNC_GITHUB_CLIENT_ID` and `SYNC_GITHUB_CLIENT_SECRET`.
+- [`JwtAuth.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/JwtAuth.kt) checks the issuer, the audience, the expiry and the signature against the local signing keys, with no clock leeway.
 - `/.well-known/openid-configuration` publishes the endpoints.
 
 The server also caps how many nodes, edges, repertoires and tags one user can own, and refuses a push that would exceed a cap.

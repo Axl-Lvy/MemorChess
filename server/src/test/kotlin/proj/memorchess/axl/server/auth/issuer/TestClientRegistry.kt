@@ -49,6 +49,6 @@ class TestClientRegistry {
 
   @Test
   fun `unknown client is not found`() {
-    registry.find(ClientId("logto-app")) shouldBe null
+    registry.find(ClientId("unknown-app")) shouldBe null
   }
 }

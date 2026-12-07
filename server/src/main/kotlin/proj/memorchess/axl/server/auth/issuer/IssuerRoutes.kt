@@ -59,11 +59,12 @@ internal fun Application.issuerModule(config: ServerConfig, deps: IssuerDependen
       call.respondJson(discovery(config.jwtIssuer, base))
     }
     get("/oauth/jwks.json") { call.respondJson(deps.keys.jwks()) }
-    get("/oauth/authorize") { call.authorize(deps) }
     staticResources(LOGIN_ASSETS_PATH, "oauth/assets") {
       cacheControl { listOf(CacheControl.MaxAge(maxAgeSeconds = ASSET_MAX_AGE_SECONDS)) }
     }
     rateLimit(RATE_LIMIT_OAUTH) {
+      // Every authorize writes a pending login, so it is limited like the other sign-in steps.
+      get("/oauth/authorize") { call.authorize(deps) }
       get("/oauth/upstream/{provider}") { call.startUpstream(deps, base) }
       get("/oauth/callback/{provider}") { call.callback(deps, base) }
       post("/oauth/token") { call.token(deps) }

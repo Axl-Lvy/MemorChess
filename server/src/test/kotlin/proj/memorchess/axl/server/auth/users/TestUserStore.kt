@@ -191,6 +191,6 @@ class TestUserStore {
     for (provider in UpstreamProvider.entries) {
       UpstreamProvider.fromWireName(provider.wireName) shouldBe provider
     }
-    UpstreamProvider.fromWireName("logto") shouldBe null
+    UpstreamProvider.fromWireName("unknown") shouldBe null
   }
 }
