@@ -29,7 +29,11 @@ internal data class Caller(val userId: UserId)
  * Installs bearer token authentication under [SYNC_AUTH]. `iss`, `aud`, `exp` and the signature are
  * all checked, with no clock leeway.
  */
-internal fun Application.installJwtAuth(config: ServerConfig, jwkProvider: JwkProvider) {
+internal fun Application.installJwtAuth(
+  config: ServerConfig,
+  jwkProvider: JwkProvider,
+  accountActive: suspend (UserId) -> Boolean = { true },
+) {
   install(Authentication) {
     jwt(SYNC_AUTH) {
       verifier(jwkProvider, config.jwtIssuer) {
@@ -39,7 +43,9 @@ internal fun Application.installJwtAuth(config: ServerConfig, jwkProvider: JwkPr
       validate { credential ->
         credential.subject
           ?.takeIf { it.isNotBlank() && it.length <= MAX_SUBJECT_LENGTH }
-          ?.let { Caller(UserId(it)) }
+          ?.let(::UserId)
+          ?.takeIf { accountActive(it) }
+          ?.let(::Caller)
       }
       challenge { _, _ ->
         call.respond(

@@ -7,6 +7,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLParameter
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receiveParameters
@@ -30,10 +31,17 @@ import kotlinx.serialization.json.putJsonArray
 import org.slf4j.LoggerFactory
 import proj.memorchess.axl.server.RATE_LIMIT_OAUTH
 import proj.memorchess.axl.server.ServerConfig
+import proj.memorchess.axl.server.auth.SYNC_AUTH
 import proj.memorchess.axl.server.auth.UserId
+import proj.memorchess.axl.server.auth.callerId
+import proj.memorchess.axl.server.auth.link.AccountLinker
+import proj.memorchess.axl.server.auth.link.LinkOutcome
 import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.upstream.Upstream
 import proj.memorchess.axl.server.auth.upstream.UpstreamCode
+import proj.memorchess.axl.server.auth.upstream.UpstreamLogin
+import proj.memorchess.axl.server.auth.upstream.branding
+import proj.memorchess.axl.server.auth.users.LinkedSignIn
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UserStore
 
@@ -47,6 +55,7 @@ internal class IssuerDependencies(
   val grants: GrantStore,
   val users: UserStore,
   val upstreams: Map<UpstreamProvider, Upstream>,
+  val linker: AccountLinker,
 )
 
 /**
@@ -68,7 +77,21 @@ internal fun Application.issuerModule(config: ServerConfig, deps: IssuerDependen
       get("/oauth/authorize") { authorize(deps) }
       get("/oauth/upstream/{provider}") { startUpstream(deps, base) }
       get("/oauth/callback/{provider}") { callback(deps, base) }
+      post("/oauth/link/confirm") { confirmLink(deps) }
       post("/oauth/token") { token(deps) }
+      authenticate(SYNC_AUTH) {
+        post("/oauth/link") {
+          val ticket = deps.grants.createLinkTicket(call.callerId)
+          call.noStore()
+          call.respond(LinkTicketResponse(ticket.value))
+        }
+        get("/oauth/sign-ins") {
+          val signIns =
+            deps.users.signIns(call.callerId).map { SignInEntry(it.provider.wireName, it.name) }
+          call.noStore()
+          call.respond(SignInsResponse(signIns))
+        }
+      }
     }
   }
 }
@@ -109,8 +132,15 @@ private suspend fun RoutingContext.authorize(deps: IssuerDependencies) {
       redirectUri.with("error" to "invalid_request", "state" to state?.value),
     )
   }
+  val linkTarget =
+    params["link_ticket"]?.let {
+      deps.grants.redeemLinkTicket(LinkTicket(it))
+        ?: return respondPage(HttpStatusCode.BadRequest, errorPage(call.locale()))
+    }
   val loginId =
-    deps.grants.createPendingLogin(PendingLogin(client.id, redirectUri, challenge, state))
+    deps.grants.createPendingLogin(
+      PendingLogin(client.id, redirectUri, challenge, state, linkTarget),
+    )
   respondPage(HttpStatusCode.OK, loginPage(loginId, deps.upstreams.keys, call.locale()))
 }
 
@@ -141,10 +171,80 @@ private suspend fun RoutingContext.callback(deps: IssuerDependencies, base: Stri
     params["code"]?.let {
       upstream.identify(UpstreamCode(it), consumed.upstreamVerifier, callbackOf(base, upstream))
     } ?: return call.respondRedirect(back("error" to "server_error"))
+  val target = login.linkTarget
+  if (target != null) return startLink(deps, login, target, upstreamLogin)
   val userId = deps.users.resolve(upstreamLogin.identity)
   val code = deps.grants.issueCode(login, userId, upstream.provider, upstreamLogin.sharedToken)
   logger.info("{} sign-in completed", upstream.provider.wireName)
   call.respondRedirect(back("code" to code.value))
+}
+
+/**
+ * Records the link of [upstreamLogin] to [target]. A login no other account owns gets its code at
+ * once. A login of another account first shows the confirm page.
+ */
+private suspend fun RoutingContext.startLink(
+  deps: IssuerDependencies,
+  login: PendingLogin,
+  target: UserId,
+  upstreamLogin: UpstreamLogin,
+) {
+  val identity = upstreamLogin.identity
+  val source = deps.users.ownerOf(identity)?.takeIf { it != target }
+  val link = PendingLink(login, target, source, identity, upstreamLogin.sharedToken)
+  val (key, confirmation) = deps.grants.createPendingLink(link, confirmed = source == null)
+  if (source == null) return redirectWithLinkCode(deps, key, link)
+  val view =
+    MergeView(
+      target = deps.users.signIns(target).firstOrNull().label(),
+      provider = identity.provider,
+      login =
+        identity.displayName ?: identity.email?.email?.value ?: identity.provider.branding.name,
+      counts = deps.linker.counts(source),
+      fits = deps.linker.fits(source, target),
+    )
+  respondPage(HttpStatusCode.OK, confirmPage(confirmation, view, call.locale()))
+}
+
+/** How the confirm page names an account: its oldest login's name, else that login's provider. */
+private fun LinkedSignIn?.label(): String =
+  this?.let { it.name ?: it.provider.branding.name }.orEmpty()
+
+private suspend fun RoutingContext.redirectWithLinkCode(
+  deps: IssuerDependencies,
+  key: PendingLinkKey,
+  link: PendingLink,
+) {
+  val code =
+    deps.grants.issueCode(link.login, link.target, link.identity.provider, link.sharedToken, key)
+  logger.info("{} link ready", link.identity.provider.wireName)
+  call.respondRedirect(
+    link.login.redirectUri.with("code" to code.value, "state" to link.login.clientState.value),
+  )
+}
+
+private suspend fun RoutingContext.confirmLink(deps: IssuerDependencies) {
+  val form = call.receiveParameters()
+  val confirmation = form["confirmation"]?.let(::LinkConfirmation)
+  val decision = form["decision"]
+  suspend fun error() = respondPage(HttpStatusCode.BadRequest, errorPage(call.locale()))
+  if (confirmation == null) return error()
+  when (decision) {
+    "merge" -> {
+      val (key, link) = deps.grants.confirmPendingLink(confirmation) ?: return error()
+      redirectWithLinkCode(deps, key, link)
+    }
+    "cancel" -> {
+      val link = deps.grants.cancelPendingLink(confirmation) ?: return error()
+      call.respondRedirect(
+        link.login.redirectUri.with(
+          "error" to "access_denied",
+          "state" to link.login.clientState.value,
+        ),
+      )
+    }
+    else -> error()
+  }
 }
 
 private suspend fun RoutingContext.token(deps: IssuerDependencies) {
@@ -167,6 +267,22 @@ private suspend fun RoutingContext.token(deps: IssuerDependencies) {
           RedirectUri(redirectUri),
           CodeVerifier(verifier),
         ) ?: return tokenError("invalid_grant")
+      val link = redeemed.link
+      if (link != null) {
+        if (deps.linker.complete(link, redeemed.userId) != LinkOutcome.Linked) {
+          return tokenError("invalid_grant")
+        }
+        logger.info("{} link completed", redeemed.provider.wireName)
+        // The app keeps the session it linked from; only the shared upstream token is new to it.
+        return respondTokens(
+          deps,
+          redeemed.userId,
+          redeemed.provider,
+          clientId,
+          refresh = null,
+          redeemed.sharedToken,
+        )
+      }
       val refresh = deps.grants.issueRefreshToken(redeemed.userId, clientId, redeemed.provider)
       respondTokens(
         deps,
@@ -196,7 +312,7 @@ private suspend fun RoutingContext.respondTokens(
   userId: UserId,
   provider: UpstreamProvider,
   clientId: ClientId,
-  refresh: IssuedRefreshToken,
+  refresh: IssuedRefreshToken?,
   sharedToken: SharedUpstreamToken? = null,
 ) {
   call.noStore()
@@ -205,7 +321,7 @@ private suspend fun RoutingContext.respondTokens(
       accessToken = deps.signer.accessToken(userId, clientId).value,
       tokenType = "Bearer",
       expiresIn = ACCESS_TOKEN_LIFETIME.inWholeSeconds,
-      refreshToken = refresh.value,
+      refreshToken = refresh?.value,
       idToken =
         deps.signer.idToken(userId, clientId, deps.users.displayName(userId, provider)).value,
       upstreamAccessToken = sharedToken?.value,
@@ -263,7 +379,10 @@ private data class TokenResponse(
   @SerialName("access_token") val accessToken: String,
   @SerialName("token_type") val tokenType: String,
   @SerialName("expires_in") val expiresIn: Long,
-  @SerialName("refresh_token") val refreshToken: String,
+  // Left out of the answer of a link, which keeps the session it was started from.
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  @SerialName("refresh_token")
+  val refreshToken: String? = null,
   @SerialName("id_token") val idToken: String,
   // Left out of the answer when absent, so only a sign-in that shares a token carries the fields.
   @EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -275,3 +394,16 @@ private data class TokenResponse(
 )
 
 @Serializable private data class TokenError(val error: String)
+
+@Serializable
+private data class LinkTicketResponse(@SerialName("link_ticket") val linkTicket: String)
+
+@Serializable
+private data class SignInsResponse(@SerialName("sign_ins") val signIns: List<SignInEntry>)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+private data class SignInEntry(
+  val provider: String,
+  @EncodeDefault(EncodeDefault.Mode.NEVER) val name: String? = null,
+)

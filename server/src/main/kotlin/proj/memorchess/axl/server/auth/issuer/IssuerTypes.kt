@@ -1,5 +1,7 @@
 package proj.memorchess.axl.server.auth.issuer
 
+import java.util.UUID
+
 /** Id of a client registered with the issuer, as sent in `client_id`. */
 @JvmInline internal value class ClientId(val value: String)
 
@@ -53,3 +55,18 @@ internal value class UpstreamVerifier(val value: String) {
 
 /** The `state` a client sent, returned to it unchanged. */
 @JvmInline internal value class ClientState(val value: String)
+
+/** A single-use secret that lets an authorize request link a login to the account that got it. */
+@JvmInline
+internal value class LinkTicket(val value: String) {
+  override fun toString(): String = "LinkTicket(redacted)"
+}
+
+/** The secret the link confirm page posts back to confirm or cancel a pending link. */
+@JvmInline
+internal value class LinkConfirmation(val value: String) {
+  override fun toString(): String = "LinkConfirmation(redacted)"
+}
+
+/** Id of a pending link. */
+@JvmInline internal value class PendingLinkKey(val value: UUID)

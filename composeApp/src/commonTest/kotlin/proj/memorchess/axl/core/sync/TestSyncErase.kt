@@ -48,6 +48,10 @@ private class FixedTokenAuthProvider(private val result: TokenResult) : AuthProv
   override fun signOut() = error("not used")
 
   override suspend fun accessToken(): TokenResult = result
+
+  override fun markAccessTokenRejected() = Unit
+
+  override suspend fun linkSignIn(): SignInResult = error("not used")
 }
 
 /** A database whose local wipe always fails. */

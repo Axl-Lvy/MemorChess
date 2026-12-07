@@ -16,7 +16,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
+import proj.memorchess.axl.server.auth.users.Email
+import proj.memorchess.axl.server.auth.users.UpstreamEmail
+import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
+import proj.memorchess.axl.server.auth.users.UpstreamUserId
 import proj.memorchess.axl.server.db.inTransaction
 
 /** How long a client has to redeem an authorization code. */
@@ -24,6 +28,9 @@ internal val CODE_LIFETIME: Duration = 60.seconds
 
 /** How long a sign-in may wait between the authorize request and the upstream callback. */
 internal val PENDING_LOGIN_LIFETIME: Duration = 10.minutes
+
+/** How long a link ticket and a pending link stay usable. */
+internal val LINK_LIFETIME: Duration = 10.minutes
 
 /** How long a refresh token family survives without a refresh. */
 internal val REFRESH_IDLE_LIFETIME: Duration = 30.days
@@ -34,12 +41,37 @@ internal val REFRESH_ABSOLUTE_LIFETIME: Duration = 180.days
 /** How long a rotated refresh token still refreshes, for two tabs or a lost response. */
 internal val REFRESH_GRACE_WINDOW: Duration = 30.seconds
 
-/** What a client asked for in its authorization request. */
+/**
+ * What a client asked for in its authorization request.
+ *
+ * @property linkTarget The account the sign-in links its login to, when the request carried a link
+ *   ticket.
+ */
 internal data class PendingLogin(
   val clientId: ClientId,
   val redirectUri: RedirectUri,
   val codeChallenge: CodeChallenge,
   val clientState: ClientState,
+  val linkTarget: UserId? = null,
+)
+
+/**
+ * A link waiting for its code to be redeemed: [identity] goes to [target], and [source], the
+ * account that owns it, is merged into [target] first.
+ */
+internal data class PendingLink(
+  val login: PendingLogin,
+  val target: UserId,
+  val source: UserId?,
+  val identity: UpstreamIdentity,
+  val sharedToken: SharedUpstreamToken?,
+)
+
+/** A pending link read under a row lock, with what decides whether it may still complete. */
+internal class LockedPendingLink(
+  val link: PendingLink,
+  val confirmed: Boolean,
+  val createdAt: Instant,
 )
 
 /** A pending sign-in taken at the upstream callback, with the verifier of the upstream leg. */
@@ -50,6 +82,7 @@ internal data class RedeemedCode(
   val userId: UserId,
   val provider: UpstreamProvider,
   val sharedToken: SharedUpstreamToken? = null,
+  val link: PendingLinkKey? = null,
 )
 
 /** Outcome of [GrantStore.rotate]. */
@@ -85,8 +118,9 @@ internal class GrantStore(
         .prepareStatement(
           """
           INSERT INTO oauth_pending_login
-            (login_hash, client_id, redirect_uri, code_challenge, client_state, created_at)
-          VALUES (?, ?, ?, ?, ?, ?)
+            (login_hash, client_id, redirect_uri, code_challenge, client_state, created_at,
+             link_user_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
           """,
         )
         .use { statement ->
@@ -96,6 +130,7 @@ internal class GrantStore(
           statement.setString(4, login.codeChallenge.value)
           statement.setString(5, login.clientState.value)
           statement.setTimestamp(6, now())
+          statement.setObject(7, login.linkTarget?.let { UUID.fromString(it.value) })
           statement.executeUpdate()
         }
     }
@@ -139,7 +174,7 @@ internal class GrantStore(
           """
           DELETE FROM oauth_pending_login WHERE login_hash = ?
           RETURNING client_id, redirect_uri, code_challenge, client_state, provider,
-            upstream_verifier, created_at
+            upstream_verifier, created_at, link_user_id
           """,
         )
         .use { statement ->
@@ -151,17 +186,23 @@ internal class GrantStore(
             if (!fresh || rows.getString(5) != provider.wireName || verifier == null) {
               return@use null
             }
-            ConsumedLogin(rows.pendingLogin(), UpstreamVerifier(verifier))
+            val login = rows.pendingLogin().copy(linkTarget = rows.optionalUserId(8))
+            ConsumedLogin(login, UpstreamVerifier(verifier))
           }
         }
     }
 
-  /** A single-use code for [userId], bound to what [login] asked for. */
+  /**
+   * A single-use code for [userId], bound to what [login] asked for.
+   *
+   * @param link The pending link that redeeming the code completes.
+   */
   suspend fun issueCode(
     login: PendingLogin,
     userId: UserId,
     provider: UpstreamProvider,
     sharedToken: SharedUpstreamToken? = null,
+    link: PendingLinkKey? = null,
   ): AuthorizationCode {
     val code = AuthorizationCode(newSecret())
     dataSource.inTransaction(ioDispatcher) { connection ->
@@ -170,8 +211,8 @@ internal class GrantStore(
           """
           INSERT INTO oauth_authorization_code
             (code_hash, client_id, redirect_uri, code_challenge, user_id, provider,
-             shared_upstream_token, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             shared_upstream_token, created_at, pending_link_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
         )
         .use { statement ->
@@ -183,6 +224,7 @@ internal class GrantStore(
           statement.setString(6, provider.wireName)
           statement.setString(7, sharedToken?.value)
           statement.setTimestamp(8, now())
+          statement.setObject(9, link?.value)
           statement.executeUpdate()
         }
     }
@@ -205,7 +247,7 @@ internal class GrantStore(
           """
           DELETE FROM oauth_authorization_code WHERE code_hash = ?
           RETURNING client_id, redirect_uri, code_challenge, user_id, provider, created_at,
-            shared_upstream_token
+            shared_upstream_token, pending_link_id
           """,
         )
         .use { statement ->
@@ -219,10 +261,175 @@ internal class GrantStore(
                 rows.instant(6) >= clock() - CODE_LIFETIME
             val provider = UpstreamProvider.fromWireName(rows.getString(5))
             if (!valid || provider == null) return@use null
-            RedeemedCode(rows.userId(4), provider, rows.getString(7)?.let(::SharedUpstreamToken))
+            RedeemedCode(
+              rows.userId(4),
+              provider,
+              rows.getString(7)?.let(::SharedUpstreamToken),
+              rows.getObject(8, UUID::class.java)?.let(::PendingLinkKey),
+            )
           }
         }
     }
+
+  /** A single-use ticket that links the login of a later sign-in to [userId]. */
+  suspend fun createLinkTicket(userId: UserId): LinkTicket {
+    val ticket = LinkTicket(newSecret())
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          "INSERT INTO oauth_link_ticket (ticket_hash, user_id, created_at) VALUES (?, ?, ?)",
+        )
+        .use { statement ->
+          statement.setBytes(1, sha256(ticket.value))
+          statement.setObject(2, UUID.fromString(userId.value))
+          statement.setTimestamp(3, now())
+          statement.executeUpdate()
+        }
+    }
+    return ticket
+  }
+
+  /**
+   * Takes [ticket] once and returns the account it links to, or `null` when it is unknown, used or
+   * older than [LINK_LIFETIME].
+   */
+  suspend fun redeemLinkTicket(ticket: LinkTicket): UserId? =
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          "DELETE FROM oauth_link_ticket WHERE ticket_hash = ? RETURNING user_id, created_at",
+        )
+        .use { statement ->
+          statement.setBytes(1, sha256(ticket.value))
+          statement.executeQuery().use { rows ->
+            if (!rows.next() || rows.instant(2) < clock() - LINK_LIFETIME) return@use null
+            rows.userId(1)
+          }
+        }
+    }
+
+  /**
+   * Records [link] and returns its key and the secret the confirm page posts back. A link with a
+   * source completes only once [confirmed].
+   */
+  suspend fun createPendingLink(
+    link: PendingLink,
+    confirmed: Boolean,
+  ): Pair<PendingLinkKey, LinkConfirmation> {
+    val key = PendingLinkKey(UUID.randomUUID())
+    val confirmation = LinkConfirmation(newSecret())
+    val identity = link.identity
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          """
+          INSERT INTO oauth_pending_link
+            (id, confirm_hash, client_id, redirect_uri, code_challenge, client_state,
+             target_user_id, source_user_id, provider, upstream_id, email, email_verified,
+             display_name, shared_upstream_token, confirmed, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          """,
+        )
+        .use { statement ->
+          statement.setObject(1, key.value)
+          statement.setBytes(2, sha256(confirmation.value))
+          statement.setString(3, link.login.clientId.value)
+          statement.setString(4, link.login.redirectUri.value)
+          statement.setString(5, link.login.codeChallenge.value)
+          statement.setString(6, link.login.clientState.value)
+          statement.setObject(7, UUID.fromString(link.target.value))
+          statement.setObject(8, link.source?.let { UUID.fromString(it.value) })
+          statement.setString(9, identity.provider.wireName)
+          statement.setString(10, identity.upstreamId.value)
+          statement.setString(11, identity.email?.email?.value)
+          statement.setBoolean(12, identity.email is UpstreamEmail.Verified)
+          statement.setString(13, identity.displayName)
+          statement.setString(14, link.sharedToken?.value)
+          statement.setBoolean(15, confirmed)
+          statement.setTimestamp(16, now())
+          statement.executeUpdate()
+        }
+    }
+    return key to confirmation
+  }
+
+  /** The unconfirmed pending link [confirmation] names, or `null` when it is unknown or expired. */
+  suspend fun pendingLinkFor(confirmation: LinkConfirmation): Pair<PendingLinkKey, PendingLink>? =
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          """
+          SELECT $PENDING_LINK_COLUMNS FROM oauth_pending_link
+          WHERE confirm_hash = ? AND NOT confirmed AND created_at >= ?
+          """,
+        )
+        .use { statement ->
+          statement.setBytes(1, sha256(confirmation.value))
+          statement.setTimestamp(2, ago(LINK_LIFETIME))
+          statement.executeQuery().use { rows -> rows.keyedPendingLink() }
+        }
+    }
+
+  /**
+   * Confirms the pending link [confirmation] names, once. Returns `null` when it is unknown,
+   * expired or already confirmed.
+   */
+  suspend fun confirmPendingLink(
+    confirmation: LinkConfirmation,
+  ): Pair<PendingLinkKey, PendingLink>? =
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          """
+          UPDATE oauth_pending_link SET confirmed = true
+          WHERE confirm_hash = ? AND NOT confirmed AND created_at >= ?
+          RETURNING $PENDING_LINK_COLUMNS
+          """,
+        )
+        .use { statement ->
+          statement.setBytes(1, sha256(confirmation.value))
+          statement.setTimestamp(2, ago(LINK_LIFETIME))
+          statement.executeQuery().use { rows -> rows.keyedPendingLink() }
+        }
+    }
+
+  /** Deletes the pending link [confirmation] names and returns it, or `null` when it is unknown. */
+  suspend fun cancelPendingLink(confirmation: LinkConfirmation): PendingLink? =
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          "DELETE FROM oauth_pending_link WHERE confirm_hash = ? RETURNING $PENDING_LINK_COLUMNS",
+        )
+        .use { statement ->
+          statement.setBytes(1, sha256(confirmation.value))
+          statement.executeQuery().use { rows -> rows.keyedPendingLink()?.second }
+        }
+    }
+
+  /**
+   * Reads the pending link [key] and locks it until the transaction on [connection] ends. `null`
+   * when it is unknown.
+   */
+  fun lockPendingLink(connection: Connection, key: PendingLinkKey): LockedPendingLink? =
+    connection
+      .prepareStatement(
+        "SELECT $PENDING_LINK_COLUMNS FROM oauth_pending_link WHERE id = ? FOR UPDATE",
+      )
+      .use { statement ->
+        statement.setObject(1, key.value)
+        statement.executeQuery().use { rows ->
+          val link = rows.keyedPendingLink()?.second ?: return@use null
+          LockedPendingLink(link, confirmed = rows.getBoolean(14), createdAt = rows.instant(15))
+        }
+      }
+
+  /** Deletes the pending link [key] in the caller's transaction on [connection]. */
+  fun deletePendingLink(connection: Connection, key: PendingLinkKey) {
+    connection.prepareStatement("DELETE FROM oauth_pending_link WHERE id = ?").use {
+      it.setObject(1, key.value)
+      it.executeUpdate()
+    }
+  }
 
   /** A refresh token starting a new family for [userId] and [clientId]. */
   suspend fun issueRefreshToken(
@@ -268,11 +475,16 @@ internal class GrantStore(
       RotateOutcome.Rotated(row.userId, provider, next)
     }
 
-  /** Deletes expired codes and pending logins, and refresh tokens that can never refresh again. */
+  /**
+   * Deletes expired codes, pending logins, link tickets and pending links, and refresh tokens that
+   * can never refresh again.
+   */
   suspend fun purgeExpired() {
     dataSource.inTransaction(ioDispatcher) { connection ->
       connection.deleteOlderThan("oauth_authorization_code", "created_at", ago(CODE_LIFETIME))
       connection.deleteOlderThan("oauth_pending_login", "created_at", ago(PENDING_LOGIN_LIFETIME))
+      connection.deleteOlderThan("oauth_link_ticket", "created_at", ago(LINK_LIFETIME))
+      connection.deleteOlderThan("oauth_pending_link", "created_at", ago(LINK_LIFETIME))
       connection
         .prepareStatement(
           """
@@ -288,6 +500,29 @@ internal class GrantStore(
     }
   }
 
+  /**
+   * Ends every grant of [userId]: revokes its refresh tokens and deletes its unredeemed codes, link
+   * tickets, pending links and linking sign-ins. Runs in the caller's transaction on [connection].
+   */
+  fun revokeUser(connection: Connection, userId: UserId) {
+    val id = UUID.fromString(userId.value)
+    connection
+      .prepareStatement(
+        "UPDATE oauth_refresh_token SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+      )
+      .use { statement ->
+        statement.setTimestamp(1, now())
+        statement.setObject(2, id)
+        statement.executeUpdate()
+      }
+    for (sql in REVOKE_USER_DELETES) {
+      connection.prepareStatement(sql).use { statement ->
+        for (index in 1..sql.count { it == '?' }) statement.setObject(index, id)
+        statement.executeUpdate()
+      }
+    }
+  }
+
   private class RefreshRow(
     val familyId: UUID,
     val userId: UserId,
@@ -300,13 +535,19 @@ internal class GrantStore(
   )
 
   private fun Connection.lockedRefreshToken(token: IssuedRefreshToken): RefreshRow? {
-    val familyId =
-      prepareStatement("SELECT family_id FROM oauth_refresh_token WHERE token_hash = ?").use {
-        it.setBytes(1, sha256(token.value))
-        it.executeQuery().use { rows ->
-          if (rows.next()) rows.getObject(1, UUID::class.java) else null
-        }
-      } ?: return null
+    val (familyId, userId) =
+      prepareStatement("SELECT family_id, user_id FROM oauth_refresh_token WHERE token_hash = ?")
+        .use {
+          it.setBytes(1, sha256(token.value))
+          it.executeQuery().use { rows ->
+            if (rows.next())
+              rows.getObject(1, UUID::class.java) to rows.getObject(2, UUID::class.java)
+            else null
+          }
+        } ?: return null
+    // The account before the family, as a link takes them, so the two cannot deadlock. A merged
+    // account's family is refused even before its revocation commits.
+    if (!accountActiveShared(userId)) return null
     // Locks the whole family, so two refreshes of one family run one after the other.
     prepareStatement("SELECT 1 FROM oauth_refresh_token WHERE family_id = ? FOR UPDATE").use {
       it.setObject(1, familyId)
@@ -336,6 +577,13 @@ internal class GrantStore(
         }
       }
   }
+
+  /** Whether [userId] is an account that was not merged, read under a share lock on its row. */
+  private fun Connection.accountActiveShared(userId: UUID): Boolean =
+    prepareStatement("SELECT merged_into IS NULL FROM app_user WHERE id = ? FOR SHARE").use {
+      it.setObject(1, userId)
+      it.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+    }
 
   private fun Connection.markRotated(token: IssuedRefreshToken) {
     prepareStatement(
@@ -403,6 +651,52 @@ internal class GrantStore(
   private fun ago(duration: Duration): Timestamp = (clock() - duration).toTimestamp()
 }
 
+/** What [GrantStore.revokeUser] deletes, each statement bound to the user id at every `?`. */
+private val REVOKE_USER_DELETES =
+  listOf(
+    "DELETE FROM oauth_authorization_code WHERE user_id = ?",
+    "DELETE FROM oauth_link_ticket WHERE user_id = ?",
+    "DELETE FROM oauth_pending_link WHERE target_user_id = ? OR source_user_id = ?",
+    "DELETE FROM oauth_pending_login WHERE link_user_id = ?",
+  )
+
+/** The columns [keyedPendingLink] reads, in its order. */
+private const val PENDING_LINK_COLUMNS =
+  "id, client_id, redirect_uri, code_challenge, client_state, target_user_id, source_user_id, " +
+    "provider, upstream_id, email, email_verified, display_name, shared_upstream_token, " +
+    "confirmed, created_at"
+
+/**
+ * The pending link on the next row of a [PENDING_LINK_COLUMNS] query, or `null` when there is no
+ * row or it names an unknown provider.
+ */
+private fun ResultSet.keyedPendingLink(): Pair<PendingLinkKey, PendingLink>? {
+  if (!next()) return null
+  val provider = UpstreamProvider.fromWireName(getString(8)) ?: return null
+  val target = userId(6)
+  val email =
+    getString(10)?.let(Email::parse)?.let {
+      if (getBoolean(11)) UpstreamEmail.Verified(it) else UpstreamEmail.Unverified(it)
+    }
+  val login =
+    PendingLogin(
+      clientId = ClientId(getString(2)),
+      redirectUri = RedirectUri(getString(3)),
+      codeChallenge = CodeChallenge(getString(4)),
+      clientState = ClientState(getString(5)),
+      linkTarget = target,
+    )
+  val link =
+    PendingLink(
+      login = login,
+      target = target,
+      source = optionalUserId(7),
+      identity = UpstreamIdentity(provider, UpstreamUserId(getString(9)), email, getString(12)),
+      sharedToken = getString(13)?.let(::SharedUpstreamToken),
+    )
+  return PendingLinkKey(getObject(1, UUID::class.java)) to link
+}
+
 private fun Instant.toTimestamp(): Timestamp = Timestamp.from(toJavaInstant())
 
 private fun ResultSet.instant(column: Int): Instant =
@@ -410,6 +704,9 @@ private fun ResultSet.instant(column: Int): Instant =
 
 private fun ResultSet.userId(column: Int): UserId =
   UserId(getObject(column, UUID::class.java).toString())
+
+private fun ResultSet.optionalUserId(column: Int): UserId? =
+  getObject(column, UUID::class.java)?.let { UserId(it.toString()) }
 
 private fun ResultSet.pendingLogin(): PendingLogin =
   PendingLogin(

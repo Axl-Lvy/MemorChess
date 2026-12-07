@@ -112,6 +112,10 @@ class TestNewDatabaseResync {
     override fun signOut() = error("not used")
 
     override suspend fun accessToken(): TokenResult = TokenResult.Ok(AccessToken("tok"))
+
+    override fun markAccessTokenRejected() = Unit
+
+    override suspend fun linkSignIn(): SignInResult = error("not used")
   }
 
   private companion object {

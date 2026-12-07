@@ -13,6 +13,12 @@ interface AuthProvider {
   /** Runs the sign in flow. Safe to call repeatedly. Never returns on wasmJs: the page unloads. */
   suspend fun signIn(): SignInResult
 
+  /**
+   * Runs a sign in that adds its login to the signed in account, merging the account that login
+   * already had. Keeps the current session. Never returns on wasmJs: the page unloads.
+   */
+  suspend fun linkSignIn(): SignInResult
+
   /** Clears the stored session locally. The issuer is not called; there is nothing to revoke. */
   fun signOut()
 
@@ -20,6 +26,9 @@ interface AuthProvider {
    * A valid access token, refreshed first if near expiry. A terminal failure clears the session.
    */
   suspend fun accessToken(): TokenResult
+
+  /** Records that the server refused the current access token: the next [accessToken] refreshes. */
+  fun markAccessTokenRejected()
 }
 
 /** A signed in account. [sub] is the stable identifier; [name] is for display only. */

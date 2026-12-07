@@ -5,10 +5,22 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import kotlin.test.Test
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
+import proj.memorchess.axl.server.sync.LiveCounts
 
 class TestLoginPage {
 
   private val loginId = LoginId("login-123")
+
+  private val confirmation = LinkConfirmation("confirm-123")
+
+  private val mergeView =
+    MergeView(
+      target = "ann@example.org",
+      provider = UpstreamProvider.LICHESS,
+      login = "magnus",
+      counts = LiveCounts(positions = 120, moves = 340, repertoires = 3),
+      fits = true,
+    )
 
   private val allProviders =
     listOf(UpstreamProvider.LICHESS, UpstreamProvider.GOOGLE, UpstreamProvider.GITHUB)
@@ -97,7 +109,11 @@ class TestLoginPage {
   fun `page has no script and loads nothing from another origin`() {
     val pages =
       LoginLocale.entries.flatMap {
-        listOf(loginPage(loginId, allProviders, it), errorPage(it))
+        listOf(
+          loginPage(loginId, allProviders, it),
+          errorPage(it),
+          confirmPage(confirmation, mergeView, it),
+        )
       }
 
     pages.forEach { page ->
@@ -105,5 +121,48 @@ class TestLoginPage {
       page shouldNotContain "://"
       page shouldContain "/oauth/assets/"
     }
+  }
+
+  @Test
+  fun `the confirm page names the receiving account and the counts in English and French`() {
+    confirmPage(confirmation, mergeView, LoginLocale.EN) shouldContain
+      "This Lichess login, magnus, already has its own account: 120 positions, 340 moves, " +
+        "3 repertoires. Merge it into ann@example.org?"
+    confirmPage(confirmation, mergeView, LoginLocale.FR) shouldContain
+      "Cette connexion Lichess, magnus, a déjà son propre compte : 120 positions, 340 coups, " +
+        "3 répertoires. La fusionner dans ann@example.org ?"
+  }
+
+  @Test
+  fun `the confirm page posts the confirmation with a merge and a cancel button`() {
+    val page = confirmPage(confirmation, mergeView, LoginLocale.EN)
+
+    page shouldContain """action="/oauth/link/confirm""""
+    page shouldContain """name="confirmation" value="confirm-123""""
+    page shouldContain "Merge into my account"
+    page shouldContain "Cancel"
+  }
+
+  @Test
+  fun `the confirm page over a cap explains it and offers only cancel`() {
+    val page = confirmPage(confirmation, mergeView.copy(fits = false), LoginLocale.FR)
+
+    page shouldContain "Ensemble, les deux comptes dépassent la limite. Rien n&#39;a été fusionné."
+    page shouldNotContain "Fusionner dans mon compte"
+    page shouldContain "Annuler"
+  }
+
+  @Test
+  fun `the confirm page escapes the login and the account names`() {
+    val page =
+      confirmPage(
+        confirmation,
+        mergeView.copy(target = "<b>{login}</b>", login = "<script>x</script>"),
+        LoginLocale.EN,
+      )
+
+    page shouldNotContain "<script>x"
+    page shouldContain "&lt;script&gt;x&lt;/script&gt;"
+    page shouldContain "&lt;b&gt;{login}&lt;/b&gt;"
   }
 }

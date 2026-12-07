@@ -310,6 +310,20 @@ internal class RepertoireStore(
     }
   }
 
+  /**
+   * Makes [target] the author of every version [source] published. Runs in the caller's transaction
+   * on [connection].
+   */
+  fun reassignAuthor(connection: Connection, source: UserId, target: UserId) {
+    connection
+      .prepareStatement("UPDATE repertoire_version SET author_id = ? WHERE author_id = ?")
+      .use {
+        it.setString(1, target.value)
+        it.setString(2, source.value)
+        it.executeUpdate()
+      }
+  }
+
   private suspend fun <T> inTransaction(block: (Connection) -> T): T =
     dataSource.inTransaction(ioDispatcher, block)
 }

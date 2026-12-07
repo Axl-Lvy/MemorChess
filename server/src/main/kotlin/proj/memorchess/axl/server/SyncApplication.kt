@@ -33,6 +33,7 @@ import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
 import proj.memorchess.axl.server.auth.Caller
+import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.auth.installJwtAuth
 import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
 import proj.memorchess.axl.server.auth.issuer.issuerModule
@@ -98,6 +99,7 @@ internal val RATE_LIMIT_OAUTH = RateLimitName("oauth")
  * @param readiness Whether the server can currently do work, answered by `/ready`.
  * @param clock Source of server time, substituted in tests that pin the skew boundary.
  * @param rateLimits The request budgets to enforce, substituted in tests that need to exhaust one.
+ * @param accountActive Whether a token's subject may still sync. `false` answers 401.
  */
 internal fun Application.syncModule(
   config: ServerConfig,
@@ -106,12 +108,13 @@ internal fun Application.syncModule(
   readiness: suspend () -> Boolean,
   clock: () -> Instant = Clock.System::now,
   rateLimits: RateLimitTiers = PRODUCTION_RATE_LIMITS,
+  accountActive: suspend (UserId) -> Boolean = { true },
 ) {
   install(ContentNegotiation) { json(SYNC_JSON) }
   installErrorMapping()
   installBodySizeGuard()
   installRateLimiting(rateLimits)
-  installJwtAuth(config, jwkProvider)
+  installJwtAuth(config, jwkProvider, accountActive)
 
   routing {
     versionRoute()
@@ -144,7 +147,7 @@ internal fun Application.serverModules(
   rateLimits: RateLimitTiers,
   issuer: IssuerDependencies,
 ) {
-  syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits)
+  syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits, issuer.users::isActive)
   issuerModule(config, issuer)
   repertoireModule(stores.repertoires, clock, rateLimits)
 }

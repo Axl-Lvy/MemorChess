@@ -55,6 +55,11 @@ class OidcTokenStore(private val settings: Settings) {
     }
   }
 
+  /** Marks the stored access token as expired, so it is refreshed before its next use. */
+  fun expireAccessToken() {
+    if (getAccessToken() != null) settings.putInstant(KEY_EXPIRES_AT, Instant.DISTANT_PAST)
+  }
+
   /** Clears the stored session entirely. */
   fun clear() {
     settings.remove(KEY_ACCESS_TOKEN)

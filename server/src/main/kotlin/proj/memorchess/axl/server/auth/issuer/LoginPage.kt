@@ -2,6 +2,7 @@ package proj.memorchess.axl.server.auth.issuer
 
 import proj.memorchess.axl.server.auth.upstream.branding
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
+import proj.memorchess.axl.server.sync.LiveCounts
 
 /** Path the page fonts are served under. */
 internal const val LOGIN_ASSETS_PATH = "/oauth/assets"
@@ -31,6 +32,57 @@ internal fun loginPage(
     locale,
     strings.title,
     """<p class="lead">${strings.lead.html()}</p><nav class="providers">$buttons</nav>""",
+  )
+}
+
+/**
+ * What the confirm page shows: the [login] of [provider] that already has its own account holding
+ * [counts], and the [target] account it would merge into. [fits] is whether the merge stays within
+ * every cap.
+ */
+internal data class MergeView(
+  val target: String,
+  val provider: UpstreamProvider,
+  val login: String,
+  val counts: LiveCounts,
+  val fits: Boolean,
+)
+
+/**
+ * The page in [locale] that asks before merging the account of [view]'s login. It posts
+ * [confirmation] back with the decision, and offers only cancel when the merge does not fit.
+ */
+internal fun confirmPage(
+  confirmation: LinkConfirmation,
+  view: MergeView,
+  locale: LoginLocale,
+): String {
+  val strings = locale.strings
+  val question =
+    strings.mergeBody.fill(
+      "provider" to view.provider.branding.name,
+      "login" to view.login,
+      "positions" to view.counts.positions.toString(),
+      "moves" to view.counts.moves.toString(),
+      "repertoires" to view.counts.repertoires.toString(),
+      "target" to view.target,
+    )
+  val overCap = if (view.fits) "" else """<p class="lead warn">${strings.mergeOverCap.html()}</p>"""
+  val merge =
+    if (!view.fits) ""
+    else
+      """<button class="provider primary" type="submit" name="decision" value="merge">""" +
+        """<span class="label">${strings.mergeConfirm.html()}</span></button>"""
+  val cancel =
+    """<button class="provider" type="submit" name="decision" value="cancel">""" +
+      """<span class="label">${strings.mergeCancel.html()}</span></button>"""
+  return page(
+    locale,
+    strings.mergeTitle,
+    """<p class="lead">$question</p>$overCap""" +
+      """<form class="providers" method="post" action="/oauth/link/confirm">""" +
+      """<input type="hidden" name="confirmation" value="${confirmation.value.html()}">""" +
+      """$merge$cancel</form>""",
   )
 }
 
@@ -65,6 +117,17 @@ private fun page(locale: LoginLocale, title: String, body: String, error: Boolea
   </html>
   """
     .trimIndent()
+
+/**
+ * This template HTML-escaped, with each `{name}` replaced in one pass by its escaped value, so a
+ * value that holds a placeholder stays as it is.
+ */
+private fun String.fill(vararg values: Pair<String, String>): String {
+  val byName = values.toMap()
+  return Regex("""\{(\w+)}""").replace(html()) { match ->
+    byName[match.groupValues[1]]?.html() ?: match.value
+  }
+}
 
 private fun String.html(): String =
   buildString(length) {
@@ -107,5 +170,9 @@ private val STYLE =
   .label{display:flex;flex-direction:column;gap:2px}
   .label small{color:var(--ink3);font-weight:700;font-size:12px;line-height:1.3}
   .arrow{margin-left:auto;color:var(--ink3);font-size:20px}
+  button.provider{width:100%;font:inherit;font-weight:800;text-align:left;cursor:pointer}
+  .primary{background:var(--action);border-color:var(--action);color:var(--on-action)}
+  .primary:hover,.primary:focus-visible{background:var(--action);color:var(--on-action)}
+  .warn{color:var(--streak)}
   """
     .trimIndent()

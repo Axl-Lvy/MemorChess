@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.auth
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -48,6 +49,7 @@ class TestOidcSignInController {
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
       explorerTokenStore = explorerTokenStore,
+      linkClient = AccountLinkClient(httpClient(engine), issuer = "https://issuer.example"),
       redirectUri = "app.memorchess://oauth",
       clientId = "client-1",
       now = now,
@@ -304,5 +306,157 @@ class TestOidcSignInController {
 
     result shouldBe TokenResult.Failed.Terminal
     calls shouldBe 0
+  }
+
+  @Test
+  fun `markAccessTokenRejected makes accessToken refresh before expiry`() = runTest {
+    var refreshes = 0
+    val engine = MockEngine { _ ->
+      refreshes++
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok-new","refresh_token":"ref-2","expires_in":3600}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val now = Instant.parse("2026-01-01T00:00:00Z")
+    val tokenStore = OidcTokenStore(TestSettings())
+    tokenStore.save(AccessToken("tok-old"), RefreshToken("ref-1"), now + 3600.seconds, null)
+    val (controller, _) = controllerWith(engine, tokenStore = tokenStore, now = { now })
+
+    controller.markAccessTokenRejected()
+    val result = controller.accessToken()
+
+    result shouldBe TokenResult.Ok(AccessToken("tok-new"))
+    refreshes shouldBe 1
+  }
+
+  @Test
+  fun `markAccessTokenRejected while signed out keeps the device signed out`() = runTest {
+    val (controller, tokenStore) = controllerWith(successEngine())
+
+    controller.markAccessTokenRejected()
+
+    controller.accessToken() shouldBe TokenResult.SignedOut
+    tokenStore.getExpiresAt() shouldBe null
+  }
+
+  private val linkIdToken =
+    "eyJhbGciOiJub25lIn0." + "eyJzdWIiOiJ1c2VyLTEiLCJuYW1lIjoiTWFnbnVzRmFuIn0." + "sig"
+
+  /** The issuer of a link: a ticket from `/oauth/link`, then a token answer without refresh. */
+  private fun linkEngine(tokenBody: String, ticketStatus: HttpStatusCode = HttpStatusCode.OK) =
+    MockEngine { request ->
+      val ticket = request.url.encodedPath.endsWith("/oauth/link")
+      respond(
+        content = ByteReadChannel(if (ticket) """{"link_ticket":"t-1"}""" else tokenBody),
+        status = if (ticket) ticketStatus else HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+
+  private fun signedInStore(): OidcTokenStore =
+    OidcTokenStore(TestSettings()).apply {
+      save(
+        AccessToken("tok-mine"),
+        RefreshToken("ref-mine"),
+        Instant.parse("2026-01-01T01:00:00Z"),
+        Account("u1", "Ann"),
+      )
+    }
+
+  @Test
+  fun `linkSignIn keeps the current session`() = runTest {
+    var launched: String? = null
+    val tokenStore = signedInStore()
+    val engine =
+      linkEngine("""{"access_token":"tok-link","expires_in":3600,"id_token":"$linkIdToken"}""")
+    val (controller, _) =
+      controllerWith(
+        engine,
+        launch = { url, _, _ ->
+          launched = url
+          OAuthLaunchResult.Ok("code-abc")
+        },
+        tokenStore = tokenStore,
+      )
+
+    val result = controller.linkSignIn()
+
+    result shouldBe SignInResult.Success
+    launched!! shouldContain "link_ticket=t-1"
+    tokenStore.getAccessToken() shouldBe AccessToken("tok-mine")
+    tokenStore.getRefreshToken() shouldBe RefreshToken("ref-mine")
+    tokenStore.currentAccount.value shouldBe Account("u1", "Ann")
+  }
+
+  @Test
+  fun `a lichess link signs the explorer in`() = runTest {
+    val explorer = OAuthTokenStore(TestSettings())
+    val engine =
+      linkEngine(
+        """{"access_token":"tok-link","expires_in":3600,"id_token":"$linkIdToken","upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+      )
+    val (controller, _) =
+      controllerWith(engine, tokenStore = signedInStore(), explorerTokenStore = explorer)
+
+    controller.linkSignIn() shouldBe SignInResult.Success
+
+    explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
+  }
+
+  @Test
+  fun `linkSignIn fails without a ticket`() = runTest {
+    var launched = false
+    val engine = linkEngine("{}", ticketStatus = HttpStatusCode.InternalServerError)
+    val (controller, _) =
+      controllerWith(
+        engine,
+        launch = { _, _, _ ->
+          launched = true
+          OAuthLaunchResult.Ok("code-abc")
+        },
+        tokenStore = signedInStore(),
+      )
+
+    val result = controller.linkSignIn()
+
+    result.shouldBeInstanceOf<SignInResult.Failed>()
+    launched shouldBe false
+  }
+
+  @Test
+  fun `linkSignIn while signed out fails without launching`() = runTest {
+    var launched = false
+    val (controller, _) =
+      controllerWith(
+        linkEngine("{}"),
+        launch = { _, _, _ ->
+          launched = true
+          OAuthLaunchResult.Ok("code-abc")
+        },
+      )
+
+    controller.linkSignIn().shouldBeInstanceOf<SignInResult.Failed>()
+
+    launched shouldBe false
+  }
+
+  @Test
+  fun `a cancelled link keeps the session and reports cancelled`() = runTest {
+    val tokenStore = signedInStore()
+    val (controller, _) =
+      controllerWith(
+        linkEngine("{}"),
+        launch = { _, _, _ -> OAuthLaunchResult.Cancelled },
+        tokenStore = tokenStore,
+      )
+
+    controller.linkSignIn() shouldBe SignInResult.Cancelled
+
+    tokenStore.getAccessToken() shouldBe AccessToken("tok-mine")
   }
 }

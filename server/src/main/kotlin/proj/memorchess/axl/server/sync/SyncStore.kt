@@ -159,7 +159,20 @@ internal class SyncStore(
     checkQuota(userId, EDGE_QUOTA, edges, maxEdgesPerUser)
     checkQuota(userId, REPERTOIRE_QUOTA, repertoires, maxRepertoiresPerUser)
     checkQuota(userId, TAG_QUOTA, tags, maxTagsPerUser)
+    return applyRows(userId, UserRows(nodes, edges, settings, repertoires, tags))
+  }
 
+  /**
+   * Writes [rows] for [userId] under last write wins and returns the highest revision assigned
+   * ([Revision.ZERO] when nothing needed writing). Rows are sorted within each resource so
+   * concurrent writers lock in the same order.
+   */
+  private fun Connection.applyRows(userId: UserId, rows: UserRows): Revision {
+    val nodes = rows.nodes
+    val edges = rows.edges
+    val settings = rows.settings
+    val repertoires = rows.repertoires
+    val tags = rows.tags
     val positionIds = resolvePositionIds(nodes.map { it.positionKey })
     // A tag carries its move, so its edge is interned like an edge row's.
     val allEdgeIds =
@@ -186,6 +199,76 @@ internal class SyncStore(
         }
     return revisions.maxOrNull() ?: Revision.ZERO
   }
+
+  /** The live positions, moves and repertoires of [userId]. */
+  internal suspend fun liveCounts(userId: UserId): LiveCounts = inTransaction { connection ->
+    LiveCounts(
+      positions = connection.countLiveRows("user_node", userId),
+      moves = connection.countLiveRows("user_edge", userId),
+      repertoires = connection.countLiveRows("user_repertoire", userId),
+    )
+  }
+
+  /** Whether [mergeInto] would keep [target] within every per user cap. */
+  internal suspend fun mergeFits(source: UserId, target: UserId): Boolean =
+    inTransaction { connection ->
+      try {
+        connection.checkMergeQuota(target, connection.allRowsOf(source))
+        true
+      } catch (_: QuotaExceededException) {
+        false
+      }
+    }
+
+  /**
+   * Writes every synced row of [source], tombstones included, into [target] under last write wins,
+   * then deletes everything [source] owned and the erase cutoffs of both. Runs in the caller's
+   * transaction on [connection].
+   *
+   * Both cutoffs go: a device of [source] registers under [target] as a new device, and the
+   * target's cutoff would turn the rows it pushes again into tombstones.
+   *
+   * @throws QuotaExceededException the merged rows would push [target] past a cap.
+   */
+  internal fun mergeInto(connection: Connection, source: UserId, target: UserId) {
+    // Ascending order, so two merges of the same pair cannot deadlock.
+    listOf(source, target).sortedBy { it.value }.forEach { connection.acquireUserLock(it) }
+    val rows = connection.allRowsOf(source)
+    connection.checkMergeQuota(target, rows)
+    connection.applyRows(target, rows)
+    connection.deleteUserRows(source)
+    connection.prepareStatement("DELETE FROM sync_erase_cutoff WHERE user_id = ?").use {
+      it.setString(1, target.value)
+      it.executeUpdate()
+    }
+  }
+
+  private fun Connection.allRowsOf(userId: UserId): UserRows =
+    UserRows(
+      nodes = pullNodes(userId, Revision.ZERO, Int.MAX_VALUE).map { it.second },
+      edges = pullEdges(userId, Revision.ZERO, Int.MAX_VALUE).map { it.second },
+      settings = pullSettings(userId, Revision.ZERO, Int.MAX_VALUE).map { it.second },
+      repertoires = pullRepertoires(userId, Revision.ZERO, Int.MAX_VALUE).map { it.second },
+      tags = pullTags(userId, Revision.ZERO, Int.MAX_VALUE).map { it.second },
+    )
+
+  /** @throws QuotaExceededException [rows] would push [userId] past some cap. */
+  private fun Connection.checkMergeQuota(userId: UserId, rows: UserRows) {
+    checkQuota(userId, NODE_QUOTA, rows.nodes, maxNodesPerUser)
+    checkQuota(userId, EDGE_QUOTA, rows.edges, maxEdgesPerUser)
+    checkQuota(userId, REPERTOIRE_QUOTA, rows.repertoires, maxRepertoiresPerUser)
+    checkQuota(userId, TAG_QUOTA, rows.tags, maxTagsPerUser)
+  }
+
+  private fun Connection.countLiveRows(table: String, userId: UserId): Int =
+    prepareStatement("SELECT count(*) FROM $table WHERE user_id = ? AND NOT is_deleted").use {
+      statement ->
+      statement.setString(1, userId.value)
+      statement.executeQuery().use { rows ->
+        rows.next()
+        rows.getInt(1)
+      }
+    }
 
   /**
    * Runs [block] in one transaction on a pooled connection, committing on success and rolling back
@@ -752,12 +835,14 @@ internal class SyncStore(
    * the account can be resurrected.
    */
   internal suspend fun deleteUser(userId: UserId) {
-    inTransaction { connection ->
-      for (table in PER_USER_TABLES + "sync_device" + "sync_gc_floor" + "sync_erase_cutoff") {
-        connection.prepareStatement("DELETE FROM $table WHERE user_id = ?").use { statement ->
-          statement.setString(1, userId.value)
-          statement.executeUpdate()
-        }
+    inTransaction { connection -> connection.deleteUserRows(userId) }
+  }
+
+  private fun Connection.deleteUserRows(userId: UserId) {
+    for (table in PER_USER_TABLES + "sync_device" + "sync_gc_floor" + "sync_erase_cutoff") {
+      prepareStatement("DELETE FROM $table WHERE user_id = ?").use { statement ->
+        statement.setString(1, userId.value)
+        statement.executeUpdate()
       }
     }
   }
@@ -1086,6 +1171,18 @@ internal class SyncStore(
     }
   }
 }
+
+/** The live positions, moves and repertoires of one account. */
+internal data class LiveCounts(val positions: Int, val moves: Int, val repertoires: Int)
+
+/** One account's rows of every synced resource. */
+private class UserRows(
+  val nodes: List<NodeSyncRow>,
+  val edges: List<EdgeSyncRow>,
+  val settings: List<SettingSyncRow>,
+  val repertoires: List<RepertoireSyncRow>,
+  val tags: List<EdgeRepertoireTagSyncRow>,
+)
 
 /** Refused when a batch would push some resource past its per user cap. Nothing is stored. */
 internal class QuotaExceededException(message: String) : Exception(message)

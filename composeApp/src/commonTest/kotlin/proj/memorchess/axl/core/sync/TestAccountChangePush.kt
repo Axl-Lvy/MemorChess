@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.auth.Account
+import proj.memorchess.axl.core.auth.AccountLinkClient
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.OAuthLaunchResult
 import proj.memorchess.axl.core.auth.OAuthTokenStore
@@ -63,6 +64,10 @@ private class SignedInAuthProvider(account: Account?) : AuthProvider {
   override fun signOut() = error("not used")
 
   override suspend fun accessToken(): TokenResult = TokenResult.Ok(AccessToken("tok"))
+
+  override fun markAccessTokenRejected() = Unit
+
+  override suspend fun linkSignIn(): SignInResult = error("not used")
 }
 
 /** A sync server that accepts everything and records the register and push requests. */
@@ -305,6 +310,8 @@ class TestAccountChangePush {
             ),
           tokenStore = tokenStore,
           explorerTokenStore = OAuthTokenStore(TestSettings()),
+          linkClient =
+            AccountLinkClient(HttpClient(MockEngine { error("not used") }), "https://sync.example"),
           redirectUri = "app.memorchess://oauth",
           clientId = "memorchess-android",
           now = { now },

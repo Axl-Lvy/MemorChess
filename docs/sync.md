@@ -154,3 +154,39 @@ sequenceDiagram
 - `/.well-known/openid-configuration` publishes the endpoints.
 
 The server also caps how many nodes, edges, repertoires and tags one user can own, and refuses a push that would exceed a cap.
+
+### Account linking
+
+A signed-in player can add another login to their account, for example a Lichess login with another email than their Google login. All the logins then open the same account.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Issuer as Sync server (issuer)
+    participant Up as Lichess / Google / GitHub
+
+    App->>Issuer: POST /oauth/link (bearer)
+    Issuer-->>App: link_ticket
+    App->>Issuer: GET /oauth/authorize (..., link_ticket)
+    Issuer-->>Up: the usual upstream leg
+    Up-->>Issuer: GET /oauth/callback/{provider}
+    alt the login belongs to another account
+        Issuer-->>App: confirm page
+        App->>Issuer: POST /oauth/link/confirm (merge or cancel)
+    end
+    Issuer-->>App: redirect_uri?code=...&state=...
+    App->>Issuer: POST /oauth/token (code, code_verifier)
+    Note over Issuer: attach the login, merge the other account
+    Issuer-->>App: access token, ID token, no refresh token
+```
+
+- `POST /oauth/link` gives a link ticket to the holder of a valid access token. The ticket is single use and expires after 10 minutes. `GET /oauth/sign-ins` lists the logins of the caller's account.
+- The authorize request redeems the ticket. A used, expired or unknown ticket gives the error page. The sign-in then remembers the account it links to.
+- At the callback, the issuer records a pending link. A login that no account owns, or that the account already owns, gets its code at once. A login of another account shows a confirm page first. The page names the receiving account and what the other account holds. When the two accounts together are over a cap, the page offers only cancel. Cancel sends `error=access_denied` back to the app.
+- Nothing changes before the app redeems the code. A link that a third party starts cannot change an account, because only the app that holds the PKCE verifier can redeem the code.
+- When the app redeems the code, [`AccountLinker`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/link/AccountLinker.kt) does everything in one transaction. It merges the other account's synced rows into the receiving account under the usual [conflict rule](#who-wins-a-conflict), moves its published repertoires and its logins, and revokes its refresh tokens. A merge over a cap, a link for another account, an expired link, or a login that changed owner since the callback answers `invalid_grant` and changes nothing.
+- The merge deletes the erase cutoffs of both accounts. A device of the receiving account then downloads the merged rows on its next pull.
+- The merged account keeps its row, with `merged_into` set. Its access tokens get 401, so its devices refresh, fail, and sign out.
+- The token answer of a link has no refresh token. The app keeps the session it linked from and takes only the Lichess token, when the new login is a Lichess login.
+- In the app, Settings lists the logins of the account and has a "Link another sign-in" button. [`AccountLinkClient`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/auth/AccountLinkClient.kt) gets the ticket and the list. `AuthProvider.linkSignIn` runs the sign-in with the ticket and never saves the tokens of the answer. On the web, the pending redirect record keeps the purpose `LINK`, so the exchange after the reload keeps the stored session too. A successful link starts a sync, which downloads the merged rows.
+- When the server refuses an access token, the sync cycle marks it rejected. The next cycle refreshes it first. A merged account's refresh tokens are revoked, so that refresh fails and the device signs out.

@@ -40,6 +40,7 @@ class TestOidcRedirectSignInController {
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
         explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = OidcTokenStore(TestSettings()),
+        linkClient = AccountLinkClient(httpClient(), issuer = "https://issuer.example"),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
       )
@@ -48,6 +49,7 @@ class TestOidcRedirectSignInController {
         delegate = delegate,
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
         pendingStore = pendingStore,
+        linkClient = AccountLinkClient(httpClient(), issuer = "https://issuer.example"),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
         navigate = { navigatedTo.complete(it) },
@@ -82,6 +84,7 @@ class TestOidcRedirectSignInController {
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
         explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = tokenStore,
+        linkClient = AccountLinkClient(httpClient(), issuer = "https://issuer.example"),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
       )
@@ -90,6 +93,7 @@ class TestOidcRedirectSignInController {
         delegate = delegate,
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
         pendingStore = PendingOidcRedirectStore(TestSettings()),
+        linkClient = AccountLinkClient(httpClient(), issuer = "https://issuer.example"),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
         navigate = {},
@@ -99,5 +103,63 @@ class TestOidcRedirectSignInController {
     controller.signOut()
 
     tokenStore.getAccessToken() shouldBe null
+  }
+
+  @Test
+  fun `a redirect link saves its purpose`() = runTest {
+    val pendingStore = PendingOidcRedirectStore(TestSettings())
+    val navigatedTo = CompletableDeferred<String>()
+    val ticketClient =
+      HttpClient(
+        MockEngine {
+          respond(
+            content = """{"link_ticket":"t-1"}""",
+            status = HttpStatusCode.OK,
+            headers = io.ktor.http.headersOf("Content-Type", "application/json"),
+          )
+        },
+      ) {
+        install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+      }
+    val tokenStore = OidcTokenStore(TestSettings())
+    tokenStore.save(
+      AccessToken("tok-1"),
+      RefreshToken("ref-1"),
+      Instant.parse("2100-01-01T00:00:00Z"),
+      Account("u1", null),
+    )
+    val linkClient = AccountLinkClient(ticketClient, issuer = "https://issuer.example")
+    val delegate =
+      OidcSignInController(
+        launch = { _, _, _ -> error("popup launch must never be called on wasmJs") },
+        oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
+        tokenStore = tokenStore,
+        linkClient = linkClient,
+        redirectUri = "https://app.example/sync-oauth-callback",
+        clientId = "client-1",
+      )
+    val controller =
+      OidcRedirectSignInController(
+        delegate = delegate,
+        oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        pendingStore = pendingStore,
+        linkClient = linkClient,
+        redirectUri = "https://app.example/sync-oauth-callback",
+        clientId = "client-1",
+        navigate = { navigatedTo.complete(it) },
+        currentHash = { "#settings" },
+      )
+
+    val job = launch { controller.linkSignIn() }
+    val url =
+      withContext(Dispatchers.Default.limitedParallelism(1)) {
+        withTimeout(5.seconds) { navigatedTo.await() }
+      }
+
+    url shouldContain "link_ticket=t-1"
+    pendingStore.load()!!.purpose shouldBe OidcRedirectPurpose.LINK
+    tokenStore.getAccessToken() shouldBe AccessToken("tok-1")
+    job.cancel()
   }
 }
