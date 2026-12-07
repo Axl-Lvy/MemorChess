@@ -237,6 +237,8 @@ The tables fall into three groups.
 
 Three more tables hold sync bookkeeping: `sync_device` (one row per device, with the revisions it was served and acknowledged), `sync_gc_floor` and `sync_erase_cutoff`. [Sync](sync.md) explains them.
 
+Five tables hold sign-in state. `app_user` holds one row per account. Its `id` is the `sub` of every token the server signs, and every `user_id` above holds that value. `user_identity` holds one row per upstream login (Lichess, Google or GitHub), keyed by `(provider, upstream_id)`. Logins with the same verified email share a user. `oauth_pending_login`, `oauth_authorization_code` and `oauth_refresh_token` hold the state of the sign-in flow, each keyed by the SHA-256 of its secret. `oauth_authorization_code.shared_upstream_token` holds the Lichess access token in clear until the app redeems the code or the nightly job deletes the expired code. [Sync](sync.md#authentication) explains the flow.
+
 ## How the stores line up
 
 | Concept | Room / IndexedDB | Server | Synced |

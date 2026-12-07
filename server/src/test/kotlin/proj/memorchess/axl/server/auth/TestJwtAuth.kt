@@ -15,13 +15,11 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
-import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.hours
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
-import proj.memorchess.axl.server.ServerConfig
 
 class TestJwtAuth {
 
@@ -30,16 +28,7 @@ class TestJwtAuth {
   /** A second keypair published under the same kid, so only the signature can tell them apart. */
   private val impostor = TestSigningKey("kid-1")
 
-  private val config =
-    ServerConfig(
-      port = 0,
-      jdbcUrl = "unused",
-      dbUser = "unused",
-      dbPassword = "unused",
-      jwtIssuer = TEST_ISSUER,
-      jwtAudience = TEST_AUDIENCE,
-      jwksUrl = URI("https://issuer.test/jwks.json"),
-    )
+  private val config = testServerConfig()
 
   /** Mounts one authenticated route that echoes the caller id. */
   private fun Application.echoCaller(provider: com.auth0.jwk.JwkProvider) {

@@ -11,7 +11,6 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
-import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.test_util.TestSettings
@@ -130,15 +129,44 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      now = { Instant.parse("2026-01-01T00:00:00Z") },
       onSignedIn = { signedInCalls++ },
     )
 
     tokenStore.getAccessToken() shouldBe AccessToken("tok-xyz")
     signedInCalls shouldBe 1
+  }
+
+  @Test
+  fun `a lichess redirect sign-in also signs in the explorer`() = runTest {
+    val idToken =
+      "eyJhbGciOiJub25lIn0." + "eyJzdWIiOiJ1c2VyLTEiLCJuYW1lIjoiTWFnbnVzRmFuIn0." + "sig"
+    val engine = MockEngine { _ ->
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok","expires_in":3600,"id_token":"$idToken","upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val explorer = OAuthTokenStore(TestSettings())
+
+    exchangeOidcRedirectCode(
+      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+      tokenStore = OidcTokenStore(TestSettings()),
+      explorerTokenStore = explorer,
+      clientId = "client-1",
+      redirectUri = "https://app.example/sync-oauth-callback",
+      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      onSignedIn = {},
+    )
+
+    explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
   }
 
   @Test
@@ -150,6 +178,7 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
@@ -171,6 +200,7 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),

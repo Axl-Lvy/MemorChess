@@ -44,6 +44,9 @@ dependencies {
   implementation(libs.ktor.server.auth)
   implementation(libs.ktor.server.auth.jwt)
   implementation(libs.ktor.serialization.kotlinx.json)
+  // The issuer calls the sign-in upstreams (Lichess, Google, GitHub) with this client.
+  implementation(libs.ktor.client.core)
+  implementation(libs.ktor.client.cio)
   // :shared declares kotlinx.serialization as implementation, so it is not on this module's
   // compile classpath transitively, and SYNC_JSON is a Json in this module's signatures.
   implementation(libs.kotlinx.serialization.json)
@@ -65,6 +68,7 @@ dependencies {
   testImplementation(projects.testPositions)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.ktor.server.test.host)
+  testImplementation(libs.ktor.client.mock)
   // The test HTTP client needs its own ContentNegotiation to decode responses; the server side
   // declaration above does not put it on the client's classpath.
   testImplementation(libs.ktor.client.content.negotiation)

@@ -80,22 +80,24 @@ flowchart LR
     end
 
     Lichess["Lichess\nopening explorer API"]
-    Oidc["OIDC provider\n(Logto)"]
+    Oidc["Sign-in issuer\n(sync server)"]
+    Upstreams["Lichess, Google, GitHub\nsign-in"]
     Server["Sync server (Ktor)\n/v1/sync, /v1/me, /v1/repertoire"]
     Postgres[("Postgres\nsync rows, published repertoires")]
 
     Client -- "explore moves" --> Lichess
     Client -- "sign in, get a JWT" --> Oidc
     Client -- "JWT authenticated sync" --> Server
-    Server -- "verify JWT (JWKS)" --> Oidc
+    Oidc -- "who is this user" --> Upstreams
     Server --> Postgres
 ```
 
 - The **client** holds the source of truth locally (Room on Android/desktop/iOS, IndexedDB on
   web) and can be used without any account.
-- Signing in with the **OIDC provider** gets the client a JWT, which the **sync server** verifies
-  against the issuer's JWKS before accepting a sync batch. Signing in with Lichess is a separate,
-  optional flow used only to query Lichess's opening explorer, not for sync.
+- The **sync server** is also its own OpenID Connect issuer. The user signs in with Lichess,
+  Google or GitHub, and the issuer gives the client a JWT that the sync server verifies with its
+  own key before it accepts a sync batch. Signing in with Lichess for the opening explorer is a
+  separate, optional flow, not for sync.
 - The server stores everything in **Postgres**: sync rows, and the published repertoires as move
   lists sharing the same position and move tables. A published version never changes, so its
   moves are served with an immutable cache header.

@@ -34,6 +34,8 @@ import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
 import proj.memorchess.axl.server.auth.Caller
 import proj.memorchess.axl.server.auth.installJwtAuth
+import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
+import proj.memorchess.axl.server.auth.issuer.issuerModule
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.routes.repertoireModule
 import proj.memorchess.axl.server.routes.syncRoutes
@@ -62,12 +64,14 @@ internal data class RateLimitTier(val limit: Int, val refillPeriod: Duration)
  * @property publicRead Anonymous reads, keyed by caller IP.
  * @property admin The moderation route, keyed by caller IP. It has no credential of its own, so
  *   this budget only slows whoever reaches it.
+ * @property oauth The sign-in legs and the token endpoint, keyed by caller IP.
  */
 internal data class RateLimitTiers(
   val syncWrite: RateLimitTier,
   val syncRead: RateLimitTier,
   val publicRead: RateLimitTier,
   val admin: RateLimitTier,
+  val oauth: RateLimitTier,
 )
 
 /** The budgets every production deployment enforces. */
@@ -77,12 +81,14 @@ internal val PRODUCTION_RATE_LIMITS =
     syncRead = RateLimitTier(300, 1.minutes),
     publicRead = RateLimitTier(300, 1.minutes),
     admin = RateLimitTier(30, 1.minutes),
+    oauth = RateLimitTier(30, 1.minutes),
   )
 
 internal val RATE_LIMIT_SYNC_WRITE = RateLimitName("sync-write")
 internal val RATE_LIMIT_SYNC_READ = RateLimitName("sync-read")
 internal val RATE_LIMIT_PUBLIC_READ = RateLimitName("public-read")
 internal val RATE_LIMIT_ADMIN = RateLimitName("admin")
+internal val RATE_LIMIT_OAUTH = RateLimitName("oauth")
 
 /**
  * Assembles the server: plugins, error mapping, probes and routes.
@@ -123,7 +129,8 @@ internal fun Application.syncModule(
 }
 
 /**
- * Mounts every module a deployment answers requests with: sync, then the repertoire catalog.
+ * Mounts every module a deployment answers requests with: sync, the sign-in issuer, then the
+ * repertoire catalog.
  *
  * @param clock Source of server time, substituted in tests that pin the skew boundary.
  * @param rateLimits The request budgets to enforce, substituted in tests that need to exhaust one.
@@ -131,15 +138,19 @@ internal fun Application.syncModule(
 internal fun Application.serverModules(
   config: ServerConfig,
   jwkProvider: JwkProvider,
-  syncStore: SyncStore,
-  repertoireStore: RepertoireStore,
+  stores: ServerStores,
   readiness: suspend () -> Boolean,
   clock: () -> Instant,
   rateLimits: RateLimitTiers,
+  issuer: IssuerDependencies,
 ) {
-  syncModule(config, jwkProvider, syncStore, readiness, clock, rateLimits)
-  repertoireModule(repertoireStore, clock, rateLimits)
+  syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits)
+  issuerModule(config, issuer)
+  repertoireModule(stores.repertoires, clock, rateLimits)
 }
+
+/** The stores behind the sync API and the repertoire catalog. */
+internal class ServerStores(val sync: SyncStore, val repertoires: RepertoireStore)
 
 /**
  * Installs the named rate limit tiers if not already installed.
@@ -164,6 +175,10 @@ internal fun Application.installRateLimiting(tiers: RateLimitTiers = PRODUCTION_
     }
     register(RATE_LIMIT_ADMIN) {
       rateLimiter(limit = tiers.admin.limit, refillPeriod = tiers.admin.refillPeriod)
+      requestKey { call -> call.clientIp() }
+    }
+    register(RATE_LIMIT_OAUTH) {
+      rateLimiter(limit = tiers.oauth.limit, refillPeriod = tiers.oauth.refillPeriod)
       requestKey { call -> call.clientIp() }
     }
   }

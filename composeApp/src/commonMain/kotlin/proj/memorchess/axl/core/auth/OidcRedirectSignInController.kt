@@ -16,7 +16,6 @@ internal class OidcRedirectSignInController(
   private val pendingStore: PendingOidcRedirectStore,
   private val redirectUri: String,
   private val clientId: String,
-  private val audience: String,
   private val navigate: (String) -> Unit,
   private val currentHash: () -> String,
 ) : AuthProvider by delegate {
@@ -32,7 +31,6 @@ internal class OidcRedirectSignInController(
         redirectUri = redirectUri,
         codeChallenge = pkce.challenge,
         state = state,
-        audience = audience,
       )
     navigate(authorizationUrl)
     awaitCancellation()

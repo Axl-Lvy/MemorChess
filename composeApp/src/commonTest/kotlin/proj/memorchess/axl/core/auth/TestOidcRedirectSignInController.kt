@@ -38,6 +38,7 @@ class TestOidcRedirectSignInController {
       OidcSignInController(
         launch = { _, _, _ -> error("popup launch must never be called on wasmJs") },
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = OidcTokenStore(TestSettings()),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
@@ -49,7 +50,6 @@ class TestOidcRedirectSignInController {
         pendingStore = pendingStore,
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
-        audience = "https://api.example",
         navigate = { navigatedTo.complete(it) },
         currentHash = { "#settings" },
       )
@@ -60,7 +60,7 @@ class TestOidcRedirectSignInController {
         withTimeout(5.seconds) { navigatedTo.await() }
       }
 
-    url shouldContain "https://issuer.example/auth"
+    url shouldContain "https://issuer.example/oauth/authorize"
     val pending = pendingStore.load()
     pending shouldNotBe null
     pending!!.returnHash shouldBe "#settings"
@@ -80,6 +80,7 @@ class TestOidcRedirectSignInController {
       OidcSignInController(
         launch = { _, _, _ -> error("must not be called") },
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = tokenStore,
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
@@ -91,7 +92,6 @@ class TestOidcRedirectSignInController {
         pendingStore = PendingOidcRedirectStore(TestSettings()),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
-        audience = "https://api.example",
         navigate = {},
         currentHash = { "" },
       )

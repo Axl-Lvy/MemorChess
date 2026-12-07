@@ -22,6 +22,11 @@ internal class TestSchema {
         "repertoire_version",
         "repertoire_edge",
         "sync_erase_cutoff",
+        "app_user",
+        "user_identity",
+        "oauth_pending_login",
+        "oauth_authorization_code",
+        "oauth_refresh_token",
       )
   }
 
@@ -43,7 +48,7 @@ internal class TestSchema {
 
     migrateSchema(PostgresTestDb.dataSource())
 
-    PostgresTestDb.dataSource().history() shouldBe listOf("1" to "SQL", "2" to "SQL")
+    PostgresTestDb.dataSource().history() shouldBe listOf("1" to "SQL", "2" to "SQL", "3" to "SQL")
   }
 
   @Test
@@ -53,7 +58,7 @@ internal class TestSchema {
 
       migrateSchema(legacy)
 
-      legacy.history() shouldBe listOf("1" to "BASELINE", "2" to "SQL")
+      legacy.history() shouldBe listOf("1" to "BASELINE", "2" to "SQL", "3" to "SQL")
       legacy.tables() shouldContainAll listOf("position", "user_node", "sync_erase_cutoff")
     }
   }
@@ -70,7 +75,8 @@ internal class TestSchema {
         .load()
         .migrate()
 
-      legacy.history() shouldBe listOf("1" to "BASELINE", "2" to "SQL", "999" to "SQL")
+      legacy.history() shouldBe
+        listOf("1" to "BASELINE", "2" to "SQL", "3" to "SQL", "999" to "SQL")
     }
   }
 

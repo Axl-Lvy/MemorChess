@@ -10,13 +10,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import proj.memorchess.axl.server.auth.issuer.GrantStore
 import proj.memorchess.axl.server.sync.SyncStore
 
 /**
- * Runs nightly tombstone collection at 05:00 UTC. Kept out of [syncModule] so route tests do not
- * start a background job.
+ * Runs nightly tombstone collection and the purge of expired sign-in grants at 05:00 UTC. Kept out
+ * of [syncModule] so route tests do not start a background job.
  */
-internal fun Application.schedulingModule(store: SyncStore) {
+internal fun Application.schedulingModule(store: SyncStore, grants: GrantStore) {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   monitor.subscribe(ApplicationStopping) { scope.cancel() }
   scope.launch {
@@ -30,6 +31,14 @@ internal fun Application.schedulingModule(store: SyncStore) {
         throw e
       } catch (e: Exception) {
         logger.error("Nightly tombstone collection failed, retrying at the next run", e)
+      }
+      // Separate from the collection above, so one failure does not skip the other.
+      try {
+        grants.purgeExpired()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        logger.error("Nightly purge of expired sign-in grants failed, retrying at the next run", e)
       }
     }
   }

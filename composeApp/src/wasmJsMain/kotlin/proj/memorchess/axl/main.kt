@@ -12,6 +12,7 @@ import kotlinx.browser.window
 import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
 import org.koin.dsl.koinConfiguration
+import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.auth.OidcClient
 import proj.memorchess.axl.core.auth.OidcRedirectDecision
 import proj.memorchess.axl.core.auth.OidcTokenStore
@@ -58,11 +59,13 @@ fun main() {
       if (pendingExchange != null) {
         val oidcClient = koinInject<OidcClient>()
         val tokenStore = koinInject<OidcTokenStore>()
+        val explorerTokenStore = koinInject<OAuthTokenStore>()
         val syncEngine = koinInject<SyncEngine>()
         LaunchedEffect(Unit) {
           exchangeOidcRedirectCode(
             oidcClient = oidcClient,
             tokenStore = tokenStore,
+            explorerTokenStore = explorerTokenStore,
             clientId = SYNC_CLIENT_ID,
             redirectUri = SYNC_REDIRECT_URI,
             exchange = pendingExchange,

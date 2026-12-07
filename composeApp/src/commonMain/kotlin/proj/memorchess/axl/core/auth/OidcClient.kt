@@ -23,15 +23,13 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
     redirectUri: String,
     codeChallenge: String,
     state: String,
-    audience: String = SYNC_AUDIENCE,
   ): String =
-    "$issuer/auth?response_type=code" +
+    "$issuer/oauth/authorize?response_type=code" +
       "&client_id=${clientId.encode()}" +
       "&redirect_uri=${redirectUri.encode()}" +
       "&code_challenge_method=S256" +
       "&code_challenge=${codeChallenge.encode()}" +
       "&scope=${"openid offline_access profile".encode()}" +
-      "&resource=${audience.encode()}" +
       "&state=${state.encode()}"
 
   /** Exchanges the authorization [code] for a token set, proving possession with [codeVerifier]. */
@@ -40,7 +38,6 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
     redirectUri: String,
     code: String,
     codeVerifier: String,
-    audience: String = SYNC_AUDIENCE,
   ): OidcTokenExchangeResult =
     tokenRequest(
       Parameters.build {
@@ -49,29 +46,23 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
         append("redirect_uri", redirectUri)
         append("client_id", clientId)
         append("code_verifier", codeVerifier)
-        append("resource", audience)
       },
     )
 
   /** Exchanges [refreshToken] for a new token set. The returned refresh token replaces it. */
-  suspend fun refresh(
-    clientId: String,
-    refreshToken: RefreshToken,
-    audience: String = SYNC_AUDIENCE,
-  ): OidcTokenExchangeResult =
+  suspend fun refresh(clientId: String, refreshToken: RefreshToken): OidcTokenExchangeResult =
     tokenRequest(
       Parameters.build {
         append("grant_type", "refresh_token")
         append("refresh_token", refreshToken.value)
         append("client_id", clientId)
-        append("resource", audience)
       },
     )
 
   private suspend fun tokenRequest(parameters: Parameters): OidcTokenExchangeResult {
     return try {
       val response: HttpResponse =
-        httpClient.submitForm(url = "$issuer/token", formParameters = parameters)
+        httpClient.submitForm(url = "$issuer/oauth/token", formParameters = parameters)
       when {
         response.status.isSuccess() -> {
           val payload: OidcTokenResponse = response.body()
@@ -80,6 +71,10 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
             refreshToken = payload.refreshToken?.let(::RefreshToken),
             expiresInSeconds = payload.expiresIn,
             account = payload.idToken?.let(::decodeIdToken),
+            lichessToken =
+              payload.upstreamAccessToken
+                ?.takeIf { payload.upstreamProvider == LICHESS_UPSTREAM }
+                ?.let(::LichessToken),
           )
         }
         response.status == HttpStatusCode.BadRequest -> {
@@ -102,13 +97,24 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
 
 /** Outcome of [OidcClient.exchangeCode] and [OidcClient.refresh]. */
 sealed class OidcTokenExchangeResult {
-  /** Exchange succeeded. [refreshToken] is `null` only if the request did not ask for one. */
+  /**
+   * Exchange succeeded. [refreshToken] is `null` only if the request did not ask for one.
+   * [lichessToken] is set only by a code exchange after a Lichess sign-in, for the opening
+   * explorer.
+   */
   data class Ok(
     val accessToken: AccessToken,
     val refreshToken: RefreshToken?,
     val expiresInSeconds: Long,
     val account: Account?,
-  ) : OidcTokenExchangeResult()
+    val lichessToken: LichessToken? = null,
+  ) : OidcTokenExchangeResult() {
+
+    /** Signs the opening explorer in with [lichessToken], when the issuer shared one. */
+    fun shareLichessSignIn(explorerTokenStore: OAuthTokenStore) {
+      lichessToken?.let { explorerTokenStore.save(it, username = account?.name) }
+    }
+  }
 
   /** The issuer rejected the request itself (HTTP 400, e.g. an invalid or expired grant). */
   data object Rejected : OidcTokenExchangeResult()
@@ -123,7 +129,12 @@ private data class OidcTokenResponse(
   @SerialName("refresh_token") val refreshToken: String? = null,
   @SerialName("expires_in") val expiresIn: Long,
   @SerialName("id_token") val idToken: String? = null,
+  @SerialName("upstream_access_token") val upstreamAccessToken: String? = null,
+  @SerialName("upstream_provider") val upstreamProvider: String? = null,
 )
+
+/** The issuer's name for Lichess in `upstream_provider`. */
+private const val LICHESS_UPSTREAM = "lichess"
 
 @Serializable private data class IdTokenPayload(val sub: String, val name: String? = null)
 

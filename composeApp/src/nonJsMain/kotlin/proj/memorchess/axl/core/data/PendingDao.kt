@@ -6,8 +6,8 @@ import androidx.room.Transaction
 
 /**
  * DAO that reads and clears the five pending tables of the sync outbox. The node, move, repertoire,
- * and tag marks live in [NodeEntityDao] and [RepertoireDao], so they share a transaction with the
- * row they name.
+ * and tag marks of one write live in [NodeEntityDao] and [RepertoireDao], so they share a
+ * transaction with the row they name. [markAllLivePending] marks every live row at once.
  */
 @Dao
 interface PendingDao {
@@ -18,6 +18,46 @@ interface PendingDao {
       "ON CONFLICT(settingKey) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
   )
   suspend fun markSettingPending(settingKey: String, deviceSeq: Long)
+
+  /** Queues every live node, manual hold, repertoire and tag at [deviceSeq], in one transaction. */
+  @Transaction
+  suspend fun markAllLivePending(deviceSeq: Long) {
+    markLiveNodesPending(deviceSeq)
+    markLiveHoldsPending(deviceSeq)
+    markLiveRepertoiresPending(deviceSeq)
+    markLiveTagsPending(deviceSeq)
+  }
+
+  // SQLite needs the WHERE clause to parse an upsert whose rows come from a SELECT.
+  @Query(
+    "INSERT INTO PendingNodeEntity (positionKey, deviceSeq) " +
+      "SELECT positionKey, :deviceSeq FROM NodeEntity WHERE isDeleted IS FALSE " +
+      "ON CONFLICT(positionKey) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+  )
+  suspend fun markLiveNodesPending(deviceSeq: Long)
+
+  @Query(
+    "INSERT INTO PendingMoveEntity (origin, destination, deviceSeq) " +
+      "SELECT origin, destination, :deviceSeq FROM ManualHoldEntity WHERE isDeleted IS FALSE " +
+      "ON CONFLICT(origin, destination) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+  )
+  suspend fun markLiveHoldsPending(deviceSeq: Long)
+
+  @Query(
+    "INSERT INTO PendingRepertoireEntity (repertoireId, deviceSeq) " +
+      "SELECT repertoireId, :deviceSeq FROM RepertoireEntity WHERE isDeleted IS FALSE " +
+      "ON CONFLICT(repertoireId) DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+  )
+  suspend fun markLiveRepertoiresPending(deviceSeq: Long)
+
+  @Query(
+    "INSERT INTO PendingTagEntity (origin, destination, repertoireId, deviceSeq) " +
+      "SELECT origin, destination, repertoireId, :deviceSeq FROM EdgeRepertoireTagEntity " +
+      "WHERE isDeleted IS FALSE " +
+      "ON CONFLICT(origin, destination, repertoireId) " +
+      "DO UPDATE SET deviceSeq = MAX(deviceSeq, excluded.deviceSeq)",
+  )
+  suspend fun markLiveTagsPending(deviceSeq: Long)
 
   /** Every node awaiting push. */
   @Query("SELECT * FROM PendingNodeEntity") suspend fun pendingNodes(): List<PendingNodeEntity>

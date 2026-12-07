@@ -195,6 +195,10 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
       ),
     )
 
+  override suspend fun markAllLiveDirty(deviceSeq: DeviceSeq) {
+    database.getPendingDao().markAllLivePending(deviceSeq.value)
+  }
+
   override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) {
     val seq = deviceSeq.value
     when (key) {

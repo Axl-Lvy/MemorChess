@@ -18,7 +18,6 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation as ServerContentNegotiation
 import io.ktor.server.testing.testApplication
-import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -31,13 +30,11 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireMoveList
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
-import proj.memorchess.axl.server.ServerConfig
-import proj.memorchess.axl.server.auth.TEST_AUDIENCE
-import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.auth.installJwtAuth
+import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.PublishOutcome
 import proj.memorchess.axl.server.repertoire.RepertoireCatalogPage
@@ -53,16 +50,7 @@ class TestRepertoireRoutes {
 
   private val key = TestSigningKey("kid-1")
 
-  private val jwtConfig =
-    ServerConfig(
-      port = 0,
-      jdbcUrl = "unused",
-      dbUser = "unused",
-      dbPassword = "unused",
-      jwtIssuer = TEST_ISSUER,
-      jwtAudience = TEST_AUDIENCE,
-      jwksUrl = URI("https://issuer.test/jwks.json"),
-    )
+  private val jwtConfig = testServerConfig()
 
   private fun newId(): String = java.util.UUID.randomUUID().toString()
 

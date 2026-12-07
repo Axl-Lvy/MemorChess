@@ -130,6 +130,12 @@ interface DatabaseQueryManager {
   /** Queues [key] for the next sync push, keeping the higher of the stored and new [deviceSeq]. */
   suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq)
 
+  /**
+   * Queues every live node, manual hold, repertoire and tag at [deviceSeq], keeping a higher stored
+   * one. Tombstones and settings are not queued.
+   */
+  suspend fun markAllLiveDirty(deviceSeq: DeviceSeq)
+
   /** Every entry currently queued for push, ordered ascending by [OutboxEntry.deviceSeq]. */
   suspend fun getOutbox(): List<OutboxEntry>
 

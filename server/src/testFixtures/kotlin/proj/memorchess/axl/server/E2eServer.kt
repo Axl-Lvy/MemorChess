@@ -3,17 +3,16 @@ package proj.memorchess.axl.server
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
-import java.net.URI
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
-import proj.memorchess.axl.server.auth.TEST_AUDIENCE
-import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
+import proj.memorchess.axl.server.auth.testIssuerDependencies
+import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.sync.SyncStore
@@ -23,16 +22,7 @@ import proj.memorchess.axl.server.sync.SyncStore
  */
 private val UNLIMITED = RateLimitTier(limit = 1_000_000, refillPeriod = 1.minutes)
 
-private val E2E_CONFIG =
-  ServerConfig(
-    port = 0,
-    jdbcUrl = "unused",
-    dbUser = "unused",
-    dbPassword = "unused",
-    jwtIssuer = TEST_ISSUER,
-    jwtAudience = TEST_AUDIENCE,
-    jwksUrl = URI("https://issuer.test/jwks.json"),
-  )
+private val E2E_CONFIG = testServerConfig()
 
 /** A real `:server` on a random local port, backed by the shared test Postgres. */
 class E2eServer
@@ -70,11 +60,12 @@ fun startE2eServer(port: Int = 0): E2eServer {
         serverModules(
           config = E2E_CONFIG,
           jwkProvider = TestJwkProvider(key),
-          syncStore = SyncStore(dataSource),
-          repertoireStore = RepertoireStore(dataSource),
+          stores = ServerStores(SyncStore(dataSource), RepertoireStore(dataSource)),
           readiness = { true },
           clock = Clock.System::now,
-          rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),
+          rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),
+          // No upstream: an e2e run signs in with tokenFor, never through the browser flow.
+          issuer = testIssuerDependencies(dataSource, E2E_CONFIG, Clock.System::now),
         )
       }
       .start(wait = false)

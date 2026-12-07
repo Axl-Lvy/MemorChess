@@ -3,6 +3,7 @@ package proj.memorchess.axl.core.auth
 internal actual fun getPlatformSpecificSyncAuthProvider(
   oidcClient: OidcClient,
   tokenStore: OidcTokenStore,
+  explorerTokenStore: OAuthTokenStore,
   launcher: OAuthLauncher,
   redirectUri: String,
   clientId: String,
@@ -11,6 +12,7 @@ internal actual fun getPlatformSpecificSyncAuthProvider(
     launcher = launcher,
     oidcClient = oidcClient,
     tokenStore = tokenStore,
+    explorerTokenStore = explorerTokenStore,
     redirectUri = redirectUri,
     clientId = clientId,
   )

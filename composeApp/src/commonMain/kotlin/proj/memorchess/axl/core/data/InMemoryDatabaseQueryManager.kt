@@ -397,6 +397,19 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
   override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) = mark(key, deviceSeq)
 
+  override suspend fun markAllLiveDirty(deviceSeq: DeviceSeq) {
+    live().forEach { mark(DirtyKey.NodeKey(it.positionKey), deviceSeq) }
+    holds.values
+      .filter { !it.isDeleted }
+      .forEach { mark(DirtyKey.EdgeKey(it.origin, it.destination), deviceSeq) }
+    repertoires.values
+      .filter { !it.isDeleted }
+      .forEach { mark(DirtyKey.RepertoireKey(it.id), deviceSeq) }
+    tags.values
+      .filter { !it.isDeleted }
+      .forEach { mark(DirtyKey.TagKey(it.origin, it.destination, it.repertoireId), deviceSeq) }
+  }
+
   /** Queues [key] at [deviceSeq], keeping the higher sequence on a repeat mark. */
   private fun mark(key: DirtyKey, deviceSeq: DeviceSeq) {
     val existing = outbox[key]

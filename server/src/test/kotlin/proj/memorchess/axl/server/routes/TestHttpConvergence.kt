@@ -14,7 +14,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
-import java.net.URI
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
@@ -26,11 +25,9 @@ import proj.memorchess.axl.core.sync.SYNC_JSON
 import proj.memorchess.axl.core.sync.SyncPullResponse
 import proj.memorchess.axl.core.sync.SyncPushRequest
 import proj.memorchess.axl.core.sync.SyncPushResponse
-import proj.memorchess.axl.server.ServerConfig
-import proj.memorchess.axl.server.auth.TEST_AUDIENCE
-import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
+import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.sync.SyncStore
 import proj.memorchess.axl.server.sync.SyncTransport
@@ -69,16 +66,7 @@ class TestHttpConvergence {
   private val key = TestSigningKey("kid-1")
   private val base = Instant.fromEpochSeconds(1_700_000_000)
 
-  private val config =
-    ServerConfig(
-      port = 0,
-      jdbcUrl = "unused",
-      dbUser = "unused",
-      dbPassword = "unused",
-      jwtIssuer = TEST_ISSUER,
-      jwtAudience = TEST_AUDIENCE,
-      jwksUrl = URI("https://issuer.test/jwks.json"),
-    )
+  private val config = testServerConfig()
 
   /** Runs [block] with two devices on one account, reaching the server over HTTP. */
   private fun twoDevices(

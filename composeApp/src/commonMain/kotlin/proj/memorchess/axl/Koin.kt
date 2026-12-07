@@ -181,6 +181,7 @@ fun initKoinModules(): Array<Module> {
       getPlatformSpecificSyncAuthProvider(
         oidcClient = get(),
         tokenStore = get(),
+        explorerTokenStore = get(),
         launcher = get(),
         redirectUri = SYNC_REDIRECT_URI,
         clientId = SYNC_CLIENT_ID,

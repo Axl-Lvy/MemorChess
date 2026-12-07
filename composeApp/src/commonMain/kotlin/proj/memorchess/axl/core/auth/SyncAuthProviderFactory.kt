@@ -6,6 +6,7 @@ package proj.memorchess.axl.core.auth
 internal expect fun getPlatformSpecificSyncAuthProvider(
   oidcClient: OidcClient,
   tokenStore: OidcTokenStore,
+  explorerTokenStore: OAuthTokenStore,
   launcher: OAuthLauncher,
   redirectUri: String,
   clientId: String,

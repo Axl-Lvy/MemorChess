@@ -14,6 +14,7 @@ import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
+import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.db.moveMarkingOfSqlLabel
 import proj.memorchess.axl.server.db.resolveEdgeIds
 import proj.memorchess.axl.server.db.sqlLabel
@@ -310,17 +311,7 @@ internal class RepertoireStore(
   }
 
   private suspend fun <T> inTransaction(block: (Connection) -> T): T =
-    withContext(ioDispatcher) {
-      dataSource.connection.use { connection ->
-        connection.autoCommit = false
-        try {
-          block(connection).also { connection.commit() }
-        } catch (e: Exception) {
-          connection.rollback()
-          throw e
-        }
-      }
-    }
+    dataSource.inTransaction(ioDispatcher, block)
 }
 
 /**

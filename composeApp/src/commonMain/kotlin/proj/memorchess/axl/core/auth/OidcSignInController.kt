@@ -15,7 +15,10 @@ import memorchess.composeapp.generated.resources.sync_sign_in_failed
 import memorchess.composeapp.generated.resources.sync_state_mismatch
 import org.jetbrains.compose.resources.StringResource
 
-/** Runs the OIDC sign in and transparently refreshes the access token. */
+/**
+ * Runs the OIDC sign in and transparently refreshes the access token. A Lichess sign in also signs
+ * the opening explorer in, through [explorerTokenStore].
+ */
 class OidcSignInController(
   private val launch:
     suspend (
@@ -25,9 +28,9 @@ class OidcSignInController(
     ) -> OAuthLaunchResult,
   private val oidcClient: OidcClient,
   private val tokenStore: OidcTokenStore,
+  private val explorerTokenStore: OAuthTokenStore,
   private val redirectUri: String,
   private val clientId: String = SYNC_CLIENT_ID,
-  private val audience: String = SYNC_AUDIENCE,
   private val now: () -> Instant = { Clock.System.now() },
 ) : AuthProvider {
 
@@ -38,16 +41,16 @@ class OidcSignInController(
     launcher: OAuthLauncher,
     oidcClient: OidcClient,
     tokenStore: OidcTokenStore,
+    explorerTokenStore: OAuthTokenStore,
     redirectUri: String,
     clientId: String = SYNC_CLIENT_ID,
-    audience: String = SYNC_AUDIENCE,
   ) : this(
     launch = { url, redirect, state -> launcher.launch(url, redirect, state) },
     oidcClient = oidcClient,
     tokenStore = tokenStore,
+    explorerTokenStore = explorerTokenStore,
     redirectUri = redirectUri,
     clientId = clientId,
-    audience = audience,
   )
 
   override val currentAccount: StateFlow<Account?> = tokenStore.currentAccount
@@ -61,7 +64,6 @@ class OidcSignInController(
         redirectUri = redirectUri,
         codeChallenge = pkce.challenge,
         state = state,
-        audience = audience,
       )
     val launchResult = launch(authorizationUrl, redirectUri, state)
     val code =
@@ -73,10 +75,11 @@ class OidcSignInController(
           return SignInResult.Failed(launchResult.error.toMessage())
         }
       }
-    val exchange = oidcClient.exchangeCode(clientId, redirectUri, code, pkce.verifier, audience)
+    val exchange = oidcClient.exchangeCode(clientId, redirectUri, code, pkce.verifier)
     return when (exchange) {
       is OidcTokenExchangeResult.Ok -> {
         persist(exchange)
+        exchange.shareLichessSignIn(explorerTokenStore)
         SignInResult.Success
       }
       OidcTokenExchangeResult.Rejected ->
@@ -109,7 +112,7 @@ class OidcSignInController(
             tokenStore.clear()
             return@withLock TokenResult.Failed.Terminal
           }
-      when (val exchange = oidcClient.refresh(clientId, refreshToken, audience)) {
+      when (val exchange = oidcClient.refresh(clientId, refreshToken)) {
         is OidcTokenExchangeResult.Ok -> {
           persist(exchange)
           TokenResult.Ok(exchange.accessToken)

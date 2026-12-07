@@ -40,16 +40,53 @@ class TestOidcSignInController {
       OAuthLaunchResult.Ok("code-abc")
     },
     tokenStore: OidcTokenStore = OidcTokenStore(TestSettings()),
+    explorerTokenStore: OAuthTokenStore = OAuthTokenStore(TestSettings()),
     now: () -> Instant = { Instant.parse("2026-01-01T00:00:00Z") },
   ) =
     OidcSignInController(
       launch = launch,
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = explorerTokenStore,
       redirectUri = "app.memorchess://oauth",
       clientId = "client-1",
       now = now,
     ) to tokenStore
+
+  private fun engineAnswering(body: String) = MockEngine { _ ->
+    respond(
+      content = ByteReadChannel(body),
+      status = HttpStatusCode.OK,
+      headers = headersOf(HttpHeaders.ContentType, "application/json"),
+    )
+  }
+
+  @Test
+  fun `a lichess sign-in also signs in the explorer with the lichess username`() = runTest {
+    val explorer = OAuthTokenStore(TestSettings())
+    val idToken =
+      "eyJhbGciOiJub25lIn0." + "eyJzdWIiOiJ1c2VyLTEiLCJuYW1lIjoiTWFnbnVzRmFuIn0." + "sig"
+    val engine =
+      engineAnswering(
+        """{"access_token":"tok","refresh_token":"ref","expires_in":3600,"id_token":"$idToken","upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+      )
+    val (controller, _) = controllerWith(engine, explorerTokenStore = explorer)
+
+    controller.signIn() shouldBe SignInResult.Success
+
+    explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
+  }
+
+  @Test
+  fun `a sign-in without a lichess token keeps the explorer sign-in`() = runTest {
+    val explorer = OAuthTokenStore(TestSettings())
+    explorer.save(LichessToken("existing"), "Someone")
+    val (controller, _) = controllerWith(successEngine(), explorerTokenStore = explorer)
+
+    controller.signIn()
+
+    explorer.account.value shouldBe LichessAccount(LichessToken("existing"), "Someone")
+  }
 
   @Test
   fun successPersistsSession() = runTest {
