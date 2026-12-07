@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory
 import proj.memorchess.axl.server.RATE_LIMIT_OAUTH
 import proj.memorchess.axl.server.ServerConfig
 import proj.memorchess.axl.server.auth.UserId
+import proj.memorchess.axl.server.auth.link.AccountLinker
 import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.upstream.Upstream
 import proj.memorchess.axl.server.auth.upstream.UpstreamCode
@@ -47,6 +48,7 @@ internal class IssuerDependencies(
   val grants: GrantStore,
   val users: UserStore,
   val upstreams: Map<UpstreamProvider, Upstream>,
+  val linker: AccountLinker,
 )
 
 /**

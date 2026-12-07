@@ -14,6 +14,7 @@ import proj.memorchess.axl.server.auth.issuer.GrantStore
 import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
 import proj.memorchess.axl.server.auth.issuer.IssuerKeys
 import proj.memorchess.axl.server.auth.issuer.TokenSigner
+import proj.memorchess.axl.server.auth.link.AccountLinker
 import proj.memorchess.axl.server.auth.upstream.productionUpstreams
 import proj.memorchess.axl.server.auth.users.UserStore
 import proj.memorchess.axl.server.db.migrateSchema
@@ -37,6 +38,8 @@ fun main() {
   val repertoireStore = RepertoireStore(dataSource)
   val syncStore = SyncStore(dataSource)
   val clock = Clock.System::now
+  val grants = GrantStore(dataSource, clock = clock)
+  val users = UserStore(dataSource, clock = clock)
   val upstreamHttp =
     HttpClient(CIO) { install(HttpTimeout) { requestTimeoutMillis = UPSTREAM_TIMEOUT_MS } }
   val issuer =
@@ -44,9 +47,10 @@ fun main() {
       keys = issuerKeys,
       signer = TokenSigner(issuerKeys, config.jwtIssuer, config.jwtAudience, clock),
       clients = ClientRegistry(config.jwtIssuer),
-      grants = GrantStore(dataSource, clock = clock),
-      users = UserStore(dataSource, clock = clock),
+      grants = grants,
+      users = users,
       upstreams = productionUpstreams(config.upstreams, upstreamHttp),
+      linker = AccountLinker(dataSource, syncStore, users, grants, repertoireStore, clock = clock),
     )
 
   embeddedServer(Netty, port = config.port, host = "0.0.0.0") {

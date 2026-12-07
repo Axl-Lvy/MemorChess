@@ -30,7 +30,7 @@ internal class UserStore(
   suspend fun resolve(identity: UpstreamIdentity): UserId =
     dataSource.inTransaction(ioDispatcher) { connection ->
       // Identity first, then email: every transaction takes the locks in the same order.
-      connection.advisoryLock("identity:${identity.provider.wireName}:${identity.upstreamId.value}")
+      connection.advisoryLock(identityLockKey(identity))
       val verified = (identity.email as? UpstreamEmail.Verified)?.email
       verified?.let { connection.advisoryLock("email:${it.value}") }
       val now = Timestamp.from(clock().toJavaInstant())
@@ -85,11 +85,32 @@ internal class UserStore(
     }
 
   /**
+   * The account that owns [identity], locked against another link of that login until the
+   * transaction on [connection] ends. `null` when no account has it.
+   */
+  fun lockedOwnerOf(connection: Connection, identity: UpstreamIdentity): UserId? {
+    connection.advisoryLock(identityLockKey(identity))
+    return connection.knownUser(identity)
+  }
+
+  /**
+   * Locks the account row of [userId] until the transaction on [connection] ends. Returns `false`
+   * when the account does not exist or was merged into another.
+   */
+  fun lockActive(connection: Connection, userId: UserId): Boolean =
+    connection
+      .prepareStatement("SELECT merged_into IS NULL FROM app_user WHERE id = ? FOR UPDATE")
+      .use { statement ->
+        statement.setObject(1, UUID.fromString(userId.value))
+        statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+      }
+
+  /**
    * Gives [identity] to [target]: adds the login, or moves it there when another account has it.
    * Runs in the caller's transaction on [connection].
    */
   fun attachIdentity(connection: Connection, identity: UpstreamIdentity, target: UserId) {
-    connection.advisoryLock("identity:${identity.provider.wireName}:${identity.upstreamId.value}")
+    connection.advisoryLock(identityLockKey(identity))
     if (connection.knownUser(identity) == null) {
       connection.insertIdentity(identity, target, Timestamp.from(clock().toJavaInstant()))
       return
@@ -144,6 +165,9 @@ internal class UserStore(
           statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
         }
     }
+
+  private fun identityLockKey(identity: UpstreamIdentity): String =
+    "identity:${identity.provider.wireName}:${identity.upstreamId.value}"
 
   private fun Connection.advisoryLock(key: String) {
     prepareStatement("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))").use {
