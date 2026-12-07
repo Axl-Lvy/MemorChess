@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MemorChess code provenance</title>
+<link rel="icon" type="image/svg+xml" href="docs/assets/images/logo.svg">
 <meta name="description" content="Share of MemorChess code written by hand, with GitHub Copilot, and with Claude, per folder and file.">
 <style>
   :root {
@@ -45,6 +46,7 @@
   .icon { width: 1em; height: 1em; fill: currentColor; flex: none; }
 
   header h1 { font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+  header h1 .logo { width: 1.15em; height: 1.15em; margin-right: 0.35em; vertical-align: -0.22em; }
 
   .strip { display: flex; height: 56px; margin: 28px 0 12px; border-radius: 8px; overflow: hidden; background: var(--line); }
   .strip > div { display: flex; align-items: center; gap: 8px; color: #fff; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -125,7 +127,7 @@
 <body>
 <main>
   <header>
-    <h1>Who wrote MemorChess?</h1>
+    <h1><img class="logo" src="docs/assets/images/logo.svg" alt="">Who wrote MemorChess?</h1>
   </header>
   <div class="strip" id="strip"></div>
   <ul class="legend" id="legend"></ul>
