@@ -17,6 +17,7 @@ import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
 import proj.memorchess.axl.server.db.PostgresTestDb
+import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.db.resolveEdgeIds
 
 internal class TestRepertoireStore {
@@ -655,5 +656,19 @@ internal class TestRepertoireStore {
       }
 
       store.countsFor(listOf(id)) shouldBe mapOf(id to concurrency.toLong())
+    }
+
+  @Test
+  fun `reassignAuthor moves published repertoires to the target`() =
+    kotlinx.coroutines.test.runTest {
+      val store = store()
+      val id = newId()
+      store.publish(author1, id, "T", "D", RepertoireColor.WHITE, moves("e4"), now)
+
+      PostgresTestDb.dataSource().inTransaction(Dispatchers.IO) {
+        store.reassignAuthor(it, author1, author2)
+      }
+
+      store.get(id).shouldNotBeNull().authorId shouldBe author2
     }
 }

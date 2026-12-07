@@ -48,3 +48,6 @@ internal data class UpstreamIdentity(
   val email: UpstreamEmail?,
   val displayName: String?,
 )
+
+/** One login of an account, as the account settings list it. */
+internal data class LinkedSignIn(val provider: UpstreamProvider, val name: String?)

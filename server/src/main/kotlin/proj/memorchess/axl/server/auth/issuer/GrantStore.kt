@@ -288,6 +288,29 @@ internal class GrantStore(
     }
   }
 
+  /**
+   * Ends every grant of [userId]: revokes its refresh tokens and deletes its unredeemed codes, link
+   * tickets, pending links and linking sign-ins. Runs in the caller's transaction on [connection].
+   */
+  fun revokeUser(connection: Connection, userId: UserId) {
+    val id = UUID.fromString(userId.value)
+    connection
+      .prepareStatement(
+        "UPDATE oauth_refresh_token SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+      )
+      .use { statement ->
+        statement.setTimestamp(1, now())
+        statement.setObject(2, id)
+        statement.executeUpdate()
+      }
+    for (sql in REVOKE_USER_DELETES) {
+      connection.prepareStatement(sql).use { statement ->
+        for (index in 1..sql.count { it == '?' }) statement.setObject(index, id)
+        statement.executeUpdate()
+      }
+    }
+  }
+
   private class RefreshRow(
     val familyId: UUID,
     val userId: UserId,
@@ -402,6 +425,15 @@ internal class GrantStore(
 
   private fun ago(duration: Duration): Timestamp = (clock() - duration).toTimestamp()
 }
+
+/** What [GrantStore.revokeUser] deletes, each statement bound to the user id at every `?`. */
+private val REVOKE_USER_DELETES =
+  listOf(
+    "DELETE FROM oauth_authorization_code WHERE user_id = ?",
+    "DELETE FROM oauth_link_ticket WHERE user_id = ?",
+    "DELETE FROM oauth_pending_link WHERE target_user_id = ? OR source_user_id = ?",
+    "DELETE FROM oauth_pending_login WHERE link_user_id = ?",
+  )
 
 private fun Instant.toTimestamp(): Timestamp = Timestamp.from(toJavaInstant())
 

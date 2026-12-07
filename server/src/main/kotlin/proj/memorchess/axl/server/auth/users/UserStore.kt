@@ -39,6 +39,93 @@ internal class UserStore(
           .also { connection.insertIdentity(identity, it, now) }
     }
 
+  /** The account that owns [identity], or `null` when no account has that login. */
+  suspend fun ownerOf(identity: UpstreamIdentity): UserId? =
+    dataSource.inTransaction(ioDispatcher) { it.knownUser(identity) }
+
+  /**
+   * Whether the tokens of [userId] are still good: `false` only once the account was merged into
+   * another. A subject that is not an account id counts as active.
+   */
+  suspend fun isActive(userId: UserId): Boolean {
+    val id = runCatching { UUID.fromString(userId.value) }.getOrNull() ?: return true
+    return dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement("SELECT 1 FROM app_user WHERE id = ? AND merged_into IS NOT NULL")
+        .use { statement ->
+          statement.setObject(1, id)
+          statement.executeQuery().use { rows -> !rows.next() }
+        }
+    }
+  }
+
+  /** The logins of [userId], oldest first, each named by its display name or else its email. */
+  suspend fun signIns(userId: UserId): List<LinkedSignIn> =
+    dataSource.inTransaction(ioDispatcher) { connection ->
+      connection
+        .prepareStatement(
+          """
+          SELECT provider, COALESCE(display_name, email) FROM user_identity
+          WHERE user_id = ?
+          ORDER BY created_at, provider, upstream_id
+          """,
+        )
+        .use { statement ->
+          statement.setObject(1, UUID.fromString(userId.value))
+          statement.executeQuery().use { rows ->
+            buildList {
+              while (rows.next()) {
+                UpstreamProvider.fromWireName(rows.getString(1))?.let {
+                  add(LinkedSignIn(it, rows.getString(2)))
+                }
+              }
+            }
+          }
+        }
+    }
+
+  /**
+   * Gives [identity] to [target]: adds the login, or moves it there when another account has it.
+   * Runs in the caller's transaction on [connection].
+   */
+  fun attachIdentity(connection: Connection, identity: UpstreamIdentity, target: UserId) {
+    connection.advisoryLock("identity:${identity.provider.wireName}:${identity.upstreamId.value}")
+    if (connection.knownUser(identity) == null) {
+      connection.insertIdentity(identity, target, Timestamp.from(clock().toJavaInstant()))
+      return
+    }
+    connection.updateIdentity(identity)
+    connection
+      .prepareStatement(
+        "UPDATE user_identity SET user_id = ? WHERE provider = ? AND upstream_id = ?",
+      )
+      .use { statement ->
+        statement.setObject(1, UUID.fromString(target.value))
+        statement.setString(2, identity.provider.wireName)
+        statement.setString(3, identity.upstreamId.value)
+        statement.executeUpdate()
+      }
+  }
+
+  /**
+   * Moves every login of [source] to [target] and marks [source] as merged into it. Runs in the
+   * caller's transaction on [connection].
+   */
+  fun retireInto(connection: Connection, source: UserId, target: UserId) {
+    val sourceId = UUID.fromString(source.value)
+    val targetId = UUID.fromString(target.value)
+    connection.prepareStatement("UPDATE user_identity SET user_id = ? WHERE user_id = ?").use {
+      it.setObject(1, targetId)
+      it.setObject(2, sourceId)
+      it.executeUpdate()
+    }
+    connection.prepareStatement("UPDATE app_user SET merged_into = ? WHERE id = ?").use {
+      it.setObject(1, targetId)
+      it.setObject(2, sourceId)
+      it.executeUpdate()
+    }
+  }
+
   /** The display name of the [provider] login of [userId], or `null` when it has none. */
   suspend fun displayName(userId: UserId, provider: UpstreamProvider): String? =
     dataSource.inTransaction(ioDispatcher) { connection ->
