@@ -3,9 +3,12 @@ package proj.memorchess.axl.server
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.createTempFile
 import kotlin.test.Test
+import proj.memorchess.axl.server.auth.upstream.ClientSecret
+import proj.memorchess.axl.server.auth.upstream.UpstreamCredentials
 
 class TestServerConfig {
 
@@ -19,6 +22,10 @@ class TestServerConfig {
       "SYNC_JWT_ISSUER" to "https://issuer.example/",
       "SYNC_JWT_AUDIENCE" to "memorchess",
       "SYNC_SIGNING_KEY_FILE" to signingKeyFile.absolutePath,
+      "SYNC_GOOGLE_CLIENT_ID" to "google-client",
+      "SYNC_GOOGLE_CLIENT_SECRET" to "google-secret",
+      "SYNC_GITHUB_CLIENT_ID" to "github-client",
+      "SYNC_GITHUB_CLIENT_SECRET" to "github-secret",
     )
 
   private fun config(overrides: Map<String, String?> = emptyMap()) =
@@ -35,6 +42,21 @@ class TestServerConfig {
     result.jwtAudience shouldBe "memorchess"
     result.signingKeyFile shouldBe signingKeyFile
     result.previousSigningKeyFile shouldBe null
+    result.upstreams shouldBe
+      UpstreamCredentials(
+        googleClientId = "google-client",
+        googleSecret = ClientSecret("google-secret"),
+        githubClientId = "github-client",
+        githubSecret = ClientSecret("github-secret"),
+      )
+  }
+
+  @Test
+  fun `the upstream secrets never appear in the config's toString`() {
+    val text = config().toString()
+
+    text shouldNotContain "google-secret"
+    text shouldNotContain "github-secret"
   }
 
   @Test

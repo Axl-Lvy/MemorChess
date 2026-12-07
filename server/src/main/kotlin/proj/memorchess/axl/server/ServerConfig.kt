@@ -1,6 +1,8 @@
 package proj.memorchess.axl.server
 
 import java.io.File
+import proj.memorchess.axl.server.auth.upstream.ClientSecret
+import proj.memorchess.axl.server.auth.upstream.UpstreamCredentials
 
 /** Port used when `SYNC_PORT` is absent. */
 private const val DEFAULT_PORT = 8080
@@ -17,6 +19,7 @@ private const val DEFAULT_PORT = 8080
  * @property signingKeyFile PEM file holding the current signing key, private and public blocks.
  * @property previousSigningKeyFile PEM file holding the previous public key, still published during
  *   a rotation, or `null`.
+ * @property upstreams The registrations of the issuer at Google and GitHub.
  * @property staticDir Directory holding the compiled wasmJs frontend bundle, or `null` to not serve
  *   it.
  */
@@ -29,6 +32,7 @@ internal data class ServerConfig(
   val jwtAudience: String,
   val signingKeyFile: File,
   val previousSigningKeyFile: File? = null,
+  val upstreams: UpstreamCredentials,
   val staticDir: File? = null,
 )
 
@@ -47,6 +51,13 @@ internal fun serverConfigFromEnv(getenv: (String) -> String? = System::getenv): 
     jwtAudience = getenv.required("SYNC_JWT_AUDIENCE"),
     signingKeyFile = getenv.requiredFile("SYNC_SIGNING_KEY_FILE"),
     previousSigningKeyFile = getenv.optionalFile("SYNC_SIGNING_KEY_PREVIOUS_FILE"),
+    upstreams =
+      UpstreamCredentials(
+        googleClientId = getenv.required("SYNC_GOOGLE_CLIENT_ID"),
+        googleSecret = ClientSecret(getenv.required("SYNC_GOOGLE_CLIENT_SECRET")),
+        githubClientId = getenv.required("SYNC_GITHUB_CLIENT_ID"),
+        githubSecret = ClientSecret(getenv.required("SYNC_GITHUB_CLIENT_SECRET")),
+      ),
     staticDir = getenv.optionalDir("SYNC_STATIC_DIR"),
   )
 
