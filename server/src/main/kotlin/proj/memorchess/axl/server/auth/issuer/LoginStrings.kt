@@ -11,6 +11,13 @@ internal enum class LoginLocale(val htmlLang: String, val strings: LoginStrings)
       explorerNote = "Also unlocks the explorer",
       errorTitle = "Link expired",
       errorLead = "Start again from the app.",
+      mergeTitle = "Merge accounts?",
+      mergeBody =
+        "This {provider} login, {login}, already has its own account: {positions} positions, " +
+          "{moves} moves, {repertoires} repertoires. Merge it into {target}?",
+      mergeOverCap = "Together, the two accounts are over the limit. Nothing was merged.",
+      mergeConfirm = "Merge into my account",
+      mergeCancel = "Cancel",
     ),
   ),
   FR(
@@ -22,6 +29,13 @@ internal enum class LoginLocale(val htmlLang: String, val strings: LoginStrings)
       explorerNote = "Débloque aussi l'explorateur",
       errorTitle = "Lien expiré",
       errorLead = "Recommencez depuis l'application.",
+      mergeTitle = "Fusionner les comptes ?",
+      mergeBody =
+        "Cette connexion {provider}, {login}, a déjà son propre compte : {positions} positions, " +
+          "{moves} coups, {repertoires} répertoires. La fusionner dans {target} ?",
+      mergeOverCap = "Ensemble, les deux comptes dépassent la limite. Rien n'a été fusionné.",
+      mergeConfirm = "Fusionner dans mon compte",
+      mergeCancel = "Annuler",
     ),
   );
 
@@ -51,7 +65,12 @@ internal enum class LoginLocale(val htmlLang: String, val strings: LoginStrings)
   }
 }
 
-/** The copy of the sign-in pages in one language. */
+/**
+ * The copy of the sign-in pages in one language.
+ *
+ * @property mergeBody The confirm page question, with `{provider}`, `{login}`, `{positions}`,
+ *   `{moves}`, `{repertoires}` and `{target}` filled in.
+ */
 internal data class LoginStrings(
   val title: String,
   val lead: String,
@@ -59,4 +78,9 @@ internal data class LoginStrings(
   val explorerNote: String,
   val errorTitle: String,
   val errorLead: String,
+  val mergeTitle: String,
+  val mergeBody: String,
+  val mergeOverCap: String,
+  val mergeConfirm: String,
+  val mergeCancel: String,
 )

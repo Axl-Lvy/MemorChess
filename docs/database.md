@@ -239,6 +239,8 @@ Three more tables hold sync bookkeeping: `sync_device` (one row per device, with
 
 Five tables hold sign-in state. `app_user` holds one row per account. Its `id` is the `sub` of every token the server signs, and every `user_id` above holds that value. `user_identity` holds one row per upstream login (Lichess, Google or GitHub), keyed by `(provider, upstream_id)`. Logins with the same verified email share a user. `oauth_pending_login`, `oauth_authorization_code` and `oauth_refresh_token` hold the state of the sign-in flow, each keyed by the SHA-256 of its secret. `oauth_authorization_code.shared_upstream_token` holds the Lichess access token in clear until the app redeems the code or the nightly job deletes the expired code. [Sync](sync.md#authentication) explains the flow.
 
+Migration `V4__account_linking.sql` adds account linking. `app_user.merged_into` names the account that an account was merged into. A merged account owns no login, no synced row and no refresh token, and its tokens get 401. `oauth_link_ticket` holds single-use link tickets. `oauth_pending_login.link_user_id` names the account a sign-in links to. `oauth_pending_link` holds a link between the callback and the code redemption: the login, the receiving account, the account to merge if the login had one, and whether the player confirmed the merge. `oauth_authorization_code.pending_link_id` names the link that redeeming the code completes. [Sync](sync.md#account-linking) explains the flow.
+
 ## How the stores line up
 
 | Concept | Room / IndexedDB | Server | Synced |
