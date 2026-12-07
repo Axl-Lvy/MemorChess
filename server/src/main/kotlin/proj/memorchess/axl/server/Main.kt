@@ -2,11 +2,20 @@ package proj.memorchess.axl.server
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import javax.sql.DataSource
 import kotlin.time.Clock
+import proj.memorchess.axl.server.auth.issuer.ClientRegistry
+import proj.memorchess.axl.server.auth.issuer.GrantStore
+import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
 import proj.memorchess.axl.server.auth.issuer.IssuerKeys
+import proj.memorchess.axl.server.auth.issuer.TokenSigner
+import proj.memorchess.axl.server.auth.upstream.productionUpstreams
+import proj.memorchess.axl.server.auth.users.UserStore
 import proj.memorchess.axl.server.db.migrateSchema
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.routes.staticFrontendModule
@@ -14,6 +23,9 @@ import proj.memorchess.axl.server.sync.SyncStore
 
 /** Connection pool size. Postgres, not the JVM, is the scarce resource. */
 private const val POOL_SIZE = 10
+
+/** Longest wait for one upstream sign-in request, so a slow upstream cannot hold a request open. */
+private const val UPSTREAM_TIMEOUT_MS = 10_000L
 
 /** Starts the sync server. Configuration is validated before anything binds. */
 fun main() {
@@ -24,6 +36,18 @@ fun main() {
   val issuerKeys = IssuerKeys.load(config.signingKeyFile, config.previousSigningKeyFile)
   val repertoireStore = RepertoireStore(dataSource)
   val syncStore = SyncStore(dataSource)
+  val clock = Clock.System::now
+  val upstreamHttp =
+    HttpClient(CIO) { install(HttpTimeout) { requestTimeoutMillis = UPSTREAM_TIMEOUT_MS } }
+  val issuer =
+    IssuerDependencies(
+      keys = issuerKeys,
+      signer = TokenSigner(issuerKeys, config.jwtIssuer, config.jwtAudience, clock),
+      clients = ClientRegistry(config.jwtIssuer),
+      grants = GrantStore(dataSource, clock = clock),
+      users = UserStore(dataSource, clock = clock),
+      upstreams = productionUpstreams(config.upstreams, upstreamHttp),
+    )
 
   embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
       serverModules(
@@ -32,8 +56,9 @@ fun main() {
         syncStore = syncStore,
         repertoireStore = repertoireStore,
         readiness = { dataSource.isReachable() },
-        clock = Clock.System::now,
+        clock = clock,
         rateLimits = PRODUCTION_RATE_LIMITS,
+        issuer = issuer,
       )
       staticFrontendModule(config.staticDir)
       schedulingModule(syncStore)

@@ -116,4 +116,31 @@ Tombstones cannot stay forever, but the server can only drop one after every dev
 
 ## Authentication
 
-Every sync route needs a bearer token. [`JwtAuth.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/JwtAuth.kt) checks the issuer, the audience, the expiry and the signature, with no clock leeway. Every per-user row is keyed by the token's `sub`, never by anything the caller sends. The server also caps how many nodes, edges, repertoires and tags one user can own, and refuses a push that would exceed a cap.
+Every sync route needs a bearer token. The sync server issues these tokens itself: it is the OpenID Connect issuer, at the same origin as the web app. It stores no password. It sends the player to Lichess, Google or GitHub, and signs its own tokens once the upstream says who the player is.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Issuer as Sync server (issuer)
+    participant Up as Lichess / Google / GitHub
+
+    App->>Issuer: GET /oauth/authorize (client_id, redirect_uri, state, S256 challenge)
+    Issuer-->>App: sign-in page, one button per upstream
+    App->>Issuer: GET /oauth/upstream/{provider}
+    Issuer-->>Up: redirect, with the issuer's own state and PKCE
+    Up-->>Issuer: GET /oauth/callback/{provider}?code=...
+    Issuer->>Up: exchange the code, read the user and the email
+    Issuer-->>App: redirect_uri?code=...&state=...
+    App->>Issuer: POST /oauth/token (code, code_verifier)
+    Issuer-->>App: access token, ID token, refresh token
+```
+
+- [`ClientRegistry.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/issuer/ClientRegistry.kt) lists the clients and their exact redirect URIs: one public client per platform. A new app redirect URI goes there, in the repo. The issuer never redirects to a URI that is not registered for the client.
+- [`UserStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/users/UserStore.kt) maps an upstream login to an account. A known login keeps its account. Otherwise a login whose verified email matches the verified email of another login joins that account, the oldest one if several match. Otherwise the login gets a new account. A Lichess email counts as verified, because Lichess makes accounts confirm their email. An unverified email never links.
+- The token `sub` is the account's UUID (`app_user.id`). Every per-user row is keyed by the token's `sub`, never by anything the caller sends.
+- The access token is an ES256 JWT for the audience `https://api.memorchess.app`, valid 1 hour. The ID token carries the display name of the login used. The refresh token is opaque and rotates on every refresh. A family of refresh tokens ends after 30 days without a refresh, and after 180 days in any case. A rotated refresh token still works for 30 seconds, for two browser tabs or a lost response. After that, its reuse revokes the whole family.
+- Codes, refresh tokens and pending sign-ins are stored as SHA-256 hashes. A nightly job deletes the expired ones.
+- The signing key is a P-256 PEM file (`SYNC_SIGNING_KEY_FILE`, private and public blocks). During a rotation, `SYNC_SIGNING_KEY_PREVIOUS_FILE` keeps the old public key in `/oauth/jwks.json`. [`JwtAuth.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/JwtAuth.kt) checks the issuer, the audience, the expiry and the signature against these local keys, with no clock leeway.
+- `/.well-known/openid-configuration` publishes the endpoints.
+
+The server also caps how many nodes, edges, repertoires and tags one user can own, and refuses a push that would exceed a cap.

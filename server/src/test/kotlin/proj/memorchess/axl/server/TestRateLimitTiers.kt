@@ -14,6 +14,7 @@ class TestRateLimitTiers {
     val syncRead = RateLimitTier(2, 2.minutes)
     val publicRead = RateLimitTier(3, 3.minutes)
     val admin = RateLimitTier(4, 4.minutes)
+    val oauth = RateLimitTier(5, 5.minutes)
 
     val tiers =
       RateLimitTiers(
@@ -21,12 +22,14 @@ class TestRateLimitTiers {
         syncRead = syncRead,
         publicRead = publicRead,
         admin = admin,
+        oauth = oauth,
       )
 
     tiers.syncWrite shouldBe syncWrite
     tiers.syncRead shouldBe syncRead
     tiers.publicRead shouldBe publicRead
     tiers.admin shouldBe admin
+    tiers.oauth shouldBe oauth
   }
 
   @Test
@@ -35,5 +38,6 @@ class TestRateLimitTiers {
     PRODUCTION_RATE_LIMITS.syncRead shouldBe RateLimitTier(300, 1.minutes)
     PRODUCTION_RATE_LIMITS.publicRead shouldBe RateLimitTier(300, 1.minutes)
     PRODUCTION_RATE_LIMITS.admin shouldBe RateLimitTier(30, 1.minutes)
+    PRODUCTION_RATE_LIMITS.oauth shouldBe RateLimitTier(30, 1.minutes)
   }
 }

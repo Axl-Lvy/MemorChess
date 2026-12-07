@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
+import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
@@ -63,7 +64,9 @@ fun startE2eServer(port: Int = 0): E2eServer {
           repertoireStore = RepertoireStore(dataSource),
           readiness = { true },
           clock = Clock.System::now,
-          rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),
+          rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),
+          // No upstream: an e2e run signs in with tokenFor, never through the browser flow.
+          issuer = testIssuerDependencies(dataSource, E2E_CONFIG, Clock.System::now),
         )
       }
       .start(wait = false)

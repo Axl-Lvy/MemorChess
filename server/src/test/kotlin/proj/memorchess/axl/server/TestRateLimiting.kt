@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.SYNC_JSON
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
+import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
@@ -40,6 +41,7 @@ class TestRateLimiting {
       syncRead = RateLimitTier(limit = 3, refillPeriod = 1.minutes),
       publicRead = RateLimitTier(limit = 2, refillPeriod = 1.minutes),
       admin = RateLimitTier(limit = 2, refillPeriod = 1.minutes),
+      oauth = RateLimitTier(limit = 2, refillPeriod = 1.minutes),
     )
 
   private fun withServer(block: suspend (HttpClient) -> Unit) = testApplication {
@@ -52,6 +54,12 @@ class TestRateLimiting {
         readiness = { true },
         clock = { Instant.fromEpochSeconds(1_700_000_000) },
         rateLimits = tiers,
+        issuer =
+          testIssuerDependencies(
+            PostgresTestDb.dataSource(),
+            config,
+            { Instant.fromEpochSeconds(1_700_000_000) },
+          ),
       )
     }
     block(createClient { install(ContentNegotiation) { json(SYNC_JSON) } })
