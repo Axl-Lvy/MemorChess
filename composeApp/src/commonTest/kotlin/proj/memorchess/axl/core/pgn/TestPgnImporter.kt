@@ -1,5 +1,6 @@
 package proj.memorchess.axl.core.pgn
 
+import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -353,5 +354,27 @@ class TestPgnImporter {
     assertFailsWith<PgnImportException> {
       importer.import(games, perspective = Player.WHITE, repertoireId = "scandinavian-black")
     }
+  }
+
+  @Test
+  fun illegalMoveReportsGameAndPathToTheMove() = runTest {
+    val games = PgnParser.parse("1. e4 e5 *\n\n1. e4 c6 2. Ke3 *")
+
+    val error = assertFailsWith<IllegalPgnMoveException> { importer.import(games) }
+
+    error.game shouldBe 2
+    error.ply shouldBe 3
+    error.san shouldBe "Ke3"
+    error.line shouldBe listOf("e4", "c6", "Ke3")
+  }
+
+  @Test
+  fun illegalMoveInsideAVariationCarriesTheVariationPath() = runTest {
+    val games = PgnParser.parse("1. e4 (1. d4 Nf6 2. Qh5) e5 *")
+
+    val error = assertFailsWith<IllegalPgnMoveException> { importer.import(games) }
+
+    error.game shouldBe 1
+    error.line shouldBe listOf("d4", "Nf6", "Qh5")
   }
 }

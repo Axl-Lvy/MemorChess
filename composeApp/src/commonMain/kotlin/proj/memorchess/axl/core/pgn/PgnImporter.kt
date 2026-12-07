@@ -109,7 +109,7 @@ class PgnImporter(
     }
     for ((gameIndex, game) in games.withIndex()) {
       for (firstMove in game.moves) {
-        walk(rootKey, 0, firstMove, gameIndex, perspective, plannedMoves, seenMoves)
+        walk(rootKey, 0, firstMove, gameIndex, emptyList(), perspective, plannedMoves, seenMoves)
       }
       onProgress((gameIndex + 1).toFloat() / (games.size + 1))
     }
@@ -122,6 +122,7 @@ class PgnImporter(
     depth: Int,
     moveNode: PgnMoveNode,
     gameIndex: Int,
+    path: List<String>,
     perspective: Player?,
     plannedMoves: MutableList<MoveInsertion>,
     seenMoves: MutableSet<Pair<PositionKey, String>>,
@@ -133,10 +134,10 @@ class PgnImporter(
       try {
         engine.playSanMove(moveNode.san)
       } catch (e: IllegalMoveException) {
-        throw illegalMove(moveNode.san, depth, gameIndex, e)
+        throw illegalMove(path + moveNode.san, depth, gameIndex, e)
       } catch (e: IllegalArgumentException) {
         // The chess library reports some illegal SAN moves this way.
-        throw illegalMove(moveNode.san, depth, gameIndex, e)
+        throw illegalMove(path + moveNode.san, depth, gameIndex, e)
       }
     val toKey = engine.toPositionKey()
     if (seenMoves.add(fromKey to san)) {
@@ -152,18 +153,24 @@ class PgnImporter(
         )
     }
     for (child in moveNode.children) {
-      walk(toKey, depth + 1, child, gameIndex, perspective, plannedMoves, seenMoves)
+      walk(toKey, depth + 1, child, gameIndex, path + san, perspective, plannedMoves, seenMoves)
     }
   }
 
   /** Builds the exception reported for an illegal move found during validation. */
   private fun illegalMove(
-    san: String,
+    line: List<String>,
     depth: Int,
     gameIndex: Int,
     cause: Throwable,
-  ): PgnImportException =
-    PgnImportException("Illegal move $san at ply ${depth + 1} in game ${gameIndex + 1}", cause)
+  ): IllegalPgnMoveException =
+    IllegalPgnMoveException(
+      san = line.last(),
+      ply = depth + 1,
+      game = gameIndex + 1,
+      line = line,
+      cause = cause,
+    )
 }
 
 private fun Player.toRepertoireColor(): RepertoireColor =
