@@ -2,11 +2,15 @@ package proj.memorchess.axl.core.data.repertoire
 
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.pgn.IllegalPgnMoveException
 import proj.memorchess.axl.core.pgn.PgnGame
 import proj.memorchess.axl.core.pgn.PgnImportException
+import proj.memorchess.axl.core.pgn.PgnImportPreview
 
 class TestRepertoireCreationViewModel {
 
@@ -31,12 +35,16 @@ class TestRepertoireCreationViewModel {
     registerRepertoire: suspend (String, String, RepertoireColor?) -> Unit = { _, _, _ -> },
     importGames: suspend (String, RepertoireColor?, List<PgnGame>) -> Unit = { _, _, _ -> },
     forkRepertoire: suspend (String, String, String, RepertoireColor?) -> Unit = { _, _, _, _ -> },
+    previewGames: suspend (RepertoireColor?, List<PgnGame>) -> PgnImportPreview = { _, _ ->
+      PgnImportPreview(totalMoves = 0, movesInCommon = 0)
+    },
   ) =
     RepertoireCreationViewModel(
       existingIds = existingIds,
       registerRepertoire = registerRepertoire,
       importGames = importGames,
       forkRepertoire = forkRepertoire,
+      previewGames = previewGames,
       scope = scope,
     )
 
@@ -221,6 +229,177 @@ class TestRepertoireCreationViewModel {
 
     vm.state.value shouldBe CreationState.Failed(CreationError.DuplicateId)
     forked shouldBe emptyList()
+  }
+
+  @Test
+  fun blankTextGivesEmptyAfterAReadyCheck() = runTest {
+    val vm = viewModel(this)
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    for (blank in listOf("", "  \n ")) {
+      vm.checkPgn(blank, RepertoireColor.WHITE)
+      advanceUntilIdle()
+
+      vm.pgnState.value shouldBe PgnCheckState.Empty
+    }
+  }
+
+  @Test
+  fun readyCarriesGameCountPreviewAndFirstLine() = runTest {
+    val vm =
+      viewModel(
+        this,
+        previewGames = { _, _ -> PgnImportPreview(totalMoves = 394, movesInCommon = 7) },
+      )
+
+    vm.checkPgn("1. e4 c6 *\n\n1. d4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.Ready(
+        games = 2,
+        preview = PgnImportPreview(totalMoves = 394, movesInCommon = 7),
+        firstLine = listOf("e4", "c6"),
+      )
+  }
+
+  @Test
+  fun readyForAGameWithNoMoves() = runTest {
+    val vm = viewModel(this)
+
+    vm.checkPgn("[Event \"x\"]\n\n*", null)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.Ready(
+        games = 1,
+        preview = PgnImportPreview(totalMoves = 0, movesInCommon = 0),
+        firstLine = emptyList(),
+      )
+  }
+
+  @Test
+  fun syntaxErrorGivesUnreadableWithLineAndColumn() = runTest {
+    val vm = viewModel(this)
+
+    vm.checkPgn("1. e4 ) e5 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.Unreadable(message = "Unmatched ')' (line 1, column 7)", line = 1, column = 7)
+  }
+
+  @Test
+  fun illegalMoveFromThePreviewGivesIllegalMoveWithGameCount() = runTest {
+    val vm =
+      viewModel(
+        this,
+        previewGames = { _, _ ->
+          throw IllegalPgnMoveException(
+            san = "Ke3",
+            ply = 3,
+            game = 2,
+            line = listOf("e4", "c6", "Ke3"),
+            cause = null,
+          )
+        },
+      )
+
+    vm.checkPgn("1. e4 e5 *\n\n1. e4 c6 2. Ke3 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.IllegalMove(
+        games = 2,
+        game = 2,
+        ply = 3,
+        san = "Ke3",
+        line = listOf("e4", "c6", "Ke3"),
+      )
+  }
+
+  @Test
+  fun checkingShowsWhileThePreviewRuns() = runTest {
+    val gate = CompletableDeferred<Unit>()
+    val vm =
+      viewModel(
+        this,
+        previewGames = { _, _ ->
+          gate.await()
+          PgnImportPreview(totalMoves = 1, movesInCommon = 0)
+        },
+      )
+
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    runCurrent()
+
+    vm.pgnState.value shouldBe PgnCheckState.Checking
+    gate.complete(Unit)
+  }
+
+  @Test
+  fun colorChangeRunsThePreviewAgain() = runTest {
+    val colors = mutableListOf<RepertoireColor?>()
+    val vm =
+      viewModel(
+        this,
+        previewGames = { color, _ ->
+          colors += color
+          PgnImportPreview(totalMoves = 1, movesInCommon = 0)
+        },
+      )
+
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+    vm.checkPgn("1. e4 *", RepertoireColor.BLACK)
+    advanceUntilIdle()
+
+    colors shouldBe listOf(RepertoireColor.WHITE, RepertoireColor.BLACK)
+  }
+
+  @Test
+  fun secondCheckCancelsTheFirst() = runTest {
+    val firstGate = CompletableDeferred<Unit>()
+    var calls = 0
+    val vm =
+      viewModel(
+        this,
+        previewGames = { _, _ ->
+          calls++
+          if (calls == 1) {
+            firstGate.await()
+            PgnImportPreview(totalMoves = 111, movesInCommon = 0)
+          } else {
+            PgnImportPreview(totalMoves = 222, movesInCommon = 0)
+          }
+        },
+      )
+
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    runCurrent()
+    vm.checkPgn("1. d4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+    firstGate.complete(Unit)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.Ready(
+        games = 1,
+        preview = PgnImportPreview(totalMoves = 222, movesInCommon = 0),
+        firstLine = listOf("d4"),
+      )
+  }
+
+  @Test
+  fun resetReturnsToEmpty() = runTest {
+    val vm = viewModel(this)
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    vm.reset()
+
+    vm.pgnState.value shouldBe PgnCheckState.Empty
   }
 
   private fun CreationError.shouldBeInvalidPgn() {

@@ -599,6 +599,9 @@ private fun repertoireCreationViewModel(
       PgnImporter(treeStore, tagStore).import(games, color?.toPlayer(), repertoireId)
     },
     forkRepertoire = treeStore::fork,
+    previewGames = { color, games ->
+      PgnImporter(treeStore, tagStore).preview(games, color?.toPlayer())
+    },
     scope = scope,
   )
 
