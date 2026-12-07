@@ -432,4 +432,52 @@ class TestIssuerRoutes {
 
     page shouldContain "/oauth/upstream/google?login="
   }
+
+  @Test
+  fun `login page and error page set a restrictive content security policy`() =
+    withIssuer { client ->
+      val page = client.authorize()
+      val error = client.authorize(clientId = "unknown")
+
+      for (response in listOf(page, error)) {
+        response.headers["Content-Security-Policy"] shouldBe
+          "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+      }
+    }
+
+  @Test
+  fun `login page follows the browser language`() = withIssuer { client ->
+    val french =
+      client
+        .get("/oauth/authorize") {
+          header(HttpHeaders.AcceptLanguage, "fr-FR,fr;q=0.9,en;q=0.8")
+          url.parameters.append("response_type", "code")
+          url.parameters.append("client_id", desktop)
+          url.parameters.append("redirect_uri", redirect)
+          url.parameters.append("state", "s")
+          url.parameters.append("code_challenge", challenge)
+          url.parameters.append("code_challenge_method", "S256")
+        }
+        .bodyAsText()
+
+    french shouldContain """<html lang="fr">"""
+    client.authorize().bodyAsText() shouldContain """<html lang="en">"""
+  }
+
+  @Test
+  fun `the page fonts are served by the issuer`() = withIssuer { client ->
+    val fonts =
+      listOf(
+        "Baloo2-ExtraBold.ttf",
+        "Nunito-Regular.ttf",
+        "Nunito-Bold.ttf",
+        "Nunito-ExtraBold.ttf",
+      )
+
+    for (font in fonts) {
+      val response = client.get("/oauth/assets/$font")
+      response.status shouldBe HttpStatusCode.OK
+      response.headers[HttpHeaders.CacheControl] shouldContain "max-age"
+    }
+  }
 }

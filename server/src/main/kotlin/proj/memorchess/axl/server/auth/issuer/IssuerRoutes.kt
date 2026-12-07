@@ -1,11 +1,13 @@
 package proj.memorchess.axl.server.auth.issuer
 
+import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodeURLParameter
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.response.header
@@ -55,6 +57,9 @@ internal fun Application.issuerModule(config: ServerConfig, deps: IssuerDependen
     }
     get("/oauth/jwks.json") { call.respondJson(deps.keys.jwks()) }
     get("/oauth/authorize") { call.authorize(deps) }
+    staticResources(LOGIN_ASSETS_PATH, "oauth/assets") {
+      cacheControl { listOf(CacheControl.MaxAge(maxAgeSeconds = ASSET_MAX_AGE_SECONDS)) }
+    }
     rateLimit(RATE_LIMIT_OAUTH) {
       get("/oauth/upstream/{provider}") { call.startUpstream(deps, base) }
       get("/oauth/callback/{provider}") { call.callback(deps, base) }
@@ -85,7 +90,7 @@ private suspend fun ApplicationCall.authorize(deps: IssuerDependencies) {
   val redirectUri = params["redirect_uri"]?.let(::RedirectUri)
   // Never redirect to a URI that is not registered for the client: that would be an open redirect.
   if (client == null || redirectUri == null || redirectUri !in client.redirectUris) {
-    return respondPage(HttpStatusCode.BadRequest, errorPage())
+    return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
   }
   val state = params["state"]?.takeIf { it.isNotEmpty() }?.let(::ClientState)
   val challenge = params["code_challenge"]?.takeIf { it.isNotEmpty() }?.let(::CodeChallenge)
@@ -99,7 +104,7 @@ private suspend fun ApplicationCall.authorize(deps: IssuerDependencies) {
   }
   val loginId =
     deps.grants.createPendingLogin(PendingLogin(client.id, redirectUri, challenge, state))
-  respondPage(HttpStatusCode.OK, loginPage(loginId, deps.upstreams.keys))
+  respondPage(HttpStatusCode.OK, loginPage(loginId, deps.upstreams.keys, locale()))
 }
 
 private suspend fun ApplicationCall.startUpstream(deps: IssuerDependencies, base: String) {
@@ -107,7 +112,7 @@ private suspend fun ApplicationCall.startUpstream(deps: IssuerDependencies, base
   val loginId = request.queryParameters["login"]?.let(::LoginId)
   val verifier = loginId?.let { deps.grants.startUpstream(it, upstream.provider) }
   if (loginId == null || verifier == null) {
-    return respondPage(HttpStatusCode.BadRequest, errorPage())
+    return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
   }
   respondRedirect(upstream.authorizationUrl(loginId, verifier, callbackOf(base, upstream)))
 }
@@ -117,7 +122,7 @@ private suspend fun ApplicationCall.callback(deps: IssuerDependencies, base: Str
   val params = request.queryParameters
   val consumed =
     params["state"]?.let { deps.grants.consumePendingLogin(LoginId(it), upstream.provider) }
-      ?: return respondPage(HttpStatusCode.BadRequest, errorPage())
+      ?: return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
   val login = consumed.login
   fun back(extra: Pair<String, String>) =
     login.redirectUri.with(extra, "state" to login.clientState.value)
@@ -217,8 +222,19 @@ private fun RedirectUri.with(vararg params: Pair<String, String?>): String =
       .joinToString("&") { (name, v) -> "$name=${v!!.encodeURLParameter()}" }
 
 private suspend fun ApplicationCall.respondPage(status: HttpStatusCode, html: String) {
+  response.header("Content-Security-Policy", PAGE_CSP)
+  response.header(HttpHeaders.CacheControl, "no-store")
   respondText(html, ContentType.Text.Html, status)
 }
+
+private fun ApplicationCall.locale(): LoginLocale =
+  LoginLocale.fromAcceptLanguage(request.headers[HttpHeaders.AcceptLanguage])
+
+// Inline styles and inline SVG only: no script, nothing from another origin, and no framing.
+private const val PAGE_CSP =
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+
+private const val ASSET_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
 private suspend fun ApplicationCall.respondJson(json: JsonObject) {
   respondText(json.toString(), ContentType.Application.Json)
