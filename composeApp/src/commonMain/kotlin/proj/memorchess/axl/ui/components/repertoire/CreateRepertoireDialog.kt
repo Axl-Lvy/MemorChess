@@ -18,11 +18,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import co.touchlab.kermit.Logger
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.openFilePicker
 import io.github.vinceglb.filekit.readString
 import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 import memorchess.composeapp.generated.resources.Res
 import memorchess.composeapp.generated.resources.dialog_cancel
 import memorchess.composeapp.generated.resources.library_create_choose_file
@@ -69,6 +71,10 @@ fun CreateRepertoireDialog(
       color = RepertoireColor.WHITE
       pgnText = ""
     }
+  }
+  // A reset to Empty leaves the old text behind: drop it so the raw PGN never reappears.
+  LaunchedEffect(pgnState is PgnCheckState.Empty) {
+    if (pgnState is PgnCheckState.Empty) pgnText = ""
   }
   val coroutineScope = rememberCoroutineScope()
   val pgnAllowsSubmit = pgnState is PgnCheckState.Empty || pgnState is PgnCheckState.Ready
@@ -120,11 +126,13 @@ fun CreateRepertoireDialog(
         },
         modifier = Modifier.testTag("createRepertoireDialogColorControl"),
       )
-      if (pgnState is PgnCheckState.Empty) {
+      if (pgnState is PgnCheckState.Empty && pgnText.isBlank()) {
         Row(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          // A paste target: any text flips the dialog to the summary, so it never shows the raw
+          // PGN.
           TextField(
             value = pgnText,
             onValueChange = {
@@ -140,7 +148,13 @@ fun CreateRepertoireDialog(
             onClick = {
               coroutineScope.launch {
                 val file = FileKit.openFilePicker(type = FileKitType.File("pgn")) ?: return@launch
-                pgnText = file.readString()
+                pgnText =
+                  try {
+                    file.readString()
+                  } catch (e: IOException) {
+                    Logger.e("Could not read the PGN file", e)
+                    return@launch
+                  }
                 onPgnChange(pgnText, color)
               }
             },
@@ -148,7 +162,7 @@ fun CreateRepertoireDialog(
             Text(stringResource(Res.string.library_create_choose_file))
           }
         }
-      } else {
+      } else if (pgnState !is PgnCheckState.Empty) {
         PgnCheckSummary(
           state = pgnState,
           characters = pgnText.length,

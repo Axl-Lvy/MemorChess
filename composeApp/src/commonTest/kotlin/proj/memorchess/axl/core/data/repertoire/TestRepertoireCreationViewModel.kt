@@ -1,8 +1,12 @@
 package proj.memorchess.axl.core.data.repertoire
 
 import io.kotest.matchers.shouldBe
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -38,6 +42,7 @@ class TestRepertoireCreationViewModel {
     previewGames: suspend (RepertoireColor?, List<PgnGame>) -> PgnImportPreview = { _, _ ->
       PgnImportPreview(totalMoves = 0, movesInCommon = 0)
     },
+    checkContext: CoroutineContext = EmptyCoroutineContext,
   ) =
     RepertoireCreationViewModel(
       existingIds = existingIds,
@@ -46,6 +51,7 @@ class TestRepertoireCreationViewModel {
       forkRepertoire = forkRepertoire,
       previewGames = previewGames,
       scope = scope,
+      checkContext = checkContext,
     )
 
   @Test fun startsIdle() = runTest { viewModel(this).state.value shouldBe CreationState.Idle }
@@ -400,6 +406,36 @@ class TestRepertoireCreationViewModel {
     vm.reset()
 
     vm.pgnState.value shouldBe PgnCheckState.Empty
+  }
+
+  @Test
+  fun unreadableLineCountsLeadingBlankLines() = runTest {
+    val vm = viewModel(this)
+
+    vm.checkPgn("\n\n1. e4 ) e5 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    vm.pgnState.value shouldBe
+      PgnCheckState.Unreadable(message = "Unmatched ')' (line 3, column 7)", line = 3, column = 7)
+  }
+
+  @Test
+  fun theCheckRunsInTheGivenContext() = runTest {
+    var seenName: String? = null
+    val vm =
+      viewModel(
+        this,
+        previewGames = { _, _ ->
+          seenName = currentCoroutineContext()[CoroutineName]?.name
+          PgnImportPreview(totalMoves = 1, movesInCommon = 0)
+        },
+        checkContext = CoroutineName("pgn-check"),
+      )
+
+    vm.checkPgn("1. e4 *", RepertoireColor.WHITE)
+    advanceUntilIdle()
+
+    seenName shouldBe "pgn-check"
   }
 
   private fun CreationError.shouldBeInvalidPgn() {

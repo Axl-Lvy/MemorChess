@@ -1,11 +1,14 @@
 package proj.memorchess.axl.core.data.repertoire
 
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import proj.memorchess.axl.core.pgn.IllegalPgnMoveException
 import proj.memorchess.axl.core.pgn.PgnGame
 import proj.memorchess.axl.core.pgn.PgnImportException
@@ -94,6 +97,7 @@ class RepertoireCreationViewModel(
   private val previewGames:
     suspend (color: RepertoireColor?, games: List<PgnGame>) -> PgnImportPreview,
   private val scope: CoroutineScope,
+  private val checkContext: CoroutineContext = Dispatchers.Default,
 ) {
 
   private val internalState = MutableStateFlow<CreationState>(CreationState.Idle)
@@ -122,7 +126,9 @@ class RepertoireCreationViewModel(
       return
     }
     internalPgnState.value = PgnCheckState.Checking
-    checkJob = scope.launch { internalPgnState.value = runCheck(text.trim(), color) }
+    checkJob = scope.launch {
+      internalPgnState.value = withContext(checkContext) { runCheck(text, color) }
+    }
   }
 
   private suspend fun runCheck(text: String, color: RepertoireColor?): PgnCheckState {

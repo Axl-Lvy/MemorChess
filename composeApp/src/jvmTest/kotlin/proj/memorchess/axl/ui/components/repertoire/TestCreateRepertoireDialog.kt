@@ -1,19 +1,37 @@
 package proj.memorchess.axl.ui.components.repertoire
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import io.kotest.matchers.shouldBe
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
+import proj.memorchess.axl.core.data.repertoire.CreationState
 import proj.memorchess.axl.core.data.repertoire.PgnCheckState
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.core.data.repertoire.RepertoireCreationViewModel
 import proj.memorchess.axl.core.pgn.PgnImportPreview
 import proj.memorchess.axl.ui.setKineticContent
 
@@ -197,5 +215,73 @@ internal class TestCreateRepertoireDialog {
     show(errorMessage = "A repertoire with that name already exists.")
 
     onNodeWithText("A repertoire with that name already exists.").assertExists()
+  }
+
+  @Test
+  fun aDialogDrivenByTheViewModelStartsEmptyAgainAfterACreateWithAPgn() = runComposeUiTest {
+    setKineticContent {
+      val scope = rememberCoroutineScope()
+      val viewModel = remember {
+        RepertoireCreationViewModel(
+          existingIds = { emptySet() },
+          registerRepertoire = { _, _, _ -> },
+          importGames = { _, _, _ -> },
+          forkRepertoire = { _, _, _, _ -> },
+          previewGames = { _, _ -> PgnImportPreview(totalMoves = 3, movesInCommon = 0) },
+          scope = scope,
+          checkContext = EmptyCoroutineContext,
+        )
+      }
+      val state by viewModel.state.collectAsState()
+      val pgnState by viewModel.pgnState.collectAsState()
+      var shown by remember { mutableStateOf(true) }
+      LaunchedEffect(state) {
+        if (state is CreationState.Done) {
+          shown = false
+          viewModel.reset()
+        }
+      }
+      Box {
+        Button(onClick = { shown = true }, modifier = Modifier.testTag("reopen")) { Text("Reopen") }
+        CreateRepertoireDialog(
+          visible = shown,
+          working = false,
+          errorMessage = null,
+          pgnState = pgnState,
+          onPgnChange = viewModel::checkPgn,
+          onSubmit = { name, color, pgn -> viewModel.create(name, color, pgn) },
+          onDismiss = {
+            shown = false
+            viewModel.reset()
+          },
+        )
+      }
+    }
+    typeName()
+    onNodeWithTag(PGN_FIELD).performTextInput("1. e4 e5 *")
+    waitForIdle()
+    onNodeWithTag(SUBMIT).assertTextContains("Create with 3 moves")
+
+    mainClock.autoAdvance = false
+    onNodeWithTag(SUBMIT).performClick()
+    repeat(3) { mainClock.advanceTimeByFrame() }
+    val whileClosing =
+      onNodeWithTag(PGN_FIELD)
+        .fetchSemanticsNode()
+        .config
+        .getOrNull(SemanticsProperties.EditableText)
+    whileClosing?.text shouldBe ""
+    mainClock.autoAdvance = true
+    waitUntil { onAllNodesWithTag(SUBMIT).fetchSemanticsNodes().isEmpty() }
+    onNodeWithTag("reopen").performClick()
+    waitForIdle()
+
+    val shownText =
+      onNodeWithTag(PGN_FIELD)
+        .fetchSemanticsNode()
+        .config
+        .getOrNull(SemanticsProperties.EditableText)
+    shownText?.text shouldBe ""
+    onNodeWithTag(SUBMIT).assertTextContains("Create")
   }
 }
