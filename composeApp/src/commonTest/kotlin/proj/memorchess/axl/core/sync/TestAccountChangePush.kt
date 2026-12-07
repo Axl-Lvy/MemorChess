@@ -63,6 +63,8 @@ private class SignedInAuthProvider(account: Account?) : AuthProvider {
   override fun signOut() = error("not used")
 
   override suspend fun accessToken(): TokenResult = TokenResult.Ok(AccessToken("tok"))
+
+  override fun markAccessTokenRejected() = Unit
 }
 
 /** A sync server that accepts everything and records the register and push requests. */

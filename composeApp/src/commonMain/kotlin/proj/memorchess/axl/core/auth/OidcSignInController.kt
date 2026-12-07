@@ -129,6 +129,10 @@ class OidcSignInController(
     }
   }
 
+  override fun markAccessTokenRejected() {
+    tokenStore.expireAccessToken()
+  }
+
   private fun persist(exchange: OidcTokenExchangeResult.Ok) {
     tokenStore.save(
       accessToken = exchange.accessToken,

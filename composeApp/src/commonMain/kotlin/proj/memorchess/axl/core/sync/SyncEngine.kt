@@ -292,14 +292,14 @@ internal suspend fun runSyncCycle(
 
   val deviceId = deviceIdentity.originDevice
   var resyncRequired =
-    registerDevice(token, deviceId, apiClient, jobStore)?.let {
+    registerDevice(token, deviceId, apiClient, jobStore, authProvider)?.let {
       if (it != CycleOutcome.ResyncRequired) return it
       true
     } ?: false
 
   var quotaExceeded = false
   if (!resyncRequired) {
-    pushOutbox(token, deviceId, database, apiClient)?.let {
+    pushOutbox(token, deviceId, database, apiClient, authProvider)?.let {
       when (it) {
         CycleOutcome.ResyncRequired -> resyncRequired = true
         // Still pulls: a pull never raises quota use and acknowledges tombstones.
@@ -310,7 +310,7 @@ internal suspend fun runSyncCycle(
   }
 
   if (!resyncRequired) {
-    pullAll(token, applier, apiClient, deviceId)?.let {
+    pullAll(token, applier, apiClient, deviceId, authProvider)?.let {
       if (it != CycleOutcome.ResyncRequired) return it
       resyncRequired = true
     }
@@ -342,6 +342,15 @@ private suspend fun queueEverythingOnAccountChange(
 }
 
 /**
+ * Marks the access token rejected, so the next cycle refreshes it, and stops this cycle. A refresh
+ * the issuer refuses then signs the device out.
+ */
+private fun AuthProvider.tokenRejected(): CycleOutcome {
+  markAccessTokenRejected()
+  return CycleOutcome.Transient
+}
+
+/**
  * Registers this device, gating push and pull. Returns `null` on success, otherwise the
  * [CycleOutcome] that stops the cycle.
  */
@@ -350,6 +359,7 @@ private suspend fun registerDevice(
   deviceId: DeviceId,
   apiClient: SyncApiClient,
   jobStore: SyncJobStore,
+  authProvider: AuthProvider,
 ): CycleOutcome? {
   val afterReset = jobStore.resetPending
   return when (
@@ -359,7 +369,7 @@ private suspend fun registerDevice(
       if (afterReset) jobStore.resetPending = false
       null
     }
-    SyncRegisterOutcome.Unauthorized -> CycleOutcome.Transient
+    SyncRegisterOutcome.Unauthorized -> authProvider.tokenRejected()
     SyncRegisterOutcome.RateLimited -> CycleOutcome.Transient
     SyncRegisterOutcome.ResyncRequired -> CycleOutcome.ResyncRequired
     is SyncRegisterOutcome.Error -> {
@@ -397,6 +407,7 @@ private suspend fun pushOutbox(
   deviceId: DeviceId,
   database: DatabaseQueryManager,
   apiClient: SyncApiClient,
+  authProvider: AuthProvider,
 ): CycleOutcome? {
   val outbox = database.getOutbox()
   if (outbox.isEmpty()) return null
@@ -408,7 +419,7 @@ private suspend fun pushOutbox(
         // ends.
         database.clearDirty(batch)
       }
-      SyncPushOutcome.Unauthorized -> return CycleOutcome.Transient
+      SyncPushOutcome.Unauthorized -> return authProvider.tokenRejected()
       SyncPushOutcome.TooLarge -> return CycleOutcome.Transient
       SyncPushOutcome.RateLimited -> return CycleOutcome.Transient
       SyncPushOutcome.ResyncRequired -> return CycleOutcome.ResyncRequired
@@ -484,6 +495,7 @@ private suspend fun pullAll(
   applier: SyncApplier,
   apiClient: SyncApiClient,
   deviceId: DeviceId,
+  authProvider: AuthProvider,
 ): CycleOutcome? {
   // Token of the last applied page, sent back to acknowledge it. Null on the first request.
   var ack: String? = null
@@ -496,7 +508,7 @@ private suspend fun pullAll(
         applyPulledPage(page, applier)
         ack = page.pageToken
       }
-      SyncPullOutcome.Unauthorized -> return CycleOutcome.Transient
+      SyncPullOutcome.Unauthorized -> return authProvider.tokenRejected()
       SyncPullOutcome.RateLimited -> return CycleOutcome.Transient
       SyncPullOutcome.ResyncRequired -> return CycleOutcome.ResyncRequired
       is SyncPullOutcome.Error -> {

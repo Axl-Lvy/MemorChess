@@ -305,4 +305,40 @@ class TestOidcSignInController {
     result shouldBe TokenResult.Failed.Terminal
     calls shouldBe 0
   }
+
+  @Test
+  fun `markAccessTokenRejected makes accessToken refresh before expiry`() = runTest {
+    var refreshes = 0
+    val engine = MockEngine { _ ->
+      refreshes++
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok-new","refresh_token":"ref-2","expires_in":3600}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val now = Instant.parse("2026-01-01T00:00:00Z")
+    val tokenStore = OidcTokenStore(TestSettings())
+    tokenStore.save(AccessToken("tok-old"), RefreshToken("ref-1"), now + 3600.seconds, null)
+    val (controller, _) = controllerWith(engine, tokenStore = tokenStore, now = { now })
+
+    controller.markAccessTokenRejected()
+    val result = controller.accessToken()
+
+    result shouldBe TokenResult.Ok(AccessToken("tok-new"))
+    refreshes shouldBe 1
+  }
+
+  @Test
+  fun `markAccessTokenRejected while signed out keeps the device signed out`() = runTest {
+    val (controller, tokenStore) = controllerWith(successEngine())
+
+    controller.markAccessTokenRejected()
+
+    controller.accessToken() shouldBe TokenResult.SignedOut
+    tokenStore.getExpiresAt() shouldBe null
+  }
 }

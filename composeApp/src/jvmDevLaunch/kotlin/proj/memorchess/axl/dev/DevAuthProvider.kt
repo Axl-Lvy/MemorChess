@@ -44,5 +44,8 @@ internal class DevAuthProvider(
     return TokenResult.Ok(valid.accessToken)
   }
 
+  // The dev session has no refresh token; its own expiry is what signs it out.
+  override fun markAccessTokenRejected() = Unit
+
   private fun validSession(): DevSession? = session?.takeIf { clock() < it.expiresAt }
 }

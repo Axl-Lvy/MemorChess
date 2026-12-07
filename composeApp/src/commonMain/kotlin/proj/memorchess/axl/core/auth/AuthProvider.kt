@@ -20,6 +20,9 @@ interface AuthProvider {
    * A valid access token, refreshed first if near expiry. A terminal failure clears the session.
    */
   suspend fun accessToken(): TokenResult
+
+  /** Records that the server refused the current access token: the next [accessToken] refreshes. */
+  fun markAccessTokenRejected()
 }
 
 /** A signed in account. [sub] is the stable identifier; [name] is for display only. */
