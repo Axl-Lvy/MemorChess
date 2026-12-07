@@ -110,16 +110,6 @@ flowchart LR
 
 Branch protection requires only `All checks passed`. This job reads the result of every other job and checks the set that the tier needs. A job that the tier does not need can be skipped. A job that the tier needs must succeed. So the required check stays the same whatever jobs a tier runs.
 
-### The Gradle cache
-
-Every job restores the same `gradle-dependencies-v2-<hash>` cache entry. GitHub never overwrites an entry, so the first job that saves it decides what it holds. `jvm-tests` is the only job that writes it, and every other Gradle job on a Linux runner sets `cache-read-only: true`. This includes the server tests of `deploy.yml`. A job that wrote a partial entry first would hide the artifacts of the others.
-
-The JVM tests do not resolve every artifact. The ktfmt classpath and the Android classpaths, for example, are not part of them. So `jvm-tests` runs `./gradlew resolveAllDependencies` before the tests, so that a failing test cannot leave a partial entry behind. This task resolves every resolvable configuration of every project and downloads its external artifacts. Without it, `format-check` and `android-tests` download those artifacts from Maven Central on every run. One `429 Too Many Requests` answer then fails the whole job, because Gradle disables the repository for the rest of the build.
-
-The task fails when one configuration does not resolve, so a `429` stops the job before it saves a partial entry. It does not cover the Node, Yarn and npm downloads of the wasm job. The task does not use the configuration cache. A pull request that changes a dependency version still needs the new artifacts from Maven Central, because the cache entry of master does not hold them yet. A red job with a `429` in its log is the signal for that case. Rerun the job.
-
-The `ios-tests` job runs on macOS and keeps its own cache. Only the nightly run writes it.
-
 ### Accepted gaps
 
 The cheap tier compiles Android and wasm, but it does not run their tests. A change in `commonMain` that breaks only the Android, browser or iOS behavior can therefore reach master. The nightly full run finds it within a day. This gap is a deliberate trade for a fast cheap tier.
@@ -169,5 +159,5 @@ Renovate opens dependency pull requests before 6 am (Paris time) every Monday, a
 
 ## Known failures
 
-- A job can fail before any test runs with `Received status code 429 from server: Too Many Requests` from Maven Central. This happens when a pull request changes a dependency version that the Gradle cache does not hold yet (see [The Gradle cache](#the-gradle-cache)). Rerun the job.
+- A job can fail before any test runs with `Received status code 429 from server: Too Many Requests` from Maven Central. This happens when a pull request changes a dependency version that the Gradle cache does not hold yet. Rerun the job.
 - `ios-tests` can fail when no macOS runner is free. If the log shows that no test ran, rerun the job.
