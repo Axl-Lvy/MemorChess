@@ -504,6 +504,7 @@ private fun CreateRepertoireAction(onRepertoireListChanged: () -> Unit) {
       repertoireCreationViewModel(treeStore, tagStore, coroutineScope)
     }
   val state by viewModel.state.collectAsState()
+  val pgnState by viewModel.pgnState.collectAsState()
   var showDialog by remember { mutableStateOf(false) }
   val presentation = creationDialogPresentation(state)
   LaunchedEffect(state) {
@@ -528,6 +529,8 @@ private fun CreateRepertoireAction(onRepertoireListChanged: () -> Unit) {
     visible = showDialog,
     working = presentation.working,
     errorMessage = presentation.errorMessage,
+    pgnState = pgnState,
+    onPgnChange = viewModel::checkPgn,
     onSubmit = { name, color, pgnText -> viewModel.create(name, color, pgnText) },
     onDismiss = {
       showDialog = false
