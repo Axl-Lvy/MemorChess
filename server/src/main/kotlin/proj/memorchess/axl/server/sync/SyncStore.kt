@@ -11,7 +11,6 @@ import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
@@ -35,6 +34,7 @@ import proj.memorchess.axl.core.sync.isTooFarAhead
 import proj.memorchess.axl.core.sync.resolve
 import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.db.EdgeIdentity
+import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.db.moveMarkingOfSqlLabel
 import proj.memorchess.axl.server.db.resolveEdgeIds
 import proj.memorchess.axl.server.db.resolvePositionIds
@@ -192,17 +192,7 @@ internal class SyncStore(
    * on any failure.
    */
   private suspend fun <T> inTransaction(block: (Connection) -> T): T =
-    withContext(ioDispatcher) {
-      dataSource.connection.use { connection ->
-        connection.autoCommit = false
-        try {
-          block(connection).also { connection.commit() }
-        } catch (e: Exception) {
-          connection.rollback()
-          throw e
-        }
-      }
-    }
+    dataSource.inTransaction(ioDispatcher, block)
 
   /**
    * One bounded page of rows [deviceId] has not been served, ordered by the server assigned
