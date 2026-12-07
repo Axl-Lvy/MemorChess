@@ -3,6 +3,9 @@ package proj.memorchess.axl.core.auth
 import co.touchlab.kermit.Logger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
+import memorchess.composeapp.generated.resources.Res
+import memorchess.composeapp.generated.resources.sync_link_failed
+import memorchess.composeapp.generated.resources.sync_sign_in_failed
 
 /** What the startup cleanup step should do with the current URL. */
 internal sealed class OidcRedirectDecision {
@@ -47,9 +50,9 @@ internal fun decideOidcRedirectExchange(
 }
 
 /**
- * Exchanges the code for tokens and calls [onSignedIn] on success. A sign-in saves the tokens; a
- * link keeps the stored session. A Lichess login also signs the opening explorer in. Logs failures;
- * the caller has already cleared the pending record either way.
+ * Exchanges the code for tokens and returns how it went. A sign-in saves the tokens; a link keeps
+ * the stored session. A Lichess login also signs the opening explorer in. The caller has already
+ * cleared the pending record either way.
  */
 internal suspend fun exchangeOidcRedirectCode(
   oidcClient: OidcClient,
@@ -58,9 +61,13 @@ internal suspend fun exchangeOidcRedirectCode(
   clientId: String,
   redirectUri: String,
   exchange: PendingExchange,
-  onSignedIn: () -> Unit,
-) {
-  when (
+): SignInResult {
+  val failure =
+    when (exchange.purpose) {
+      OidcRedirectPurpose.SIGN_IN -> Res.string.sync_sign_in_failed
+      OidcRedirectPurpose.LINK -> Res.string.sync_link_failed
+    }
+  return when (
     val result =
       oidcClient.exchangeCode(clientId, redirectUri, exchange.code, exchange.codeVerifier)
   ) {
@@ -74,11 +81,16 @@ internal suspend fun exchangeOidcRedirectCode(
         )
       }
       result.shareLichessSignIn(explorerTokenStore)
-      onSignedIn()
+      SignInResult.Success
     }
-    OidcTokenExchangeResult.Rejected -> LOGGER.w { "Redirect code exchange rejected" }
-    is OidcTokenExchangeResult.Error ->
+    OidcTokenExchangeResult.Rejected -> {
+      LOGGER.w { "Redirect code exchange rejected" }
+      SignInResult.Failed(failure, "rejected")
+    }
+    is OidcTokenExchangeResult.Error -> {
       LOGGER.w { "Redirect code exchange failed: ${result.message}" }
+      SignInResult.Failed(failure, result.message)
+    }
   }
 }
 

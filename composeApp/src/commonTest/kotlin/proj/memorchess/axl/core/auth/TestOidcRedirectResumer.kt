@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.auth
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -13,6 +14,9 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import memorchess.composeapp.generated.resources.Res
+import memorchess.composeapp.generated.resources.sync_link_failed
+import memorchess.composeapp.generated.resources.sync_sign_in_failed
 import proj.memorchess.axl.test_util.TestSettings
 
 class TestOidcRedirectResumer {
@@ -112,7 +116,7 @@ class TestOidcRedirectResumer {
     HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
 
   @Test
-  fun successfulExchangePersistsTokensAndCallsOnSignedIn() = runTest {
+  fun successfulExchangePersistsTokensAndReportsSuccess() = runTest {
     val engine = MockEngine { _ ->
       respond(
         content =
@@ -124,20 +128,19 @@ class TestOidcRedirectResumer {
       )
     }
     val tokenStore = OidcTokenStore(TestSettings())
-    var signedInCalls = 0
 
-    exchangeOidcRedirectCode(
-      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
-      tokenStore = tokenStore,
-      explorerTokenStore = OAuthTokenStore(TestSettings()),
-      clientId = "client-1",
-      redirectUri = "https://app.example/sync-oauth-callback",
-      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      onSignedIn = { signedInCalls++ },
-    )
+    val result =
+      exchangeOidcRedirectCode(
+        oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+        tokenStore = tokenStore,
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
+        clientId = "client-1",
+        redirectUri = "https://app.example/sync-oauth-callback",
+        exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      )
 
     tokenStore.getAccessToken() shouldBe AccessToken("tok-xyz")
-    signedInCalls shouldBe 1
+    result shouldBe SignInResult.Success
   }
 
   @Test
@@ -156,58 +159,56 @@ class TestOidcRedirectResumer {
     }
     val explorer = OAuthTokenStore(TestSettings())
 
-    exchangeOidcRedirectCode(
-      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
-      tokenStore = OidcTokenStore(TestSettings()),
-      explorerTokenStore = explorer,
-      clientId = "client-1",
-      redirectUri = "https://app.example/sync-oauth-callback",
-      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      onSignedIn = {},
-    )
+    val result =
+      exchangeOidcRedirectCode(
+        oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+        tokenStore = OidcTokenStore(TestSettings()),
+        explorerTokenStore = explorer,
+        clientId = "client-1",
+        redirectUri = "https://app.example/sync-oauth-callback",
+        exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      )
 
     explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
   }
 
   @Test
-  fun rejectedExchangeDoesNotCallOnSignedIn() = runTest {
+  fun rejectedExchangeReportsAFailure() = runTest {
     val engine = MockEngine { _ -> respond(content = "", status = HttpStatusCode.BadRequest) }
     val tokenStore = OidcTokenStore(TestSettings())
-    var signedInCalls = 0
 
-    exchangeOidcRedirectCode(
-      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
-      tokenStore = tokenStore,
-      explorerTokenStore = OAuthTokenStore(TestSettings()),
-      clientId = "client-1",
-      redirectUri = "https://app.example/sync-oauth-callback",
-      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      onSignedIn = { signedInCalls++ },
-    )
+    val result =
+      exchangeOidcRedirectCode(
+        oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+        tokenStore = tokenStore,
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
+        clientId = "client-1",
+        redirectUri = "https://app.example/sync-oauth-callback",
+        exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      )
 
     tokenStore.getAccessToken() shouldBe null
-    signedInCalls shouldBe 0
+    result.shouldBeInstanceOf<SignInResult.Failed>()
   }
 
   @Test
-  fun errorExchangeDoesNotCallOnSignedIn() = runTest {
+  fun errorExchangeReportsAFailure() = runTest {
     val engine = MockEngine { _ ->
       respond(content = "", status = HttpStatusCode.InternalServerError)
     }
     val tokenStore = OidcTokenStore(TestSettings())
-    var signedInCalls = 0
 
-    exchangeOidcRedirectCode(
-      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
-      tokenStore = tokenStore,
-      explorerTokenStore = OAuthTokenStore(TestSettings()),
-      clientId = "client-1",
-      redirectUri = "https://app.example/sync-oauth-callback",
-      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      onSignedIn = { signedInCalls++ },
-    )
+    val result =
+      exchangeOidcRedirectCode(
+        oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+        tokenStore = tokenStore,
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
+        clientId = "client-1",
+        redirectUri = "https://app.example/sync-oauth-callback",
+        exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      )
 
-    signedInCalls shouldBe 0
+    result.shouldBeInstanceOf<SignInResult.Failed>()
   }
 
   @Test
@@ -251,22 +252,47 @@ class TestOidcRedirectResumer {
       Account("u1", "Ann"),
     )
     val explorer = OAuthTokenStore(TestSettings())
-    var signedInCalls = 0
 
-    exchangeOidcRedirectCode(
-      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
-      tokenStore = tokenStore,
-      explorerTokenStore = explorer,
-      clientId = "client-1",
-      redirectUri = "https://app.example/sync-oauth-callback",
-      exchange = PendingExchange("abc", "v1", OidcRedirectPurpose.LINK),
-      onSignedIn = { signedInCalls++ },
-    )
+    val result =
+      exchangeOidcRedirectCode(
+        oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+        tokenStore = tokenStore,
+        explorerTokenStore = explorer,
+        clientId = "client-1",
+        redirectUri = "https://app.example/sync-oauth-callback",
+        exchange = PendingExchange("abc", "v1", OidcRedirectPurpose.LINK),
+      )
 
     tokenStore.getAccessToken() shouldBe AccessToken("tok-mine")
     tokenStore.getRefreshToken() shouldBe RefreshToken("ref-mine")
     tokenStore.currentAccount.value shouldBe Account("u1", "Ann")
     explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
-    signedInCalls shouldBe 1
+    result shouldBe SignInResult.Success
+  }
+
+  private suspend fun refusedExchange(purpose: OidcRedirectPurpose): SignInResult =
+    exchangeOidcRedirectCode(
+      oidcClient =
+        OidcClient(
+          httpClient(MockEngine { _ -> respond(content = "", status = HttpStatusCode.BadRequest) }),
+          issuer = "https://issuer.example",
+        ),
+      tokenStore = OidcTokenStore(TestSettings()),
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
+      clientId = "client-1",
+      redirectUri = "https://app.example/sync-oauth-callback",
+      exchange = PendingExchange("abc", "v1", purpose),
+    )
+
+  @Test
+  fun `a refused link redirect reports the link failure`() = runTest {
+    refusedExchange(OidcRedirectPurpose.LINK) shouldBe
+      SignInResult.Failed(Res.string.sync_link_failed, "rejected")
+  }
+
+  @Test
+  fun `a refused sign-in redirect reports the sign-in failure`() = runTest {
+    refusedExchange(OidcRedirectPurpose.SIGN_IN) shouldBe
+      SignInResult.Failed(Res.string.sync_sign_in_failed, "rejected")
   }
 }

@@ -19,6 +19,7 @@ import proj.memorchess.axl.core.auth.Account
 import proj.memorchess.axl.core.auth.AccountLinkClient
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.LinkedSignIn
+import proj.memorchess.axl.core.auth.RedirectLinkOutcome
 import proj.memorchess.axl.core.auth.SignInProvider
 import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.TokenResult
@@ -297,6 +298,50 @@ class TestSyncAccountSection : TestWithKoin() {
 
     onNodeWithText("Linking failed: rejected").assertIsDisplayed()
   }
+
+  private val unusedLinkClient =
+    AccountLinkClient(HttpClient(MockEngine { error("not used") }), "https://issuer.example")
+
+  @Test
+  fun `a link finished by a redirect shows its failure`() = runTestFromSetup {
+    val outcome = RedirectLinkOutcome()
+    outcome.publish(SignInResult.Failed(Res.string.sync_link_failed, "rejected"))
+    setTestContent {
+      InitializeApp {
+        SyncAccountSection(
+          authProvider = LinkFailingAuthProvider(),
+          linkClient = unusedLinkClient,
+          redirectLinkOutcome = outcome,
+        )
+      }
+    }
+
+    waitUntil { outcome.outcome.value == null }
+    awaitIdle()
+
+    onNodeWithText("Linking failed: rejected").assertIsDisplayed()
+  }
+
+  @Test
+  fun `a link finished by a redirect reloads the sign-ins`() = runTestFromSetup {
+    val outcome = RedirectLinkOutcome()
+    val authProvider = LinkFailingAuthProvider()
+    setTestContent {
+      InitializeApp {
+        SyncAccountSection(
+          authProvider = authProvider,
+          linkClient = unusedLinkClient,
+          redirectLinkOutcome = outcome,
+        )
+      }
+    }
+    waitUntil { authProvider.tokenRequests == 1 }
+
+    outcome.publish(SignInResult.Success)
+
+    waitUntil { authProvider.tokenRequests == 2 }
+    outcome.outcome.value shouldBe null
+  }
 }
 
 /** Signed in, with no usable token, and every link failing as the issuer refused it. */
@@ -314,7 +359,12 @@ private class LinkFailingAuthProvider : AuthProvider {
 
   override fun signOut() = error("not used")
 
-  override suspend fun accessToken(): TokenResult = TokenResult.SignedOut
+  var tokenRequests = 0
+
+  override suspend fun accessToken(): TokenResult {
+    tokenRequests++
+    return TokenResult.SignedOut
+  }
 
   override fun markAccessTokenRejected() = Unit
 }

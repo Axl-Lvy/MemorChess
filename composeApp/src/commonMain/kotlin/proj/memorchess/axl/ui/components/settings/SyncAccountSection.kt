@@ -51,6 +51,7 @@ import proj.memorchess.axl.core.auth.Account
 import proj.memorchess.axl.core.auth.AccountLinkClient
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.LinkedSignIn
+import proj.memorchess.axl.core.auth.RedirectLinkOutcome
 import proj.memorchess.axl.core.auth.SignInProvider
 import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.TokenResult
@@ -73,6 +74,7 @@ fun SyncAccountSection(
   authProvider: AuthProvider = koinInject(),
   syncEngine: SyncEngine = koinInject(),
   linkClient: AccountLinkClient = koinInject(),
+  redirectLinkOutcome: RedirectLinkOutcome = koinInject(),
 ) {
   val account by authProvider.currentAccount.collectAsState()
   val status by syncEngine.status.collectAsState()
@@ -82,6 +84,15 @@ fun SyncAccountSection(
   var lastError by remember { mutableStateOf<SyncSignInError?>(null) }
   var signIns by remember { mutableStateOf(emptyList<LinkedSignIn>()) }
   var linkedCount by remember { mutableIntStateOf(0) }
+  val redirectResult by redirectLinkOutcome.outcome.collectAsState()
+  LaunchedEffect(redirectResult) {
+    when (val result = redirectResult ?: return@LaunchedEffect) {
+      SignInResult.Success -> linkedCount++
+      SignInResult.Cancelled -> lastError = SyncSignInError(Res.string.sync_sign_in_cancelled, null)
+      is SignInResult.Failed -> lastError = SyncSignInError(result.message, result.arg)
+    }
+    redirectLinkOutcome.consume()
+  }
   LaunchedEffect(account?.sub, linkedCount) {
     signIns =
       if (account == null) emptyList()

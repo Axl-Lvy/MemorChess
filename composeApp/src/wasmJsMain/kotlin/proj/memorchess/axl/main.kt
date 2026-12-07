@@ -15,11 +15,14 @@ import org.koin.dsl.koinConfiguration
 import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.auth.OidcClient
 import proj.memorchess.axl.core.auth.OidcRedirectDecision
+import proj.memorchess.axl.core.auth.OidcRedirectPurpose
 import proj.memorchess.axl.core.auth.OidcTokenStore
 import proj.memorchess.axl.core.auth.PendingOidcRedirectStore
+import proj.memorchess.axl.core.auth.RedirectLinkOutcome
 import proj.memorchess.axl.core.auth.SYNC_CLIENT_ID
 import proj.memorchess.axl.core.auth.SYNC_REDIRECT_PATH
 import proj.memorchess.axl.core.auth.SYNC_REDIRECT_URI
+import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.decideOidcRedirectExchange
 import proj.memorchess.axl.core.auth.exchangeOidcRedirectCode
 import proj.memorchess.axl.core.auth.parseDecodedQuery
@@ -61,16 +64,20 @@ fun main() {
         val tokenStore = koinInject<OidcTokenStore>()
         val explorerTokenStore = koinInject<OAuthTokenStore>()
         val syncEngine = koinInject<SyncEngine>()
+        val redirectLinkOutcome = koinInject<RedirectLinkOutcome>()
         LaunchedEffect(Unit) {
-          exchangeOidcRedirectCode(
-            oidcClient = oidcClient,
-            tokenStore = tokenStore,
-            explorerTokenStore = explorerTokenStore,
-            clientId = SYNC_CLIENT_ID,
-            redirectUri = SYNC_REDIRECT_URI,
-            exchange = pendingExchange,
-            onSignedIn = { syncEngine.syncNow() },
-          )
+          val result =
+            exchangeOidcRedirectCode(
+              oidcClient = oidcClient,
+              tokenStore = tokenStore,
+              explorerTokenStore = explorerTokenStore,
+              clientId = SYNC_CLIENT_ID,
+              redirectUri = SYNC_REDIRECT_URI,
+              exchange = pendingExchange,
+            )
+          if (result == SignInResult.Success) syncEngine.syncNow()
+          if (pendingExchange.purpose == OidcRedirectPurpose.LINK)
+            redirectLinkOutcome.publish(result)
         }
       }
       App(startRoute = startRoute) {

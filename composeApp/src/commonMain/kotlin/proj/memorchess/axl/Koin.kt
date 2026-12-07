@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.auth.OAuthLauncher
 import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.auth.OidcClient
 import proj.memorchess.axl.core.auth.OidcTokenStore
+import proj.memorchess.axl.core.auth.RedirectLinkOutcome
 import proj.memorchess.axl.core.auth.SYNC_CLIENT_ID
 import proj.memorchess.axl.core.auth.SYNC_REDIRECT_URI
 import proj.memorchess.axl.core.auth.getPlatformSpecificSyncAuthProvider
@@ -179,6 +180,7 @@ fun initKoinModules(): Array<Module> {
     single { OidcTokenStore(get()) }
     single { OidcClient(get()) }
     single { AccountLinkClient(get()) }
+    single { RedirectLinkOutcome() }
     single<AuthProvider> {
       getPlatformSpecificSyncAuthProvider(
         oidcClient = get(),
