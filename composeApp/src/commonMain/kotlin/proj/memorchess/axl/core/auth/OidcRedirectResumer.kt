@@ -3,7 +3,6 @@ package proj.memorchess.axl.core.auth
 import co.touchlab.kermit.Logger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 /** What the startup cleanup step should do with the current URL. */
 internal sealed class OidcRedirectDecision {
@@ -55,7 +54,6 @@ internal suspend fun exchangeOidcRedirectCode(
   clientId: String,
   redirectUri: String,
   exchange: PendingExchange,
-  now: () -> Instant = { Clock.System.now() },
   onSignedIn: () -> Unit,
 ) {
   when (
@@ -66,7 +64,7 @@ internal suspend fun exchangeOidcRedirectCode(
       tokenStore.save(
         accessToken = result.accessToken,
         refreshToken = result.refreshToken,
-        expiresAt = now() + result.expiresInSeconds.seconds,
+        expiresAt = Clock.System.now() + result.expiresInSeconds.seconds,
         account = result.account,
       )
       result.shareLichessSignIn(explorerTokenStore)

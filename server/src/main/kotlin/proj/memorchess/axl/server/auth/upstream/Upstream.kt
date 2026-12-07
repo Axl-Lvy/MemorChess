@@ -104,10 +104,13 @@ internal suspend fun <T> UpstreamProvider.attempt(block: suspend () -> T?): T? =
     null
   }
 
-/** The body decoded with [deserializer], or [UpstreamFailure] when the status is not a success. */
-internal suspend fun <T> HttpResponse.decode(deserializer: DeserializationStrategy<T>): T {
-  if (!status.isSuccess()) throw UpstreamFailure(status.value)
-  return UPSTREAM_JSON.decodeFromString(deserializer, bodyAsText())
+/** The body of [response] decoded with [deserializer], or [UpstreamFailure] when it failed. */
+internal suspend fun <T> decode(
+  response: HttpResponse,
+  deserializer: DeserializationStrategy<T>,
+): T {
+  if (!response.status.isSuccess()) throw UpstreamFailure(response.status.value)
+  return UPSTREAM_JSON.decodeFromString(deserializer, response.bodyAsText())
 }
 
 /** [base] with the authorization request parameters every upstream shares, plus [extra]. */

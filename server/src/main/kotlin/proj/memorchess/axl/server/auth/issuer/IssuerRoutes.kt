@@ -14,6 +14,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -56,18 +57,18 @@ internal fun Application.issuerModule(config: ServerConfig, deps: IssuerDependen
   val base = config.jwtIssuer.trimEnd('/')
   routing {
     get("/.well-known/openid-configuration") {
-      call.respondJson(discovery(config.jwtIssuer, base))
+      respondJson(discovery(config.jwtIssuer, base))
     }
-    get("/oauth/jwks.json") { call.respondJson(deps.keys.jwks()) }
+    get("/oauth/jwks.json") { respondJson(deps.keys.jwks()) }
     staticResources(LOGIN_ASSETS_PATH, "oauth/assets") {
       cacheControl { listOf(CacheControl.MaxAge(maxAgeSeconds = ASSET_MAX_AGE_SECONDS)) }
     }
     rateLimit(RATE_LIMIT_OAUTH) {
       // Every authorize writes a pending login, so it is limited like the other sign-in steps.
-      get("/oauth/authorize") { call.authorize(deps) }
-      get("/oauth/upstream/{provider}") { call.startUpstream(deps, base) }
-      get("/oauth/callback/{provider}") { call.callback(deps, base) }
-      post("/oauth/token") { call.token(deps) }
+      get("/oauth/authorize") { authorize(deps) }
+      get("/oauth/upstream/{provider}") { startUpstream(deps, base) }
+      get("/oauth/callback/{provider}") { callback(deps, base) }
+      post("/oauth/token") { token(deps) }
     }
   }
 }
@@ -88,13 +89,13 @@ private fun discovery(issuer: String, base: String): JsonObject = buildJsonObjec
   putJsonArray("token_endpoint_auth_methods_supported") { add("none") }
 }
 
-private suspend fun ApplicationCall.authorize(deps: IssuerDependencies) {
-  val params = request.queryParameters
+private suspend fun RoutingContext.authorize(deps: IssuerDependencies) {
+  val params = call.request.queryParameters
   val client = params["client_id"]?.let { deps.clients.find(ClientId(it)) }
   val redirectUri = params["redirect_uri"]?.let(::RedirectUri)
   // Never redirect to a URI that is not registered for the client: that would be an open redirect.
   if (client == null || redirectUri == null || redirectUri !in client.redirectUris) {
-    return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
+    return respondPage(HttpStatusCode.BadRequest, errorPage(call.locale()))
   }
   val state = params["state"]?.takeIf { it.isNotEmpty() }?.let(::ClientState)
   val challenge = params["code_challenge"]?.takeIf { it.isNotEmpty() }?.let(::CodeChallenge)
@@ -104,48 +105,50 @@ private suspend fun ApplicationCall.authorize(deps: IssuerDependencies) {
       challenge == null ||
       params["code_challenge_method"] != "S256"
   ) {
-    return respondRedirect(redirectUri.with("error" to "invalid_request", "state" to state?.value))
+    return call.respondRedirect(
+      redirectUri.with("error" to "invalid_request", "state" to state?.value),
+    )
   }
   val loginId =
     deps.grants.createPendingLogin(PendingLogin(client.id, redirectUri, challenge, state))
-  respondPage(HttpStatusCode.OK, loginPage(loginId, deps.upstreams.keys, locale()))
+  respondPage(HttpStatusCode.OK, loginPage(loginId, deps.upstreams.keys, call.locale()))
 }
 
-private suspend fun ApplicationCall.startUpstream(deps: IssuerDependencies, base: String) {
-  val upstream = upstreamOrNull(deps) ?: return respond(HttpStatusCode.NotFound)
-  val loginId = request.queryParameters["login"]?.let(::LoginId)
+private suspend fun RoutingContext.startUpstream(deps: IssuerDependencies, base: String) {
+  val upstream = call.upstreamOrNull(deps) ?: return call.respond(HttpStatusCode.NotFound)
+  val loginId = call.request.queryParameters["login"]?.let(::LoginId)
   val verifier = loginId?.let { deps.grants.startUpstream(it, upstream.provider) }
   if (loginId == null || verifier == null) {
-    return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
+    return respondPage(HttpStatusCode.BadRequest, errorPage(call.locale()))
   }
-  respondRedirect(upstream.authorizationUrl(loginId, verifier, callbackOf(base, upstream)))
+  call.respondRedirect(upstream.authorizationUrl(loginId, verifier, callbackOf(base, upstream)))
 }
 
-private suspend fun ApplicationCall.callback(deps: IssuerDependencies, base: String) {
-  val upstream = upstreamOrNull(deps) ?: return respond(HttpStatusCode.NotFound)
-  val params = request.queryParameters
+private suspend fun RoutingContext.callback(deps: IssuerDependencies, base: String) {
+  val upstream = call.upstreamOrNull(deps) ?: return call.respond(HttpStatusCode.NotFound)
+  val params = call.request.queryParameters
   val consumed =
     params["state"]?.let { deps.grants.consumePendingLogin(LoginId(it), upstream.provider) }
-      ?: return respondPage(HttpStatusCode.BadRequest, errorPage(locale()))
+      ?: return respondPage(HttpStatusCode.BadRequest, errorPage(call.locale()))
   val login = consumed.login
   fun back(extra: Pair<String, String>) =
     login.redirectUri.with(extra, "state" to login.clientState.value)
   if (params["error"] != null) {
     logger.info("{} sign-in declined at the upstream", upstream.provider.wireName)
-    return respondRedirect(back("error" to "access_denied"))
+    return call.respondRedirect(back("error" to "access_denied"))
   }
   val upstreamLogin =
     params["code"]?.let {
       upstream.identify(UpstreamCode(it), consumed.upstreamVerifier, callbackOf(base, upstream))
-    } ?: return respondRedirect(back("error" to "server_error"))
+    } ?: return call.respondRedirect(back("error" to "server_error"))
   val userId = deps.users.resolve(upstreamLogin.identity)
   val code = deps.grants.issueCode(login, userId, upstream.provider, upstreamLogin.sharedToken)
   logger.info("{} sign-in completed", upstream.provider.wireName)
-  respondRedirect(back("code" to code.value))
+  call.respondRedirect(back("code" to code.value))
 }
 
-private suspend fun ApplicationCall.token(deps: IssuerDependencies) {
-  val form = receiveParameters()
+private suspend fun RoutingContext.token(deps: IssuerDependencies) {
+  val form = call.receiveParameters()
   val grantType = form["grant_type"] ?: return tokenError("invalid_request")
   val clientId = form["client_id"]?.let(::ClientId)
   when (grantType) {
@@ -188,7 +191,7 @@ private suspend fun ApplicationCall.token(deps: IssuerDependencies) {
   }
 }
 
-private suspend fun ApplicationCall.respondTokens(
+private suspend fun RoutingContext.respondTokens(
   deps: IssuerDependencies,
   userId: UserId,
   provider: UpstreamProvider,
@@ -196,8 +199,8 @@ private suspend fun ApplicationCall.respondTokens(
   refresh: IssuedRefreshToken,
   sharedToken: SharedUpstreamToken? = null,
 ) {
-  noStore()
-  respond(
+  call.noStore()
+  call.respond(
     TokenResponse(
       accessToken = deps.signer.accessToken(userId, clientId).value,
       tokenType = "Bearer",
@@ -211,9 +214,9 @@ private suspend fun ApplicationCall.respondTokens(
   )
 }
 
-private suspend fun ApplicationCall.tokenError(error: String) {
-  noStore()
-  respond(HttpStatusCode.BadRequest, TokenError(error))
+private suspend fun RoutingContext.tokenError(error: String) {
+  call.noStore()
+  call.respond(HttpStatusCode.BadRequest, TokenError(error))
 }
 
 private fun ApplicationCall.noStore() {
@@ -235,10 +238,10 @@ private fun RedirectUri.with(vararg params: Pair<String, String?>): String =
       .filter { it.second != null }
       .joinToString("&") { (name, v) -> "$name=${v!!.encodeURLParameter()}" }
 
-private suspend fun ApplicationCall.respondPage(status: HttpStatusCode, html: String) {
-  response.header("Content-Security-Policy", PAGE_CSP)
-  response.header(HttpHeaders.CacheControl, "no-store")
-  respondText(html, ContentType.Text.Html, status)
+private suspend fun RoutingContext.respondPage(status: HttpStatusCode, html: String) {
+  call.response.header("Content-Security-Policy", PAGE_CSP)
+  call.response.header(HttpHeaders.CacheControl, "no-store")
+  call.respondText(html, ContentType.Text.Html, status)
 }
 
 private fun ApplicationCall.locale(): LoginLocale =
@@ -250,8 +253,8 @@ private const val PAGE_CSP =
 
 private const val ASSET_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
 
-private suspend fun ApplicationCall.respondJson(json: JsonObject) {
-  respondText(json.toString(), ContentType.Application.Json)
+private suspend fun RoutingContext.respondJson(json: JsonObject) {
+  call.respondText(json.toString(), ContentType.Application.Json)
 }
 
 @OptIn(ExperimentalSerializationApi::class)

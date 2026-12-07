@@ -52,7 +52,7 @@ internal class GoogleUpstream(
             append("client_secret", secret.value)
           },
         )
-        .decode(GoogleToken.serializer())
+        .let { decode(it, GoogleToken.serializer()) }
         .idToken ?: return@attempt null
     // No signature check: the token came straight from Google's token endpoint over TLS, in
     // exchange for the client secret (OpenID Connect Core 3.1.3.7).

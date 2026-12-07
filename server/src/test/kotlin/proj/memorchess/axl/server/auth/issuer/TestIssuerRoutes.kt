@@ -27,6 +27,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import proj.memorchess.axl.server.RateLimitTier
 import proj.memorchess.axl.server.RateLimitTiers
+import proj.memorchess.axl.server.ServerStores
 import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
@@ -91,8 +92,11 @@ class TestIssuerRoutes {
       serverModules(
         config = config,
         jwkProvider = keys.jwkProvider(),
-        syncStore = SyncStore(PostgresTestDb.dataSource()),
-        repertoireStore = RepertoireStore(PostgresTestDb.dataSource()),
+        stores =
+          ServerStores(
+            SyncStore(PostgresTestDb.dataSource()),
+            RepertoireStore(PostgresTestDb.dataSource()),
+          ),
         readiness = { true },
         clock = clock,
         rateLimits = RateLimitTiers(roomy, roomy, roomy, roomy, oauthTier),

@@ -53,8 +53,7 @@ fun main() {
       serverModules(
         config = config,
         jwkProvider = issuerKeys.jwkProvider(),
-        syncStore = syncStore,
-        repertoireStore = repertoireStore,
+        stores = ServerStores(syncStore, repertoireStore),
         readiness = { dataSource.isReachable() },
         clock = clock,
         rateLimits = PRODUCTION_RATE_LIMITS,

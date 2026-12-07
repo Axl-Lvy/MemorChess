@@ -63,11 +63,13 @@ internal class GithubUpstream(
         ) {
           header(HttpHeaders.Accept, "application/json")
         }
-        .decode(GithubToken.serializer())
+        .let { decode(it, GithubToken.serializer()) }
         .accessToken ?: return@attempt null
-    val user = http.get(USER_URL) { api(token) }.decode(GithubUser.serializer())
+    val user = http.get(USER_URL) { api(token) }.let { decode(it, GithubUser.serializer()) }
     val emails =
-      http.get(EMAILS_URL) { api(token) }.decode(ListSerializer(GithubEmail.serializer()))
+      http
+        .get(EMAILS_URL) { api(token) }
+        .let { decode(it, ListSerializer(GithubEmail.serializer())) }
     UpstreamLogin(
       UpstreamIdentity(provider, UpstreamUserId(user.id.toString()), emails.best(), user.login),
     )

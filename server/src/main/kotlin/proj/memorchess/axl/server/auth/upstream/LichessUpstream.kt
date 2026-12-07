@@ -59,9 +59,10 @@ internal class LichessUpstream(private val http: HttpClient) : Upstream {
             append("client_id", CLIENT_ID)
           },
         )
-        .decode(LichessToken.serializer())
+        .let { decode(it, LichessToken.serializer()) }
         .accessToken
-    val account = http.get(ACCOUNT_URL) { bearerAuth(token) }.decode(LichessAccount.serializer())
+    val account =
+      http.get(ACCOUNT_URL) { bearerAuth(token) }.let { decode(it, LichessAccount.serializer()) }
     UpstreamLogin(
       UpstreamIdentity(
         provider,
@@ -77,7 +78,7 @@ internal class LichessUpstream(private val http: HttpClient) : Upstream {
   private suspend fun email(token: String): Email? {
     val response = http.get(EMAIL_URL) { bearerAuth(token) }
     if (!response.status.isSuccess()) return null
-    return response.decode(LichessEmail.serializer()).email?.let(Email::parse)
+    return decode(response, LichessEmail.serializer()).email?.let(Email::parse)
   }
 }
 

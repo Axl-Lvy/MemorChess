@@ -11,7 +11,6 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
-import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.test_util.TestSettings
@@ -134,7 +133,6 @@ class TestOidcRedirectResumer {
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
-      now = { Instant.parse("2026-01-01T00:00:00Z") },
       onSignedIn = { signedInCalls++ },
     )
 

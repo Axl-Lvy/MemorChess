@@ -138,17 +138,19 @@ internal fun Application.syncModule(
 internal fun Application.serverModules(
   config: ServerConfig,
   jwkProvider: JwkProvider,
-  syncStore: SyncStore,
-  repertoireStore: RepertoireStore,
+  stores: ServerStores,
   readiness: suspend () -> Boolean,
   clock: () -> Instant,
   rateLimits: RateLimitTiers,
   issuer: IssuerDependencies,
 ) {
-  syncModule(config, jwkProvider, syncStore, readiness, clock, rateLimits)
+  syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits)
   issuerModule(config, issuer)
-  repertoireModule(repertoireStore, clock, rateLimits)
+  repertoireModule(stores.repertoires, clock, rateLimits)
 }
+
+/** The stores behind the sync API and the repertoire catalog. */
+internal class ServerStores(val sync: SyncStore, val repertoires: RepertoireStore)
 
 /**
  * Installs the named rate limit tiers if not already installed.

@@ -261,7 +261,7 @@ internal class GrantStore(
           row.familyId,
           row.userId,
           clientId,
-          provider!!,
+          provider,
           familyCreatedAt = row.familyCreatedAt.toTimestamp(),
           now = now.toTimestamp(),
         )

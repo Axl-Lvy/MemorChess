@@ -60,8 +60,7 @@ fun startE2eServer(port: Int = 0): E2eServer {
         serverModules(
           config = E2E_CONFIG,
           jwkProvider = TestJwkProvider(key),
-          syncStore = SyncStore(dataSource),
-          repertoireStore = RepertoireStore(dataSource),
+          stores = ServerStores(SyncStore(dataSource), RepertoireStore(dataSource)),
           readiness = { true },
           clock = Clock.System::now,
           rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),
