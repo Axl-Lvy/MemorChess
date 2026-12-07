@@ -35,6 +35,7 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TEST_DEVICE
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.test_util.drainAllNodes
+import proj.memorchess.axl.test_util.engineIsBuiltIn
 import proj.memorchess.axl.test_util.localEngineSources
 import proj.memorchess.axl.ui.pages.SETTINGS_SECTION_LIST_TAG
 import proj.memorchess.axl.ui.pages.Settings
@@ -204,6 +205,7 @@ class TestSettings : TestWithKoin() {
 
   @Test
   fun engineTogglesAreDisabledWithNothingInstalled() = runComposeUiTest {
+    if (engineIsBuiltIn()) return@runComposeUiTest
     koinSetUp()
     try {
       uninstallStockfish()
@@ -220,6 +222,7 @@ class TestSettings : TestWithKoin() {
 
   @Test
   fun downloadContinuesAfterLeavingSettings() = runComposeUiTest {
+    if (engineIsBuiltIn()) return@runComposeUiTest
     koinSetUp()
     try {
       uninstallStockfish()

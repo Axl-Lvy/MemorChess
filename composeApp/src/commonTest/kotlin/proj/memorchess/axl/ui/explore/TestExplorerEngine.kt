@@ -14,6 +14,7 @@ import kotlin.time.Duration.Companion.seconds
 import proj.memorchess.axl.core.config.BEST_MOVE_ARROW_ENABLED_SETTING
 import proj.memorchess.axl.core.config.EVAL_BAR_ENABLED_SETTING
 import proj.memorchess.axl.test_util.TestWithKoin
+import proj.memorchess.axl.test_util.engineIsBuiltIn
 import proj.memorchess.axl.test_util.installLocalLiteEngine
 import proj.memorchess.axl.ui.advanceFramesUntilNodeExists
 import proj.memorchess.axl.ui.assertNodeWithTagDoesNotExists
@@ -39,6 +40,8 @@ class TestExplorerEngine : TestWithKoin() {
     arrow: Boolean,
     block: suspend ComposeUiTest.() -> Unit,
   ) = runComposeUiTest {
+    // Every test here uninstalls the engine, which a built-in engine ignores.
+    if (engineIsBuiltIn()) return@runComposeUiTest
     koinSetUp()
     EVAL_BAR_ENABLED_SETTING.setValue(evalBar)
     BEST_MOVE_ARROW_ENABLED_SETTING.setValue(arrow)
