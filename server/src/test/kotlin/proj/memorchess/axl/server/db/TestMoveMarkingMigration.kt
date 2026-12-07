@@ -18,7 +18,13 @@ internal class TestMoveMarkingMigration {
         .migrate()
       db.execute(V1_ROWS)
 
-      migrateSchema(db)
+      // Stops at V2: V3 empties these tables.
+      Flyway.configure()
+        .dataSource(db)
+        .locations("classpath:db/migration")
+        .target("2")
+        .load()
+        .migrate()
 
       db.markings("SELECT marking::text FROM user_edge ORDER BY edge_id") shouldBe
         listOf("to_remember", "to_counter")
