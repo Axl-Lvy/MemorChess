@@ -1,15 +1,14 @@
-# Android releases
+# Android releases and updates
 
-A nightly workflow publishes a signed release APK of the Android app as a GitHub release. This page explains when a release happens, how it is numbered, and how the signing key is set up.
+A nightly workflow publishes a signed release APK as a GitHub release. The release build updates itself from those releases.
 
 ## Nightly releases
 
-[`release-android.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/release-android.yml) runs every night at 03:00 UTC, and on demand from the Actions tab. It always releases the head of `master`, even when it is started from another branch.
+[`release-android.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/workflows/release-android.yml) runs at 03:00 UTC and on demand. It always releases the head of `master`.
 
-1. [`plan_android_release.sh`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/scripts/plan_android_release.sh) compares the head of `master` with the commit of the latest `v*` tag. When they are the same, nothing changed since the last release, and the workflow stops there.
-2. The workflow fails when one of the four signing secrets is missing, so an unsigned APK is never published.
-3. It builds `:androidApp:assembleRelease` with the version passed as Gradle properties and the key decoded into a temporary file.
-4. It creates the tag `v0.1.N` on that commit and a release titled `0.1.N (YYYY-MM-DD)` with the asset `memorchess-0.1.N.apk`. The notes list the pull requests merged since the previous tag, grouped by their Conventional Commits label ([`.github/release.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/release.yml)).
+- [`plan_android_release.sh`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/scripts/plan_android_release.sh) stops the run when `master` has no commit since the latest `v*` tag.
+- The run fails when a signing secret is missing, so an unsigned APK is never published.
+- The run tags the commit `v0.1.N` and attaches `memorchess-0.1.N.apk`. The notes list the merged pull requests ([`.github/release.yml`](https://github.com/Axl-Lvy/MemorChess/blob/master/.github/release.yml)).
 
 ## Version numbering
 
@@ -18,58 +17,46 @@ A nightly workflow publishes a signed release APK of the Android app as a GitHub
 | `versionName` | `<prefix>.<N>`, for example `0.1.14` | `<prefix>.0-dev` |
 | `versionCode` | `git rev-list --count HEAD` | `1` |
 
-- The prefix is `memorchess.versionPrefix` in `gradle.properties`.
-- `N` is the number of tags `v<prefix>.*` that already exist, so the first release of a prefix is `<prefix>.0`.
-- The workflow passes `-Pmemorchess.versionName` and `-Pmemorchess.versionCode` to Gradle. Pass the same properties to reproduce a release build locally.
-
-To start a new series, change `memorchess.versionPrefix` in a pull request. The next nightly release is `<new prefix>.0`. `versionCode` keeps growing, so the update installs over the previous one.
+The prefix is `memorchess.versionPrefix` in `gradle.properties`. `N` is the number of existing `v<prefix>.*` tags. To start a new series, change the prefix in a pull request.
 
 ## Build types
 
-Each build type has its own application id and OAuth redirect scheme, so all three install side by side on one phone.
+Each build type has its own application id and OAuth redirect scheme, so all three install side by side.
 
-| Build type | Application id | Redirect URI | Label |
-|---|---|---|---|
-| `release` | `proj.memorchess.axl` | `app.memorchess://oauth` | MemorChess |
-| `debug` | `proj.memorchess.axl.debug` | `app.memorchess.debug://oauth` | MemorChess debug |
-| `benchmark` | `proj.memorchess.axl.benchmark` | `app.memorchess.benchmark://oauth` | MemorChess |
+| Build type | Application id | Redirect URI |
+|---|---|---|
+| `release` | `proj.memorchess.axl` | `app.memorchess://oauth` |
+| `debug` | `proj.memorchess.axl.debug` | `app.memorchess.debug://oauth` |
+| `benchmark` | `proj.memorchess.axl.benchmark` | `app.memorchess.benchmark://oauth` |
 
-The scheme is a manifest placeholder set per build type in `androidApp/build.gradle.kts`. The app derives the matching redirect URI from its package name at runtime, because `composeApp` has no build types. Logto accepts only registered redirect URIs, so `app.memorchess://oauth` and `app.memorchess.debug://oauth` must both be registered on the Logto Android application for sync sign-in. Sign-in is not supported in the benchmark build.
+Logto accepts only registered redirect URIs. Register the `release` and `debug` URIs on the Logto Android application. Sign-in does not work in the benchmark build.
 
-## Signing secrets
+## Signing
 
-The release build is signed only when `ANDROID_KEYSTORE_PATH` is set. Without it, `assembleRelease` still succeeds and produces `androidApp-release-unsigned.apk`. The repository never contains the keystore or its passwords.
-
-| GitHub secret | Content |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | The keystore file, base64 encoded on one line |
-| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
-| `ANDROID_KEY_ALIAS` | The key alias, `memorchess` in the commands below |
-| `ANDROID_KEY_PASSWORD` | The key password |
-
-Create the keystore once, outside the repository. `keytool` prompts for the password, so it stays out of the shell history. A PKCS12 keystore (the default since JDK 9) uses the keystore password for the key too, so `ANDROID_KEY_PASSWORD` is the same value as `ANDROID_KEYSTORE_PASSWORD`.
+The release build is signed only when `ANDROID_KEYSTORE_PATH` is set. Without it, `assembleRelease` produces an unsigned APK. The workflow reads four GitHub secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 
 ```sh
-keytool -genkeypair -v \
-  -keystore ~/memorchess-release.jks \
-  -alias memorchess \
-  -keyalg RSA -keysize 4096 -validity 10000 \
-  -dname "CN=MemorChess"
-base64 -w0 ~/memorchess-release.jks > ~/memorchess-release.jks.b64
-```
-
-Then add the four secrets to the repository. `gh secret set` prompts for the value when it is not piped in.
-
-```sh
-gh secret set ANDROID_KEYSTORE_BASE64 < ~/memorchess-release.jks.b64
+keytool -genkeypair -v -keystore ~/memorchess-release.jks -alias memorchess \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=MemorChess"
+base64 -w0 ~/memorchess-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
 gh secret set ANDROID_KEYSTORE_PASSWORD
 gh secret set ANDROID_KEY_ALIAS --body memorchess
 gh secret set ANDROID_KEY_PASSWORD
-rm ~/memorchess-release.jks.b64
 ```
 
-Keep a backup of `~/memorchess-release.jks` and its password. Android refuses an update signed with another key, so losing the key means every phone has to uninstall the app before it can install the next release.
+A PKCS12 keystore uses one password for the keystore and the key. Back up the keystore. Android refuses an update signed with another key.
 
-## First install on a phone
+A phone with the old debug build (package `proj.memorchess.axl`) must uninstall it before the first release APK. The signing keys differ.
 
-A phone that runs the old debug build (package `proj.memorchess.axl`, signed with the debug key) cannot update it to a release APK, because the signing keys differ. Sync or export the repertoire first, uninstall the old app once, then install the first release APK from the GitHub release page. Debug builds install as the separate app `proj.memorchess.axl.debug`.
+## In-app updates
+
+Only a nightly build checks for updates. Its `versionName` has the form `<major>.<minor>.<build>` and the build is not debuggable. Other builds and other platforms never check.
+
+- [`GithubReleaseClient`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/GithubReleaseClient.kt) reads the latest GitHub release and its `.apk` asset.
+- [`UpdateChecker`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/UpdateChecker.kt) compares the numeric parts of the versions.
+- The check at start runs at most once every 6 hours. "Check now" in Settings ignores that limit.
+- "Later" hides the dialog for that version only.
+- A failed check at start shows nothing. A failed "Check now" or download shows a toast.
+- [`AppUpdatePlatform.android.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/androidMain/kotlin/proj/memorchess/axl/core/update/AppUpdatePlatform.android.kt) downloads the APK to `cacheDir/updates/`. It then opens the Android installer through a `FileProvider`. Android always asks the user to confirm.
+
+To test an update, install release `0.1.N`, then run `release-android.yml` by hand after a new commit on `master`.
