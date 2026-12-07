@@ -288,6 +288,8 @@ internal suspend fun runSyncCycle(
       TokenResult.Failed.Transient -> return CycleOutcome.Transient
     }
 
+  queueEverythingOnAccountChange(authProvider, database, deviceIdentity, jobStore)
+
   val deviceId = deviceIdentity.originDevice
   var resyncRequired =
     registerDevice(token, deviceId, apiClient, jobStore)?.let {
@@ -318,6 +320,25 @@ internal suspend fun runSyncCycle(
     return resync(token, deviceId, database, applier, apiClient)
   }
   return if (quotaExceeded) CycleOutcome.QuotaExceeded else CycleOutcome.Success
+}
+
+/**
+ * Queues every live row and reports a reset when the signed in account is not the one this device
+ * last synced as. The server of the new account can hold none of this device's rows, and the outbox
+ * alone pushes only the rows changed since the last sync.
+ */
+private suspend fun queueEverythingOnAccountChange(
+  authProvider: AuthProvider,
+  database: DatabaseQueryManager,
+  deviceIdentity: DeviceIdentity,
+  jobStore: SyncJobStore,
+) {
+  val sub = authProvider.currentAccount.value?.sub ?: return
+  if (sub == jobStore.lastSyncedSub) return
+  LOGGER.i { "Signed in account changed: queuing every live row" }
+  database.markAllLiveDirty(deviceIdentity.nextDeviceSeq())
+  jobStore.resetPending = true
+  jobStore.lastSyncedSub = sub
 }
 
 /**

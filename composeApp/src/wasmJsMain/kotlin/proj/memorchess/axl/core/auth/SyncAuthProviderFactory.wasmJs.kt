@@ -26,7 +26,6 @@ internal actual fun getPlatformSpecificSyncAuthProvider(
     pendingStore = PendingOidcRedirectStore(getPlatformSpecificSettings()),
     redirectUri = redirectUri,
     clientId = clientId,
-    audience = SYNC_AUDIENCE,
     navigate = { window.location.href = it },
     currentHash = { window.location.hash },
   )

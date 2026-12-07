@@ -1,6 +1,6 @@
 package proj.memorchess.axl.core.auth
 
-actual val SYNC_CLIENT_ID: String = "hgsu2itrlol8q7ey0w864"
+actual val SYNC_CLIENT_ID: String = "memorchess-desktop"
 
 // Shares the loopback port with the Lichess redirect. Safe because each loopback server is one-shot
 // and sign-in flows never overlap.

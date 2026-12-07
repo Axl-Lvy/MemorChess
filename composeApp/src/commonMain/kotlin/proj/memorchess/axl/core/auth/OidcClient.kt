@@ -23,15 +23,13 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
     redirectUri: String,
     codeChallenge: String,
     state: String,
-    audience: String = SYNC_AUDIENCE,
   ): String =
-    "$issuer/auth?response_type=code" +
+    "$issuer/oauth/authorize?response_type=code" +
       "&client_id=${clientId.encode()}" +
       "&redirect_uri=${redirectUri.encode()}" +
       "&code_challenge_method=S256" +
       "&code_challenge=${codeChallenge.encode()}" +
       "&scope=${"openid offline_access profile".encode()}" +
-      "&resource=${audience.encode()}" +
       "&state=${state.encode()}"
 
   /** Exchanges the authorization [code] for a token set, proving possession with [codeVerifier]. */
@@ -40,7 +38,6 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
     redirectUri: String,
     code: String,
     codeVerifier: String,
-    audience: String = SYNC_AUDIENCE,
   ): OidcTokenExchangeResult =
     tokenRequest(
       Parameters.build {
@@ -49,29 +46,23 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
         append("redirect_uri", redirectUri)
         append("client_id", clientId)
         append("code_verifier", codeVerifier)
-        append("resource", audience)
       },
     )
 
   /** Exchanges [refreshToken] for a new token set. The returned refresh token replaces it. */
-  suspend fun refresh(
-    clientId: String,
-    refreshToken: RefreshToken,
-    audience: String = SYNC_AUDIENCE,
-  ): OidcTokenExchangeResult =
+  suspend fun refresh(clientId: String, refreshToken: RefreshToken): OidcTokenExchangeResult =
     tokenRequest(
       Parameters.build {
         append("grant_type", "refresh_token")
         append("refresh_token", refreshToken.value)
         append("client_id", clientId)
-        append("resource", audience)
       },
     )
 
   private suspend fun tokenRequest(parameters: Parameters): OidcTokenExchangeResult {
     return try {
       val response: HttpResponse =
-        httpClient.submitForm(url = "$issuer/token", formParameters = parameters)
+        httpClient.submitForm(url = "$issuer/oauth/token", formParameters = parameters)
       when {
         response.status.isSuccess() -> {
           val payload: OidcTokenResponse = response.body()

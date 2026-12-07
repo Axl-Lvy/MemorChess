@@ -67,7 +67,19 @@ class SyncJobStore(private val settings: Settings) {
     get() = settings.getBoolean(KEY_RESET_PENDING, false)
     set(value) = settings.putBoolean(KEY_RESET_PENDING, value)
 
+  /**
+   * The `sub` of the account this device last synced as, or `null` before its first sync. Sign out
+   * keeps it, so signing back in as the same account does not push everything again.
+   */
+  var lastSyncedSub: String?
+    get() = settings.getStringOrNull(KEY_LAST_SYNCED_SUB)
+    set(value) {
+      if (value == null) settings.remove(KEY_LAST_SYNCED_SUB)
+      else settings.putString(KEY_LAST_SYNCED_SUB, value)
+    }
+
   private companion object {
+    const val KEY_LAST_SYNCED_SUB = "sync.job.last_synced_sub"
     const val KEY_RESET_PENDING = "sync.job.reset_pending"
     const val KEY_STATUS = "sync.job.status"
     const val KEY_NEXT_ATTEMPT_AT = "sync.job.next_attempt_at"

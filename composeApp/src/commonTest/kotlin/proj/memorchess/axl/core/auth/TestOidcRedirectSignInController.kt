@@ -49,7 +49,6 @@ class TestOidcRedirectSignInController {
         pendingStore = pendingStore,
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
-        audience = "https://api.example",
         navigate = { navigatedTo.complete(it) },
         currentHash = { "#settings" },
       )
@@ -60,7 +59,7 @@ class TestOidcRedirectSignInController {
         withTimeout(5.seconds) { navigatedTo.await() }
       }
 
-    url shouldContain "https://issuer.example/auth"
+    url shouldContain "https://issuer.example/oauth/authorize"
     val pending = pendingStore.load()
     pending shouldNotBe null
     pending!!.returnHash shouldBe "#settings"
@@ -91,7 +90,6 @@ class TestOidcRedirectSignInController {
         pendingStore = PendingOidcRedirectStore(TestSettings()),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
-        audience = "https://api.example",
         navigate = {},
         currentHash = { "" },
       )

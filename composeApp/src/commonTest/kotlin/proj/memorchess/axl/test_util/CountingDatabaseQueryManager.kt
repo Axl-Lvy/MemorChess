@@ -105,6 +105,8 @@ class CountingDatabaseQueryManager(private val delegate: DatabaseQueryManager) :
   override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) =
     delegate.markDirty(key, deviceSeq)
 
+  override suspend fun markAllLiveDirty(deviceSeq: DeviceSeq) = delegate.markAllLiveDirty(deviceSeq)
+
   override suspend fun getOutbox(): List<OutboxEntry> = delegate.getOutbox()
 
   override suspend fun clearDirty(entries: Collection<OutboxEntry>) = delegate.clearDirty(entries)

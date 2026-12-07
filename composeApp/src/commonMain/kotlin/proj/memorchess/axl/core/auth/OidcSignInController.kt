@@ -27,7 +27,6 @@ class OidcSignInController(
   private val tokenStore: OidcTokenStore,
   private val redirectUri: String,
   private val clientId: String = SYNC_CLIENT_ID,
-  private val audience: String = SYNC_AUDIENCE,
   private val now: () -> Instant = { Clock.System.now() },
 ) : AuthProvider {
 
@@ -40,14 +39,12 @@ class OidcSignInController(
     tokenStore: OidcTokenStore,
     redirectUri: String,
     clientId: String = SYNC_CLIENT_ID,
-    audience: String = SYNC_AUDIENCE,
   ) : this(
     launch = { url, redirect, state -> launcher.launch(url, redirect, state) },
     oidcClient = oidcClient,
     tokenStore = tokenStore,
     redirectUri = redirectUri,
     clientId = clientId,
-    audience = audience,
   )
 
   override val currentAccount: StateFlow<Account?> = tokenStore.currentAccount
@@ -61,7 +58,6 @@ class OidcSignInController(
         redirectUri = redirectUri,
         codeChallenge = pkce.challenge,
         state = state,
-        audience = audience,
       )
     val launchResult = launch(authorizationUrl, redirectUri, state)
     val code =
@@ -73,7 +69,7 @@ class OidcSignInController(
           return SignInResult.Failed(launchResult.error.toMessage())
         }
       }
-    val exchange = oidcClient.exchangeCode(clientId, redirectUri, code, pkce.verifier, audience)
+    val exchange = oidcClient.exchangeCode(clientId, redirectUri, code, pkce.verifier)
     return when (exchange) {
       is OidcTokenExchangeResult.Ok -> {
         persist(exchange)
@@ -109,7 +105,7 @@ class OidcSignInController(
             tokenStore.clear()
             return@withLock TokenResult.Failed.Terminal
           }
-      when (val exchange = oidcClient.refresh(clientId, refreshToken, audience)) {
+      when (val exchange = oidcClient.refresh(clientId, refreshToken)) {
         is OidcTokenExchangeResult.Ok -> {
           persist(exchange)
           TokenResult.Ok(exchange.accessToken)

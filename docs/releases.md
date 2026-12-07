@@ -29,7 +29,7 @@ Each build type has its own application id and OAuth redirect scheme, so all thr
 | `debug` | `proj.memorchess.axl.debug` | `app.memorchess.debug://oauth` |
 | `benchmark` | `proj.memorchess.axl.benchmark` | `app.memorchess.benchmark://oauth` |
 
-Logto accepts only registered redirect URIs. Register the `release` and `debug` URIs on the Logto Android application. Sign-in does not work in the benchmark build.
+The sign-in issuer accepts only the redirect URIs in [`ClientRegistry.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/auth/issuer/ClientRegistry.kt). It registers the `release` and `debug` URIs for the `memorchess-android` client. Sign-in does not work in the benchmark build.
 
 ## Signing
 

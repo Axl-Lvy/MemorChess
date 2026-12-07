@@ -1041,6 +1041,44 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
+  override suspend fun markAllLiveDirty(deviceSeq: DeviceSeq) {
+    val database = db()
+    database.writeTransaction(
+      NODES_STORE,
+      MANUAL_HOLDS_STORE,
+      REPERTOIRES_STORE,
+      TAGS_STORE,
+      *PENDING_STORES,
+    ) {
+      val keys =
+        liveRows<JsNodeEntity>(NODES_STORE) { it.isDeleted }
+          .map { DirtyKey.NodeKey(it.positionKey.toPositionKey()) } +
+          liveRows<JsManualHoldEntity>(MANUAL_HOLDS_STORE) { it.isDeleted }
+            .map { DirtyKey.EdgeKey(it.origin.toPositionKey(), it.destination.toPositionKey()) } +
+          liveRows<JsRepertoireEntity>(REPERTOIRES_STORE) { it.isDeleted }
+            .map { DirtyKey.RepertoireKey(it.id) } +
+          liveRows<JsEdgeRepertoireTagEntity>(TAGS_STORE) { it.isDeleted }
+            .map {
+              DirtyKey.TagKey(
+                it.origin.toPositionKey(),
+                it.destination.toPositionKey(),
+                it.repertoireId,
+              )
+            }
+      keys.forEach { markPending(it, deviceSeq) }
+    }
+  }
+
+  private suspend fun <T : JsAny> com.juul.indexeddb.Transaction.liveRows(
+    store: String,
+    isDeleted: (T) -> Boolean,
+  ): List<T> =
+    objectStore(store)
+      .openCursor(autoContinue = true, direction = Cursor.Direction.Next)
+      .map { it.value!!.unsafeCast<T>() }
+      .toList()
+      .filterNot(isDeleted)
+
   override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) {
     val database = db()
     database.writeTransaction(key.pendingStore()) { markPending(key, deviceSeq) }

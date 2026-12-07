@@ -2,6 +2,8 @@ package proj.memorchess.axl.core.auth
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -23,62 +25,46 @@ class TestOidcClient {
     HttpClient(engine) { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
 
   @Test
-  fun authorizationUrlContainsRequiredParams() {
+  fun `authorization url uses the oauth authorize path and no resource parameter`() {
     val client =
       OidcClient(
         HttpClient(MockEngine { error("Should not call HTTP") }),
         issuer = "https://issuer.example",
       )
+
     val url =
       client.buildAuthorizationUrl(
         clientId = "client-1",
         redirectUri = "app.memorchess://oauth",
         codeChallenge = "abc",
         state = "s",
-        audience = "https://api.example",
       )
-    url shouldContain "https://issuer.example/auth?response_type=code"
+
+    url shouldStartWith "https://issuer.example/oauth/authorize?response_type=code"
     url shouldContain "client_id=client-1"
     url shouldContain "redirect_uri=app.memorchess%3A%2F%2Foauth"
     url shouldContain "code_challenge_method=S256"
     url shouldContain "code_challenge=abc"
     url shouldContain "scope=openid%20offline_access%20profile"
-    url shouldContain "resource=https%3A%2F%2Fapi.example"
     url shouldContain "state=s"
+    url shouldNotContain "resource="
   }
 
   @Test
-  fun exchangeRequestsTheAudienceAsResource() = runTest {
-    var body = ""
+  fun `token request posts to the oauth token path without resource`() = runTest {
+    val requests = mutableListOf<Pair<String, String>>()
     val engine = MockEngine { request ->
-      body = request.body.toByteArray().decodeToString()
+      requests += request.url.toString() to request.body.toByteArray().decodeToString()
       respond(content = "", status = HttpStatusCode.BadRequest)
     }
     val client = OidcClient(jsonClient(engine), issuer = "https://issuer.example")
 
-    client.exchangeCode(
-      "client-1",
-      "app.memorchess://oauth",
-      "code123",
-      "verifier",
-      audience = "https://api.example",
-    )
+    client.exchangeCode("client-1", "app.memorchess://oauth", "code123", "verifier")
+    client.refresh("client-1", RefreshToken("ref-abc"))
 
-    body shouldContain "resource=https%3A%2F%2Fapi.example"
-  }
-
-  @Test
-  fun refreshRequestsTheAudienceAsResource() = runTest {
-    var body = ""
-    val engine = MockEngine { request ->
-      body = request.body.toByteArray().decodeToString()
-      respond(content = "", status = HttpStatusCode.BadRequest)
-    }
-    val client = OidcClient(jsonClient(engine), issuer = "https://issuer.example")
-
-    client.refresh("client-1", RefreshToken("ref-abc"), audience = "https://api.example")
-
-    body shouldContain "resource=https%3A%2F%2Fapi.example"
+    requests.map { it.first } shouldBe
+      listOf("https://issuer.example/oauth/token", "https://issuer.example/oauth/token")
+    requests.forEach { (_, body) -> body shouldNotContain "resource=" }
   }
 
   @Test

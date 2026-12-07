@@ -1,15 +1,12 @@
 package proj.memorchess.axl.core.auth
 
-/** The OpenID Connect issuer the sync client authenticates against. */
-const val SYNC_ISSUER: String = "https://a2qj1s.logto.app/oidc"
+import proj.memorchess.axl.core.sync.SYNC_BASE_URL
 
-/** API resource requested as the access token audience, so the issuer returns a JWT. */
-const val SYNC_AUDIENCE: String = "https://api.memorchess.app"
+/** The OpenID Connect issuer the sync client authenticates against: the sync server itself. */
+val SYNC_ISSUER: String
+  get() = SYNC_BASE_URL
 
-/**
- * Client id presented to the issuer. wasmJs uses its own registration, since only that type gets
- * CORS.
- */
+/** Client id presented to the issuer, one per platform. */
 expect val SYNC_CLIENT_ID: String
 
 /** Platform specific redirect URI passed to the issuer. Same shape as [LICHESS_REDIRECT_URI]. */
