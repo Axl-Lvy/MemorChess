@@ -35,7 +35,7 @@ The effective marking comes from the holders, through [`effectiveMarking`](https
 
 ## Own repertoires
 
-- **Create.** The player gives a name, and the app turns it into the id (for example "My Italian" becomes `my-italian`). An optional PGN import tags every move that it describes. The app registers the repertoire only after the import succeeds, so a bad PGN leaves nothing behind.
+- **Create.** The player gives a name, and the app turns it into the id (for example "My Italian" becomes `my-italian`). An optional PGN import tags every move that it describes. The app registers the repertoire only after the import succeeds, so a bad PGN leaves nothing behind. While the player pastes or picks the PGN, [`RepertoireCreationViewModel`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/repertoire/RepertoireCreationViewModel.kt) parses it and previews the import against the side that the player chose. The dialog shows the games, the moves, and the moves that the player already holds. An illegal move shows its game and move, and the dialog keeps Create off. The import stays all or nothing, so no game is skipped.
 - **Fork.** `TreeStore.fork` copies a repertoire. It first gives the player their own marking on every move of the source, then copies the source's tags as membership tags. The fork therefore survives an uninstall of the source.
 
 ## Installed repertoires
