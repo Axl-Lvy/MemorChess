@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -71,7 +73,12 @@ fun KineticDialog(
             // Accent strip flush to the top edge.
             Box(Modifier.fillMaxWidth().height(2.dp).background(palette.actionGlow))
             Column(modifier = Modifier.padding(20.dp)) {
-              content()
+              // The body scrolls so the buttons below stay on screen whatever its height.
+              Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+              ) {
+                content()
+              }
               Spacer(modifier = Modifier.height(16.dp))
               Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -109,23 +109,27 @@ class PgnImporter(
     }
     for ((gameIndex, game) in games.withIndex()) {
       for (firstMove in game.moves) {
-        walk(rootKey, 0, firstMove, gameIndex, perspective, plannedMoves, seenMoves)
+        walk(rootKey, firstMove, gameIndex, emptyList(), perspective, plannedMoves, seenMoves)
       }
       onProgress((gameIndex + 1).toFloat() / (games.size + 1))
     }
     return plannedMoves
   }
 
-  /** Validates [moveNode] from [fromKey], records it, and recurses into its continuations. */
+  /**
+   * Validates [moveNode] from [fromKey], records it, and recurses into its continuations. [path]
+   * holds the moves played before [moveNode], so its size is the depth of [moveNode].
+   */
   private fun walk(
     fromKey: PositionKey,
-    depth: Int,
     moveNode: PgnMoveNode,
     gameIndex: Int,
+    path: List<String>,
     perspective: Player?,
     plannedMoves: MutableList<MoveInsertion>,
     seenMoves: MutableSet<Pair<PositionKey, String>>,
   ) {
+    val depth = path.size
     val engine = GameEngine(fromKey)
     val mover = engine.playerTurn
     // The board's own spelling, so an over-disambiguated PGN move matches the stored one.
@@ -133,10 +137,10 @@ class PgnImporter(
       try {
         engine.playSanMove(moveNode.san)
       } catch (e: IllegalMoveException) {
-        throw illegalMove(moveNode.san, depth, gameIndex, e)
+        throw illegalMove(path + moveNode.san, gameIndex, e)
       } catch (e: IllegalArgumentException) {
         // The chess library reports some illegal SAN moves this way.
-        throw illegalMove(moveNode.san, depth, gameIndex, e)
+        throw illegalMove(path + moveNode.san, gameIndex, e)
       }
     val toKey = engine.toPositionKey()
     if (seenMoves.add(fromKey to san)) {
@@ -152,18 +156,23 @@ class PgnImporter(
         )
     }
     for (child in moveNode.children) {
-      walk(toKey, depth + 1, child, gameIndex, perspective, plannedMoves, seenMoves)
+      walk(toKey, child, gameIndex, path + san, perspective, plannedMoves, seenMoves)
     }
   }
 
   /** Builds the exception reported for an illegal move found during validation. */
   private fun illegalMove(
-    san: String,
-    depth: Int,
+    line: List<String>,
     gameIndex: Int,
     cause: Throwable,
-  ): PgnImportException =
-    PgnImportException("Illegal move $san at ply ${depth + 1} in game ${gameIndex + 1}", cause)
+  ): IllegalPgnMoveException =
+    IllegalPgnMoveException(
+      san = line.last(),
+      ply = line.size,
+      game = gameIndex + 1,
+      line = line,
+      cause = cause,
+    )
 }
 
 private fun Player.toRepertoireColor(): RepertoireColor =

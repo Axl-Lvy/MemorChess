@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
@@ -43,6 +42,9 @@ import proj.memorchess.axl.ui.theme.LocalKineticPalette
 import proj.memorchess.axl.ui.theme.LocalKineticTypography
 
 private const val NOTES_MAX_SCREEN_FRACTION = 0.6f
+
+/** Cap of the release notes when the window size is not known yet; the dialog body scrolls. */
+private val NOTES_FALLBACK_MAX_HEIGHT = 400.dp
 
 /** Offers a newer release with its notes, then shows the download progress. */
 @Composable
@@ -89,7 +91,7 @@ private fun UpdateDialogContent(release: AvailableRelease, progress: Float?) {
   val windowHeight =
     with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
   val notesMaxHeight =
-    if (windowHeight > 0.dp) windowHeight * NOTES_MAX_SCREEN_FRACTION else Dp.Unspecified
+    if (windowHeight > 0.dp) windowHeight * NOTES_MAX_SCREEN_FRACTION else NOTES_FALLBACK_MAX_HEIGHT
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(
       text = stringResource(Res.string.update_to_version, release.version.toString()),

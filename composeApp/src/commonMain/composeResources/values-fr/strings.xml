@@ -317,13 +317,30 @@
     <item quantity="other">%1$d coups</item>
   </plurals>
   <string name="library_create">Créer un répertoire</string>
-  <string name="library_create_dialog_title">Créer un répertoire</string>
+  <string name="library_create_dialog_title">Nouveau répertoire</string>
   <string name="library_create_name_label">Nom</string>
   <string name="library_create_pgn_label">Coller un PGN (facultatif)</string>
   <string name="library_create_color_mixed">MIXTE</string>
   <string name="library_create_error_blank_name">Donnez un nom au répertoire.</string>
   <string name="library_create_error_duplicate_id">Un répertoire porte déjà ce nom.</string>
   <string name="library_create_error_invalid_pgn">Ce PGN n'a pas pu être importé : %1$s</string>
+  <string name="library_create_submit">Créer</string>
+  <plurals name="library_create_submit_moves">
+    <item quantity="one">Créer avec %1$d coup</item>
+    <item quantity="other">Créer avec %1$d coups</item>
+  </plurals>
+  <string name="library_create_choose_file">Choisir un fichier</string>
+  <string name="library_create_pgn_read">PGN lu</string>
+  <string name="library_create_pgn_checking">Vérification du PGN…</string>
+  <string name="library_create_pgn_cannot_import">Import impossible</string>
+  <string name="library_create_pgn_nothing_created">Rien n'a été créé</string>
+  <string name="library_create_pgn_characters">%1$d caractères</string>
+  <string name="library_create_replace">Remplacer</string>
+  <string name="library_create_stat_games">Parties</string>
+  <string name="library_create_stat_moves">Coups</string>
+  <string name="library_create_stat_known">Déjà à vous</string>
+  <string name="library_create_first_line">Première ligne</string>
+  <string name="library_create_error_illegal_move">Partie %1$d, coup %2$d : %3$s n'est pas légal ici.</string>
   <string name="library_fork">Dupliquer</string>
   <string name="library_fork_dialog_title">Dupliquer le répertoire</string>
   <string name="library_fork_name_label">Nouveau nom</string>
