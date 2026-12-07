@@ -93,7 +93,7 @@ flowchart LR
 | Job | Tier | What it runs |
 |---|---|---|
 | `format-check` | cheap, full | `./gradlew ktfmtCheck` |
-| `jvm-tests` | cheap, full | The JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. It then fails if the build changed or added a Room schema JSON under `composeApp/schemas/` that is not committed. On the cheap tier, it also runs Sonar. |
+| `jvm-tests` | cheap, full | First `./gradlew resolveAllDependencies`, which fills the Gradle cache for the other jobs. Then the JVM tests of `composeApp` and `shared`, the server tests and the `e2e` tests, with Kover coverage. It fails if the build changed or added a Room schema JSON under `composeApp/schemas/` that is not committed. On the cheap tier, it also runs Sonar. |
 | `compile-multiplat` | cheap | A compile of Android and wasm, to catch an `expect`/`actual` break, and an assemble of the two benchmark modules. |
 | `compile-benchmark` | full | An assemble of the two benchmark modules. No other full-tier job builds them. |
 | `android-tests` | full | `:androidApp:connectedCheck` on one API 30 emulator. |
@@ -109,6 +109,16 @@ flowchart LR
 ### The required check
 
 Branch protection requires only `All checks passed`. This job reads the result of every other job and checks the set that the tier needs. A job that the tier does not need can be skipped. A job that the tier needs must succeed. So the required check stays the same whatever jobs a tier runs.
+
+### The Gradle cache
+
+Every job restores the same `gradle-dependencies-v2-<hash>` cache entry. GitHub never overwrites an entry, so the first job that saves it decides what it holds. `jvm-tests` is the only job that writes it, and every other Gradle job on a Linux runner sets `cache-read-only: true`. This includes the server tests of `deploy.yml`. A job that wrote a partial entry first would hide the artifacts of the others.
+
+The JVM tests do not resolve every artifact. The ktfmt classpath and the Android classpaths, for example, are not part of them. So `jvm-tests` runs `./gradlew resolveAllDependencies` before the tests, so that a failing test cannot leave a partial entry behind. This task resolves every resolvable configuration of every project and downloads its external artifacts. Without it, `format-check` and `android-tests` download those artifacts from Maven Central on every run. One `429 Too Many Requests` answer then fails the whole job, because Gradle disables the repository for the rest of the build.
+
+The task fails when one configuration does not resolve, so a `429` stops the job before it saves a partial entry. It does not cover the Node, Yarn and npm downloads of the wasm job. The task does not use the configuration cache. A pull request that changes a dependency version still needs the new artifacts from Maven Central, because the cache entry of master does not hold them yet. A red job with a `429` in its log is the signal for that case. Rerun the job.
+
+The `ios-tests` job runs on macOS and keeps its own cache. Only the nightly run writes it.
 
 ### Accepted gaps
 
