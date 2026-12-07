@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
   // this is necessary to avoid the plugins to be loaded multiple times
   // in each subproject's classloader
@@ -21,6 +23,43 @@ val localPropertiesFile = rootProject.file("local.properties")
 
 if (localPropertiesFile.exists()) {
   localProperties.load(localPropertiesFile.inputStream())
+}
+
+// Downloads every external artifact of every resolvable configuration, so that the CI job that
+// writes the shared Gradle dependency cache stores artifacts that no test task resolves, such as
+// the ktfmt classpath. Each project resolves its own configurations to hold its own lock.
+allprojects {
+  tasks.register("resolveAllDependencies") {
+    group = "help"
+    description = "Downloads the external dependencies of this project into the Gradle cache."
+    notCompatibleWithConfigurationCache("It resolves the configurations of the project.")
+
+    doLast {
+      var fileCount = 0
+      val failures = mutableListOf<String>()
+      configurations
+        .filter { it.isCanBeResolved }
+        .forEach { configuration ->
+          try {
+            fileCount +=
+              configuration.incoming
+                .artifactView { componentFilter { it is ModuleComponentIdentifier } }
+                .files
+                .files
+                .size
+          } catch (e: Exception) {
+            failures += "${configuration.name}: ${e.message?.lineSequence()?.firstOrNull()}"
+          }
+        }
+      logger.lifecycle("Resolved $fileCount dependency files in ${project.path}")
+      if (failures.isNotEmpty()) {
+        throw GradleException(
+          "Could not resolve ${failures.size} configuration(s) in ${project.path}:\n" +
+            failures.joinToString("\n")
+        )
+      }
+    }
+  }
 }
 
 sonar {

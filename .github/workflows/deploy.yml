@@ -44,6 +44,8 @@ jobs:
         run: .github/scripts/update_properties.sh
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
 
       - name: Run :server tests
         run: ./gradlew :server:test
