@@ -384,4 +384,18 @@
   <string name="settings_nav_about">À propos</string>
   <string name="settings_about_version">Version installée : %1$s</string>
   <string name="settings_about_development_build">Version de développement</string>
+  <string name="explorer_engine_missing_hint">Téléchargez un moteur dans Réglages › Moteur pour utiliser l’analyse.</string>
+  <string name="engine_status_none">Aucun moteur</string>
+  <string name="engine_status_lite">Moteur léger</string>
+  <string name="engine_status_full">Moteur complet</string>
+  <string name="engine_status_built_in">Moteur intégré</string>
+  <string name="engine_install_lite">Télécharger le léger · %1$s</string>
+  <string name="engine_install_full">Télécharger le complet · %1$s</string>
+  <string name="engine_switch_full">Passer au complet · %1$s</string>
+  <string name="engine_switch_lite">Passer au léger</string>
+  <string name="engine_with_size">%1$s · %2$s</string>
+  <string name="engine_delete">Supprimer</string>
+  <string name="engine_download_failed">Échec du téléchargement. Vérifiez votre connexion.</string>
+  <string name="engine_retry">Réessayer</string>
+  <string name="engine_size_mb">%1$d,%2$d Mo</string>
 </resources>

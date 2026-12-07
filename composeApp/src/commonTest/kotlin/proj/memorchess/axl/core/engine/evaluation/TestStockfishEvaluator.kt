@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.engine.Fen
 import proj.memorchess.axl.core.engine.Player
+import proj.memorchess.axl.test_util.installLocalLiteEngine
 
 class TestStockfishEvaluator {
 
@@ -20,6 +21,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun initialStateIsNull() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       assertNull(evaluator.evaluation.value)
@@ -32,6 +34,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun evaluateProducesScoreAndBestMove() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       evaluator.evaluate(Fen(STARTING_FEN), sideToMove = Player.WHITE)
@@ -45,6 +48,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun evaluateStartingPositionReturnsCentipawns() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       evaluator.evaluate(Fen(STARTING_FEN), sideToMove = Player.WHITE)
@@ -56,6 +60,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun evaluateMatePositionReturnsMateScore() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       evaluator.evaluate(Fen(MATE_IN_ONE_FEN), sideToMove = Player.WHITE)
@@ -67,6 +72,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun newEvaluationResetsPreviousResults() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       evaluator.evaluate(Fen(STARTING_FEN), sideToMove = Player.WHITE)
@@ -84,6 +90,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun downloadIsDoneOnceTheEngineEvaluates() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     try {
       evaluator.evaluate(Fen(STARTING_FEN), sideToMove = Player.WHITE)
@@ -97,6 +104,7 @@ class TestStockfishEvaluator {
 
   @Test
   fun closeIsIdempotent() = runTest {
+    installLocalLiteEngine()
     val evaluator = StockfishEvaluator(maxDepth = 10)
     evaluator.evaluate(Fen(STARTING_FEN), sideToMove = Player.WHITE)
     evaluator.bestMove.first { it != null }

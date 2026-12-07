@@ -85,6 +85,9 @@ const val SETTINGS_SYNC_SCOPE: String = "settingsSync"
 /** Koin qualifier for the background scope that [SyncEngine]'s driving loop runs on. */
 const val SYNC_ENGINE_SCOPE: String = "syncEngine"
 
+/** Koin qualifier for the background scope an engine install runs on, so it outlives Settings. */
+const val ENGINE_INSTALL_SCOPE: String = "engineInstall"
+
 /** Returns all Koin modules the app starts with. */
 fun initKoinModules(): Array<Module> {
 
@@ -94,6 +97,9 @@ fun initKoinModules(): Array<Module> {
     single<Settings> { getPlatformSpecificSettings() }
     single { DeviceIdentity.persisted(get()) }
     single<CoroutineScope>(named(SETTINGS_SYNC_SCOPE)) {
+      CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+    single<CoroutineScope>(named(ENGINE_INSTALL_SCOPE)) {
       CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
     single { SettingSyncMetadataStore(get(), get()) }

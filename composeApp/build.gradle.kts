@@ -253,6 +253,45 @@ tasks.named<Test>("jvmTest") { extensions.configure<JacocoTaskExtension> { isEna
 // restricted and will block by default in a future release.
 tasks.withType<Test>().configureEach { jvmArgs("--enable-native-access=ALL-UNNAMED") }
 
+// The lite engine the engine tests install from: local files, so no test downloads at test time.
+val stockfishTestFiles: Configuration by configurations.creating {
+  isCanBeConsumed = false
+  isTransitive = false
+}
+
+dependencies {
+  stockfishTestFiles("stockfish-networks:nn-37f18f62d772:sf18@nnue")
+  stockfishTestFiles("stockfish-web:stockfish-18-lite:18.0.5@js")
+  stockfishTestFiles("stockfish-web:stockfish-18-lite:18.0.5@wasm")
+}
+
+val stockfishTestFilesRoot = layout.buildDirectory.dir("stockfish-test-files")
+
+val syncStockfishTestFiles by
+  tasks.registering(Sync::class) {
+    from(stockfishTestFiles)
+    into(stockfishTestFilesRoot.map { it.dir("stockfish-test") })
+    // Gradle names a resolved file <artifact>-<version>.<ext>; the engine needs the bare name.
+    rename("(.+)-(sf18|18\\.0\\.5)\\.(nnue|js|wasm)", "$1.$3")
+  }
+
+kotlin.sourceSets.named("wasmJsTest") {
+  resources.srcDir(files(stockfishTestFilesRoot).builtBy(syncStockfishTestFiles))
+}
+
+// Tests install the engine into build/, never into the developer's home folder.
+tasks.withType<Test>().configureEach {
+  dependsOn(syncStockfishTestFiles)
+  systemProperty(
+    "memorchess.test.stockfishFiles",
+    stockfishTestFilesRoot.get().dir("stockfish-test").asFile.absolutePath,
+  )
+  systemProperty(
+    "stockfish-multiplatform.storageDirectory",
+    layout.buildDirectory.dir("tmp/test-engine").get().asFile.absolutePath,
+  )
+}
+
 tasks.withType<JavaExec>().configureEach { jvmArgs("--enable-native-access=ALL-UNNAMED") }
 
 // Seeded per-worktree desktop launch: see proj.memorchess.axl.dev.DevMain.

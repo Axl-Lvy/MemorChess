@@ -35,6 +35,30 @@ dependencyResolutionManagement {
       }
     }
     mavenCentral()
+    // Engine files the tests install from, resolved and cached like dependencies, so no test
+    // downloads at test time.
+    exclusiveContent {
+      forRepository {
+        ivy {
+          name = "StockfishNetworks"
+          url = uri("https://data.stockfishchess.org/nn/")
+          patternLayout { artifact("[artifact].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeGroup("stockfish-networks") }
+    }
+    exclusiveContent {
+      forRepository {
+        ivy {
+          name = "StockfishWeb"
+          url = uri("https://unpkg.com/")
+          patternLayout { artifact("stockfish@[revision]/bin/[artifact].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeGroup("stockfish-web") }
+    }
   }
 }
 

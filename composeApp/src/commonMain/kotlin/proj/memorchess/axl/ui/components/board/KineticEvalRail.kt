@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import proj.memorchess.axl.ui.theme.KineticPalette
@@ -145,8 +146,10 @@ fun KineticEvalRail(
       Text(
         text = displayValue,
         style = typography.displaySm.copy(fontSize = 12.sp, color = palette.progressText),
-        modifier = Modifier.padding(top = 2.dp),
+        modifier = Modifier.padding(top = 2.dp).testTag(EVAL_READOUT_TAG),
       )
     }
   }
 }
+
+private const val EVAL_READOUT_TAG = "evalReadout"

@@ -20,7 +20,8 @@ import proj.memorchess.axl.core.engine.Player
 
 /**
  * Evaluates positions with Stockfish and exposes the results as [StateFlow]s, from White's
- * perspective.
+ * perspective. Create it only when an engine is installed (`installedStockfish` is not
+ * `StockfishInstall.None`); otherwise its engine never starts.
  *
  * @param maxDepth Maximum search depth, or 0 for infinite.
  */
@@ -45,7 +46,7 @@ class StockfishEvaluator(private val maxDepth: Int = DEFAULT_SEARCH_DEPTH) {
   /** The engine's recommended best move, or `null` while searching or unavailable. */
   val bestMove: StateFlow<BestMove?> = _bestMove.asStateFlow()
 
-  /** Progress of the engine download. Only the web build downloads it. */
+  /** Progress of the engine download: an install, or the web build a page fetches once. */
   val download: StateFlow<EngineDownload> = stockfishDownload
 
   init {

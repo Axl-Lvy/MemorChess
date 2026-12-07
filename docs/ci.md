@@ -169,5 +169,5 @@ Renovate opens dependency pull requests before 6 am (Paris time) every Monday, a
 
 ## Known failures
 
-- `TestStockfishEvaluator.evaluateProducesScoreAndBestMove` can time out in `wasm-tests` while it downloads Stockfish ([#445](https://github.com/Axl-Lvy/MemorChess/issues/445)). If only this test fails and the later Stockfish tests pass, rerun the job.
+- A job can fail before any test runs with `Received status code 429 from server: Too Many Requests` from Maven Central. This happens when a pull request changes a dependency version that the Gradle cache does not hold yet (see [The Gradle cache](#the-gradle-cache)). Rerun the job.
 - `ios-tests` can fail when no macOS runner is free. If the log shows that no test ran, rerun the job.
