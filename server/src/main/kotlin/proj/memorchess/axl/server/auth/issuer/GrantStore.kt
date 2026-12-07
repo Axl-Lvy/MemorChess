@@ -535,13 +535,19 @@ internal class GrantStore(
   )
 
   private fun Connection.lockedRefreshToken(token: IssuedRefreshToken): RefreshRow? {
-    val familyId =
-      prepareStatement("SELECT family_id FROM oauth_refresh_token WHERE token_hash = ?").use {
-        it.setBytes(1, sha256(token.value))
-        it.executeQuery().use { rows ->
-          if (rows.next()) rows.getObject(1, UUID::class.java) else null
-        }
-      } ?: return null
+    val (familyId, userId) =
+      prepareStatement("SELECT family_id, user_id FROM oauth_refresh_token WHERE token_hash = ?")
+        .use {
+          it.setBytes(1, sha256(token.value))
+          it.executeQuery().use { rows ->
+            if (rows.next())
+              rows.getObject(1, UUID::class.java) to rows.getObject(2, UUID::class.java)
+            else null
+          }
+        } ?: return null
+    // The account before the family, as a link takes them, so the two cannot deadlock. A merged
+    // account's family is refused even before its revocation commits.
+    if (!accountActiveShared(userId)) return null
     // Locks the whole family, so two refreshes of one family run one after the other.
     prepareStatement("SELECT 1 FROM oauth_refresh_token WHERE family_id = ? FOR UPDATE").use {
       it.setObject(1, familyId)
@@ -571,6 +577,13 @@ internal class GrantStore(
         }
       }
   }
+
+  /** Whether [userId] is an account that was not merged, read under a share lock on its row. */
+  private fun Connection.accountActiveShared(userId: UUID): Boolean =
+    prepareStatement("SELECT merged_into IS NULL FROM app_user WHERE id = ? FOR SHARE").use {
+      it.setObject(1, userId)
+      it.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
+    }
 
   private fun Connection.markRotated(token: IssuedRefreshToken) {
     prepareStatement(

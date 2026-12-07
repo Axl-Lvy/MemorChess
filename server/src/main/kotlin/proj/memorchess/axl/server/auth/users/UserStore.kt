@@ -99,7 +99,9 @@ internal class UserStore(
    */
   fun lockActive(connection: Connection, userId: UserId): Boolean =
     connection
-      .prepareStatement("SELECT merged_into IS NULL FROM app_user WHERE id = ? FOR UPDATE")
+      // NO KEY UPDATE: a grant row inserted for this account checks its foreign key with KEY SHARE,
+      // which this mode does not block, so a token grant never deadlocks against a link.
+      .prepareStatement("SELECT merged_into IS NULL FROM app_user WHERE id = ? FOR NO KEY UPDATE")
       .use { statement ->
         statement.setObject(1, UUID.fromString(userId.value))
         statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
