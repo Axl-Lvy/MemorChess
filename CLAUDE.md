@@ -27,7 +27,7 @@ uvx --with-requirements docs/requirements.txt zensical serve                    
 ## Modules
 
 - `shared` is pure KMP (no Compose, no Room) and also used by `:server`; most of `engine/` and the PGN parser live there under the same package names as in `composeApp`. `internal` does not cross module boundaries, so anything `composeApp` uses from `shared` must be `public`.
-- `androidApp` build types install side by side: release `proj.memorchess.axl`, debug `proj.memorchess.axl.debug`, benchmark `proj.memorchess.axl.benchmark`, each with its own OAuth redirect scheme (a new scheme needs a Logto redirect URI). Release signing and version numbering are in `docs/releases.md`.
+- `androidApp` build types install side by side: release `proj.memorchess.axl`, debug `proj.memorchess.axl.debug`, benchmark `proj.memorchess.axl.benchmark`, each with its own OAuth redirect scheme (a new scheme needs a Logto redirect URI). Release signing, version numbering, and in-app updates are in `docs/releases.md`.
 - The Gradle wrapper is held below 9.7.0. Read `docs/adr/0002-toolchain-version-holds.md` before touching that pin.
 
 ## Code
