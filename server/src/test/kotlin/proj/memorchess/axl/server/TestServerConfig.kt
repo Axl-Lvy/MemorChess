@@ -4,9 +4,12 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlin.io.path.createTempDirectory
+import kotlin.io.path.createTempFile
 import kotlin.test.Test
 
 class TestServerConfig {
+
+  private val signingKeyFile = createTempFile(prefix = "signing-key", suffix = ".pem").toFile()
 
   private val complete =
     mapOf(
@@ -15,7 +18,7 @@ class TestServerConfig {
       "SYNC_DB_PASSWORD" to "secret",
       "SYNC_JWT_ISSUER" to "https://issuer.example/",
       "SYNC_JWT_AUDIENCE" to "memorchess",
-      "SYNC_JWKS_URL" to "https://issuer.example/.well-known/jwks.json",
+      "SYNC_SIGNING_KEY_FILE" to signingKeyFile.absolutePath,
     )
 
   private fun config(overrides: Map<String, String?> = emptyMap()) =
@@ -30,7 +33,8 @@ class TestServerConfig {
     result.dbPassword shouldBe "secret"
     result.jwtIssuer shouldBe "https://issuer.example/"
     result.jwtAudience shouldBe "memorchess"
-    result.jwksUrl.toString() shouldBe "https://issuer.example/.well-known/jwks.json"
+    result.signingKeyFile shouldBe signingKeyFile
+    result.previousSigningKeyFile shouldBe null
   }
 
   @Test
@@ -73,19 +77,32 @@ class TestServerConfig {
   }
 
   @Test
-  fun `refuses a JWKS URL that is not absolute`() {
+  fun `refuses a signing key file that does not exist`() {
     val failure =
-      shouldThrow<IllegalStateException> { config(mapOf("SYNC_JWKS_URL" to "/jwks.json")) }
+      shouldThrow<IllegalStateException> {
+        config(mapOf("SYNC_SIGNING_KEY_FILE" to "/does/not/exist.pem"))
+      }
 
-    failure.message!! shouldContain "SYNC_JWKS_URL"
+    failure.message!! shouldContain "SYNC_SIGNING_KEY_FILE"
   }
 
   @Test
-  fun `refuses a JWKS URL that is not http`() {
-    val failure =
-      shouldThrow<IllegalStateException> { config(mapOf("SYNC_JWKS_URL" to "file:///etc/jwks")) }
+  fun `reads the previous signing key file when it is present`() {
+    val previous = createTempFile(prefix = "previous-key", suffix = ".pem").toFile()
 
-    failure.message!! shouldContain "SYNC_JWKS_URL"
+    val result = config(mapOf("SYNC_SIGNING_KEY_PREVIOUS_FILE" to previous.absolutePath))
+
+    result.previousSigningKeyFile shouldBe previous
+  }
+
+  @Test
+  fun `refuses a previous signing key file that does not exist`() {
+    val failure =
+      shouldThrow<IllegalStateException> {
+        config(mapOf("SYNC_SIGNING_KEY_PREVIOUS_FILE" to "/does/not/exist.pem"))
+      }
+
+    failure.message!! shouldContain "SYNC_SIGNING_KEY_PREVIOUS_FILE"
   }
 
   @Test

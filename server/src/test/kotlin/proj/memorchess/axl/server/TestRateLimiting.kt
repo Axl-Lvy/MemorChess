@@ -12,7 +12,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
-import java.net.URI
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -21,10 +20,9 @@ import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.DeviceId
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.SYNC_JSON
-import proj.memorchess.axl.server.auth.TEST_AUDIENCE
-import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
+import proj.memorchess.axl.server.auth.testServerConfig
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.sync.SyncStore
@@ -34,16 +32,7 @@ class TestRateLimiting {
 
   private val key = TestSigningKey("kid-1")
 
-  private val config =
-    ServerConfig(
-      port = 0,
-      jdbcUrl = "unused",
-      dbUser = "unused",
-      dbPassword = "unused",
-      jwtIssuer = TEST_ISSUER,
-      jwtAudience = TEST_AUDIENCE,
-      jwksUrl = URI("https://issuer.test/jwks.json"),
-    )
+  private val config = testServerConfig()
 
   private val tiers =
     RateLimitTiers(

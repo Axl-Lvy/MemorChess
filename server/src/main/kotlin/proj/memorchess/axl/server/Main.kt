@@ -6,7 +6,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import javax.sql.DataSource
 import kotlin.time.Clock
-import proj.memorchess.axl.server.auth.jwksProvider
+import proj.memorchess.axl.server.auth.issuer.IssuerKeys
 import proj.memorchess.axl.server.db.migrateSchema
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.routes.staticFrontendModule
@@ -21,13 +21,14 @@ fun main() {
   val dataSource = config.pool()
   migrateSchema(dataSource)
 
+  val issuerKeys = IssuerKeys.load(config.signingKeyFile, config.previousSigningKeyFile)
   val repertoireStore = RepertoireStore(dataSource)
   val syncStore = SyncStore(dataSource)
 
   embeddedServer(Netty, port = config.port, host = "0.0.0.0") {
       serverModules(
         config = config,
-        jwkProvider = jwksProvider(config.jwksUrl),
+        jwkProvider = issuerKeys.jwkProvider(),
         syncStore = syncStore,
         repertoireStore = repertoireStore,
         readiness = { dataSource.isReachable() },
