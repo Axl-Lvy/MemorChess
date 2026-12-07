@@ -61,7 +61,7 @@ fun main() {
         issuer = issuer,
       )
       staticFrontendModule(config.staticDir)
-      schedulingModule(syncStore)
+      schedulingModule(syncStore, issuer.grants)
     }
     .start(wait = true)
 }
