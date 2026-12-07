@@ -10,8 +10,8 @@ import proj.memorchess.axl.core.sync.DeviceSeq
 /**
  * In memory [DatabaseQueryManager] with no persistence, for throwaway
  * [proj.memorchess.axl.core.graph.TreeStore] instances such as the read only repertoire viewer.
- * Behaves like the platform backends: deletes tombstone the node and its incident moves, and
- * [insertNodes] merges move maps rather than replacing them.
+ * Behaves like the platform backends: deletes tombstone the node and the manual holds, remove the
+ * moves, and [insertNodes] merges move maps rather than replacing them.
  */
 class InMemoryDatabaseQueryManager : DatabaseQueryManager {
 
@@ -27,6 +27,9 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   /** Backing store for edge to repertoire tags, keyed by the edge's endpoints and repertoire. */
   private val tags: MutableMap<Triple<PositionKey, PositionKey, String>, DataEdgeRepertoireTag> =
     mutableMapOf()
+
+  /** Backing store for manual holds, keyed by the edge's endpoints. Tombstones stay here. */
+  private val holds: MutableMap<Pair<PositionKey, PositionKey>, DataManualHold> = mutableMapOf()
 
   /** Trainable membership keyed by position and repertoire. */
   private val trainable: MutableMap<Pair<PositionKey, String>, Instant?> = mutableMapOf()
@@ -56,7 +59,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   }
 
   /** Writes [move] into both endpoints' move maps. A no-op when an endpoint is missing. */
-  override suspend fun applyRemoteMove(move: DataMove) {
+  override suspend fun writeDerivedMove(move: DataMove) {
     val origin = nodes[move.origin] ?: return
     val destination = nodes[move.destination] ?: return
     nodes[move.origin] =
@@ -75,6 +78,35 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       )
   }
 
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) =
+    removeMoveRow(origin, destination)
+
+  /** Removes the move from [origin] to [destination] from both endpoints' move maps. */
+  private fun removeMoveRow(origin: PositionKey, destination: PositionKey) {
+    nodes[origin]?.let { node ->
+      val moves = node.previousAndNextMoves
+      nodes[origin] =
+        node.copy(
+          previousAndNextMoves =
+            PreviousAndNextMoves(
+              moves.previousMoves.values,
+              moves.nextMoves.values.filterNot { it.destination == destination },
+            ),
+        )
+    }
+    nodes[destination]?.let { node ->
+      val moves = node.previousAndNextMoves
+      nodes[destination] =
+        node.copy(
+          previousAndNextMoves =
+            PreviousAndNextMoves(
+              moves.previousMoves.values.filterNot { it.origin == origin },
+              moves.nextMoves.values,
+            ),
+        )
+    }
+  }
+
   override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
     require(limit > 0) { "Page limit must be strictly positive, was $limit" }
     // Sorting the whole map is fine for this in memory store; disk backends use a bounded query.
@@ -87,9 +119,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     return NodesPage(page, nextCursor)
   }
 
-  /**
-   * Upserts nodes, merging their move maps so a stored tombstone survives. Queues each for push.
-   */
+  /** Upserts nodes, merging their move maps so a stored move survives. Queues each for push. */
   override suspend fun insertNodes(vararg positions: DataNode) {
     positions.forEach { incoming ->
       val existing = nodes[incoming.positionKey]
@@ -121,7 +151,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     softDelete(position, node, originDevice, deviceSeq, updatedAt)
   }
 
-  /** Flags [node] as deleted and tombstones the copy of each of its edges held by neighbours. */
+  /** Flags [node] as deleted, removes its moves and tombstones the holds touching it. */
   private fun softDelete(
     position: PositionKey,
     node: DataNode,
@@ -130,99 +160,52 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     if (node.isDeleted) return
-    val stampedMoves = tombstoneAll(node.previousAndNextMoves, originDevice, deviceSeq, updatedAt)
+    val moves = node.previousAndNextMoves
     nodes[position] =
       node.copy(
         isDeleted = true,
         updatedAt = updatedAt,
         originDevice = originDevice,
         deviceSeq = deviceSeq,
-        previousAndNextMoves = stampedMoves,
+        previousAndNextMoves = PreviousAndNextMoves(emptyList(), emptyList()),
       )
     mark(DirtyKey.NodeKey(position), deviceSeq)
-    for ((move, edge) in node.previousAndNextMoves.nextMoves) {
-      if (edge.isDeleted) continue
-      tombstoneInNeighbor(
-        edge.destination,
-        move,
-        isNext = false,
-        originDevice,
-        deviceSeq,
-        updatedAt,
-      )
-      mark(DirtyKey.EdgeKey(position, edge.destination), deviceSeq)
+    for (hold in holds.values.toList()) {
+      if (hold.isDeleted || (hold.origin != position && hold.destination != position)) continue
+      tombstoneHold(hold.origin, hold.destination, hold.move, originDevice, deviceSeq, updatedAt)
     }
-    for ((move, edge) in node.previousAndNextMoves.previousMoves) {
-      if (edge.isDeleted) continue
-      tombstoneInNeighbor(edge.origin, move, isNext = true, originDevice, deviceSeq, updatedAt)
-      mark(DirtyKey.EdgeKey(edge.origin, position), deviceSeq)
+    for (edge in moves.nextMoves.values) {
+      removeMoveRow(position, edge.destination)
+      tombstoneHold(position, edge.destination, edge.move, originDevice, deviceSeq, updatedAt)
+    }
+    for (edge in moves.previousMoves.values) {
+      removeMoveRow(edge.origin, position)
+      tombstoneHold(edge.origin, position, edge.move, originDevice, deviceSeq, updatedAt)
     }
   }
 
-  /** Tombstones every move in [moves], for the deleted node's own denormalized copy. */
-  private fun tombstoneAll(
-    moves: PreviousAndNextMoves,
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): PreviousAndNextMoves =
-    PreviousAndNextMoves(
-      previousMoves =
-        moves.previousMoves.values.map { it.tombstoneIfLive(originDevice, deviceSeq, updatedAt) },
-      nextMoves =
-        moves.nextMoves.values.map { it.tombstoneIfLive(originDevice, deviceSeq, updatedAt) },
-    )
-
-  /**
-   * Flips the matching move to deleted inside [neighborKey]'s own denormalized copy. [isNext] is
-   * `true` when the edge lives in the neighbour's `nextMoves` (the neighbour is the edge's origin),
-   * `false` when it lives in its `previousMoves` (the neighbour is the edge's destination).
-   */
-  private fun tombstoneInNeighbor(
-    neighborKey: PositionKey,
+  /** Writes a hold tombstone on the edge from [origin] to [destination] and queues it. */
+  private fun tombstoneHold(
+    origin: PositionKey,
+    destination: PositionKey,
     move: String,
-    isNext: Boolean,
     originDevice: DeviceId,
     deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
-    val neighbor = nodes[neighborKey] ?: return
-    val moves = neighbor.previousAndNextMoves
-    val updated =
-      if (isNext) {
-        val edge = moves.nextMoves[move] ?: return
-        moves.copy(
-          nextMoves =
-            moves.nextMoves + (move to edge.tombstone(originDevice, deviceSeq, updatedAt)),
-        )
-      } else {
-        val edge = moves.previousMoves[move] ?: return
-        moves.copy(
-          previousMoves =
-            moves.previousMoves + (move to edge.tombstone(originDevice, deviceSeq, updatedAt)),
-        )
-      }
-    nodes[neighborKey] = neighbor.copy(previousAndNextMoves = updated)
+    holds[origin to destination] =
+      DataManualHold(
+        origin = origin,
+        destination = destination,
+        move = move,
+        marking = MoveMarking.TO_COUNTER,
+        isDeleted = true,
+        updatedAt = updatedAt,
+        originDevice = originDevice,
+        deviceSeq = deviceSeq,
+      )
+    mark(DirtyKey.EdgeKey(origin, destination), deviceSeq)
   }
-
-  /** [tombstone], leaving an already deleted move with its own stamps, as Room and IndexedDB do. */
-  private fun DataMove.tombstoneIfLive(
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): DataMove = if (isDeleted) this else tombstone(originDevice, deviceSeq, updatedAt)
-
-  private fun DataMove.tombstone(
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): DataMove =
-    copy(
-      isDeleted = true,
-      ownIsGood = null,
-      updatedAt = updatedAt,
-      holdStamp = WriteStamp(originDevice, deviceSeq),
-    )
 
   override suspend fun deleteMove(
     origin: PositionKey,
@@ -231,27 +214,9 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     deviceSeq: DeviceSeq,
     updatedAt: Instant,
   ) {
-    val node = nodes[origin] ?: return
-    val edge = node.previousAndNextMoves.nextMoves[move] ?: return
-    if (edge.isDeleted) return
-    val destination = edge.destination
-    nodes[origin] =
-      node.copy(
-        previousAndNextMoves =
-          node.previousAndNextMoves.withTombstonedNext(move, originDevice, deviceSeq, updatedAt),
-      )
-    val destinationNode = nodes[destination] ?: return
-    nodes[destination] =
-      destinationNode.copy(
-        previousAndNextMoves =
-          destinationNode.previousAndNextMoves.withTombstonedPrevious(
-            move,
-            originDevice,
-            deviceSeq,
-            updatedAt,
-          ),
-      )
-    mark(DirtyKey.EdgeKey(origin, destination), deviceSeq)
+    val edge = nodes[origin]?.previousAndNextMoves?.nextMoves?.get(move) ?: return
+    tombstoneHold(origin, edge.destination, move, originDevice, deviceSeq, updatedAt)
+    removeMoveRow(origin, edge.destination)
   }
 
   override suspend fun eraseAll() {
@@ -259,16 +224,9 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     outbox.clear()
     repertoires.clear()
     tags.clear()
+    holds.clear()
     trainable.clear()
   }
-
-  override suspend fun getLastUpdate(): Instant? =
-    nodes.values
-      .flatMap { node ->
-        val moves = node.previousAndNextMoves
-        listOf(node.updatedAt) + (moves.previousMoves + moves.nextMoves).values.map { it.updatedAt }
-      }
-      .maxOrNull()
 
   /** Live, non deleted nodes. */
   private fun live(): List<DataNode> = nodes.values.filter { !it.isDeleted }
@@ -280,7 +238,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     since == null || cardState.lastReview?.let { it >= since } == true
 
   private fun DataNode.isCarriedOverInSession(dayStart: Instant): Boolean =
-    hasGoodOutgoing && isInSession() && !isLastReviewedSince(dayStart)
+    hasMoveToRemember && isInSession() && !isLastReviewedSince(dayStart)
 
   private fun DataNode.toTrainingEntry(): TrainingEntry = TrainingEntry(positionKey, cardState)
 
@@ -290,7 +248,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     lastReviewedSince: Instant?,
   ): TrainingEntry? =
     live()
-      .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate <= now }
+      .filter { it.hasMoveToRemember && it.isInSession() && it.cardState.dueDate <= now }
       .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
@@ -302,7 +260,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     lastReviewedSince: Instant?,
   ): TrainingEntry? =
     live()
-      .filter { it.hasGoodOutgoing && it.isInSession() && it.cardState.dueDate > now }
+      .filter { it.hasMoveToRemember && it.isInSession() && it.cardState.dueDate > now }
       .filter { it.isLastReviewedSince(lastReviewedSince) }
       .filter { isTrainableFor(it.positionKey, repertoireId) }
       .minByOrNull { it.cardState.dueDate }
@@ -314,7 +272,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   ): TrainingEntry? =
     live()
       .filter {
-        it.hasGoodOutgoing &&
+        it.hasMoveToRemember &&
           it.cardState.phase == CardPhase.REVIEW &&
           it.cardState.dueDate < dayEndExclusive
       }
@@ -328,7 +286,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   ): TrainingEntry? =
     live()
       .filter {
-        it.hasGoodOutgoing &&
+        it.hasMoveToRemember &&
           it.cardState.phase == CardPhase.NEW &&
           it.cardState.dueDate < dayEndExclusive
       }
@@ -352,17 +310,17 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
         },
       dueReviews =
         live.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.REVIEW &&
             it.cardState.dueDate < dayEndExclusive
         },
       dueNew =
         live.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.NEW &&
             it.cardState.dueDate < dayEndExclusive
         },
-      inSession = live.count { it.hasGoodOutgoing && it.isInSession() },
+      inSession = live.count { it.hasMoveToRemember && it.isInSession() },
       carriedOverInSession = live.count { it.isCarriedOverInSession(dayStart) },
     )
   }
@@ -381,7 +339,6 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   private fun liveSingleParentChildren(origin: PositionKey): List<PositionKey> {
     val node = nodes[origin]?.takeIf { !it.isDeleted } ?: return emptyList()
     return node.previousAndNextMoves.nextMoves.values
-      .filterNot { it.isDeleted }
       .map { it.destination }
       .filter { child ->
         nodes[child]?.takeIf { !it.isDeleted } != null && incomingCount(child) <= 1
@@ -391,9 +348,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   /** Number of non deleted move edges arriving at [destination] across the store. */
   private fun incomingCount(destination: PositionKey): Int =
     nodes.values.sumOf { node ->
-      node.previousAndNextMoves.nextMoves.values.count {
-        !it.isDeleted && it.destination == destination
-      }
+      node.previousAndNextMoves.nextMoves.values.count { it.destination == destination }
     }
 
   override suspend fun findEligibleAmong(
@@ -405,7 +360,7 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
       .firstNotNullOfOrNull { key ->
         nodes[key]?.takeIf {
           !it.isDeleted &&
-            it.hasGoodOutgoing &&
+            it.hasMoveToRemember &&
             (it.isInSession() || it.cardState.dueDate < dayEndExclusive) &&
             isTrainableFor(key, repertoireId)
         }
@@ -421,17 +376,17 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     return ScopedSchedulingCounts(
       dueReviews =
         scopedLive.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.REVIEW &&
             it.cardState.dueDate < dayEndExclusive
         },
       dueNew =
         scopedLive.count {
-          it.hasGoodOutgoing &&
+          it.hasMoveToRemember &&
             it.cardState.phase == CardPhase.NEW &&
             it.cardState.dueDate < dayEndExclusive
         },
-      inSession = scopedLive.count { it.hasGoodOutgoing && it.isInSession() },
+      inSession = scopedLive.count { it.hasMoveToRemember && it.isInSession() },
       carriedOverInSession = scopedLive.count { it.isCarriedOverInSession(dayStart) },
     )
   }
@@ -439,39 +394,6 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
   /** `true` when [repertoireId] is `null` (no scope), or [positionKey] is trainable within it. */
   private fun isTrainableFor(positionKey: PositionKey, repertoireId: String?): Boolean =
     repertoireId == null || (positionKey to repertoireId) in trainable
-
-  private fun PreviousAndNextMoves.withTombstonedNext(
-    move: String,
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): PreviousAndNextMoves =
-    PreviousAndNextMoves(
-      previousMoves.values,
-      tombstoneMatching(nextMoves, move, originDevice, deviceSeq, updatedAt),
-    )
-
-  private fun PreviousAndNextMoves.withTombstonedPrevious(
-    move: String,
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): PreviousAndNextMoves =
-    PreviousAndNextMoves(
-      tombstoneMatching(previousMoves, move, originDevice, deviceSeq, updatedAt),
-      nextMoves.values,
-    )
-
-  private fun tombstoneMatching(
-    moves: Map<String, DataMove>,
-    move: String,
-    originDevice: DeviceId,
-    deviceSeq: DeviceSeq,
-    updatedAt: Instant,
-  ): List<DataMove> =
-    moves.values.map {
-      if (it.move != move) it else it.tombstone(originDevice, deviceSeq, updatedAt)
-    }
 
   override suspend fun markDirty(key: DirtyKey, deviceSeq: DeviceSeq) = mark(key, deviceSeq)
 
@@ -532,13 +454,33 @@ class InMemoryDatabaseQueryManager : DatabaseQueryManager {
     tags[Triple(tag.origin, tag.destination, tag.repertoireId)] = tag
   }
 
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    holds[origin to destination]?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? = holds[origin to destination]
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> =
+    holds.values.filter { (it.origin == position || it.destination == position) && !it.isDeleted }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    holds[hold.origin to hold.destination] = hold
+    mark(DirtyKey.EdgeKey(hold.origin, hold.destination), hold.deviceSeq)
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    holds[hold.origin to hold.destination] = hold
+  }
+
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> =
     tags.values
       .filter { it.repertoireId == repertoireId && !it.isDeleted }
       .mapNotNull { tag ->
         val move =
           nodes[tag.origin]?.previousAndNextMoves?.nextMoves?.values?.firstOrNull {
-            it.destination == tag.destination && !it.isDeleted
+            it.destination == tag.destination
           }
         move?.let { TaggedEdge(tag.origin, tag.destination, it.move) }
       }

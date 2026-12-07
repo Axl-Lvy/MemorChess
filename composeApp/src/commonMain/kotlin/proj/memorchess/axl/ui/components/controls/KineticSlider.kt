@@ -15,7 +15,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -111,32 +113,36 @@ fun KineticSlider(
       }
     }
 
-    Slider(
-      value = clamped,
-      onValueChange = onValueChange,
-      modifier =
-        Modifier.fillMaxWidth()
-          .then(if (sliderTestTag != null) Modifier.testTag(sliderTestTag) else Modifier),
-      enabled = enabled,
-      valueRange = range,
-      colors = sliderColors,
-      track = { state: SliderState ->
-        SliderDefaults.Track(
-          sliderState = state,
-          colors = sliderColors,
-          modifier = Modifier.height(4.dp),
-        )
-      },
-      thumb = {
-        Box(
-          modifier =
-            Modifier.size(14.dp)
-              .clip(RoundedCornerShape(7.dp))
-              .background(color = palette.ink, shape = RoundedCornerShape(7.dp))
-              .border(width = 1.dp, color = palette.action, shape = RoundedCornerShape(7.dp)),
-        )
-      },
-    )
+    key(range.start, range.endInclusive) {
+      val sliderState = rememberSliderState(clamped, 0, range)
+      sliderState.value = clamped
+
+      Slider(
+        state = sliderState,
+        onValueChange = onValueChange,
+        modifier =
+          Modifier.fillMaxWidth()
+            .then(if (sliderTestTag != null) Modifier.testTag(sliderTestTag) else Modifier),
+        enabled = enabled,
+        colors = sliderColors,
+        track = { state: SliderState ->
+          SliderDefaults.Track(
+            sliderState = state,
+            colors = sliderColors,
+            modifier = Modifier.height(4.dp),
+          )
+        },
+        thumb = {
+          Box(
+            modifier =
+              Modifier.size(14.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(color = palette.ink, shape = RoundedCornerShape(7.dp))
+                .border(width = 1.dp, color = palette.action, shape = RoundedCornerShape(7.dp)),
+          )
+        },
+      )
+    }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
       Text(text = minLabel, style = typography.labelSm.copy(color = palette.ink3))

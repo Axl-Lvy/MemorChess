@@ -54,6 +54,7 @@ import org.jetbrains.compose.resources.stringResource
 import proj.memorchess.axl.core.config.BEST_MOVE_ARROW_ENABLED_SETTING
 import proj.memorchess.axl.core.config.ENGINE_MAX_DEPTH_SETTING
 import proj.memorchess.axl.core.config.EVAL_BAR_ENABLED_SETTING
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.explorer.CachedExplorer
 import proj.memorchess.axl.core.data.explorer.ExplorerViewModel
 import proj.memorchess.axl.core.engine.ChessPiece
@@ -110,7 +111,7 @@ internal fun rememberExplorerViewModel(
 /**
  * Explorer board, moves trail and side panels for [explorer], with save and delete controls.
  *
- * @param myTreeStore Store whose good moves at the current position are tagged YOURS.
+ * @param myTreeStore Store whose moves to remember at the current position are tagged YOURS.
  * @param markedForPruning Highlights the branch from the current position as selected for pruning.
  */
 @Composable
@@ -368,8 +369,9 @@ private fun handleNavigationKey(
 }
 
 /**
- * Marks each SAN in [moves] as YOURS in [yoursBySan] when [myTreeStore] holds it as a good move at
- * [explorer]'s current position. No-op when [myTreeStore] is `null` or [moves] is empty.
+ * Marks each SAN in [moves] as YOURS in [yoursBySan] when [myTreeStore] holds it as a move to
+ * remember at [explorer]'s current position. No-op when [myTreeStore] is `null` or [moves] is
+ * empty.
  */
 private suspend fun refreshYours(
   moves: List<String>,
@@ -384,7 +386,7 @@ private suspend fun refreshYours(
       .node(explorer.engine.toPositionKey())
       ?.outgoing
       ?.values
-      ?.filter { it.isGood == true }
+      ?.filter { it.marking == MoveMarking.TO_REMEMBER }
       ?.map { it.move }
       ?.toSet()
       .orEmpty()
@@ -395,27 +397,27 @@ private suspend fun refreshYours(
 private fun nodeStateLabel(state: NodeState): StringResource =
   when (state) {
     NodeState.FIRST -> Res.string.tag_start
-    NodeState.SAVED_GOOD -> Res.string.tag_saved
-    NodeState.SAVED_BAD -> Res.string.tag_partial
-    NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE -> Res.string.tag_saved_new
-    NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE -> Res.string.tag_partial_new
-    NodeState.UNKNOWN -> Res.string.tag_not_saved
-    NodeState.BAD_STATE -> Res.string.tag_conflict
+    NodeState.SAVED_TO_REMEMBER -> Res.string.tag_saved
+    NodeState.SAVED_TO_COUNTER -> Res.string.tag_partial
+    NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED -> Res.string.tag_saved_new
+    NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED -> Res.string.tag_partial_new
+    NodeState.UNSAVED -> Res.string.tag_not_saved
+    NodeState.CONFLICT -> Res.string.tag_conflict
   }
 
-/** Corner-tag tint for a [NodeState]: progress for good lines, destructive for conflicts. */
+/** Corner-tag tint for a [NodeState]: progress for lines to remember, destructive for conflicts. */
 private fun nodeStateColor(
   state: NodeState,
   palette: proj.memorchess.axl.ui.theme.KineticPalette,
 ): Color =
   when (state) {
     NodeState.FIRST,
-    NodeState.SAVED_GOOD -> palette.progress
-    NodeState.SAVED_BAD,
-    NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE,
-    NodeState.SAVED_BAD_BUT_UNKNOWN_MOVE -> palette.streakText
-    NodeState.UNKNOWN -> palette.ink3
-    NodeState.BAD_STATE -> palette.destructive
+    NodeState.SAVED_TO_REMEMBER -> palette.progress
+    NodeState.SAVED_TO_COUNTER,
+    NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED,
+    NodeState.SAVED_TO_COUNTER_ARRIVAL_UNMARKED -> palette.streakText
+    NodeState.UNSAVED -> palette.ink3
+    NodeState.CONFLICT -> palette.destructive
   }
 
 /**

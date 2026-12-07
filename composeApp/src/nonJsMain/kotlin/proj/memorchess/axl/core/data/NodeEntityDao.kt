@@ -10,7 +10,7 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 
 private val IN_SESSION_PHASE_NAMES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
 
-/** DAO for managing [NodeEntity] and [MoveEntity] (linked by [NodeWithMoves]). */
+/** DAO for [NodeEntity], [MoveEntity] (linked by [NodeWithMoves]) and [ManualHoldEntity]. */
 @Dao
 interface NodeEntityDao {
 
@@ -39,6 +39,30 @@ interface NodeEntityDao {
   )
   suspend fun markMovePending(origin: ByteArray, destination: ByteArray, deviceSeq: Long)
 
+  /** Inserts or replaces a manual hold row. */
+  @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertHold(item: ManualHoldEntity)
+
+  /** Inserts a manual hold, queuing its edge for push in the same transaction. */
+  @Transaction
+  suspend fun insertHoldAndMarkDirty(item: ManualHoldEntity) {
+    insertHold(item)
+    markMovePending(item.origin, item.destination, item.deviceSeq)
+  }
+
+  /** The manual hold on [origin] to [destination], tombstones included. */
+  @Query("SELECT * FROM ManualHoldEntity WHERE origin = :origin AND destination = :destination")
+  suspend fun getHoldIncludingDeleted(origin: ByteArray, destination: ByteArray): ManualHoldEntity?
+
+  /** Every live manual hold on an edge from or to [position]. */
+  @Query(
+    "SELECT * FROM ManualHoldEntity WHERE isDeleted IS FALSE " +
+      "AND (origin = :position OR destination = :position)",
+  )
+  suspend fun getHoldsTouching(position: ByteArray): List<ManualHoldEntity>
+
+  /** Hard wipes every manual hold row. */
+  @Query("DELETE FROM ManualHoldEntity") suspend fun eraseAllHolds()
+
   /** Inserts a node, replacing any existing row with the same key. */
   @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertNode(item: NodeEntity)
 
@@ -46,65 +70,62 @@ interface NodeEntityDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertMoves(items: Collection<MoveEntity>)
 
-  /** Soft deletes a move, stamping its sync fields. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
-      "WHERE isDeleted IS FALSE AND origin = :origin AND move = :move",
-  )
-  suspend fun softDeleteMove(
-    origin: ByteArray,
-    move: String,
-    updatedAt: Instant,
-    originDevice: String,
-    deviceSeq: Long,
-  )
+  /** Removes the move [origin] to [destination]. */
+  @Query("DELETE FROM MoveEntity WHERE origin = :origin AND destination = :destination")
+  suspend fun deleteMoveBetween(origin: ByteArray, destination: ByteArray)
 
-  /** Live destination of [origin]/[move], or `null` when missing or already deleted. */
-  @Query(
-    "SELECT destination FROM MoveEntity WHERE isDeleted = 0 AND origin = :origin AND move = :move LIMIT 1",
-  )
-  suspend fun liveMoveDestination(origin: ByteArray, move: String): ByteArray?
+  /** Destination of [origin]/[move], or `null` when missing. */
+  @Query("SELECT destination FROM MoveEntity WHERE origin = :origin AND move = :move LIMIT 1")
+  suspend fun moveDestination(origin: ByteArray, move: String): ByteArray?
 
   /**
-   * Soft deletes [origin]/[move] and queues its edge for push. A no-op when the move is missing or
-   * already deleted. The destination is read before the flip so the outbox names the edge.
+   * Removes [origin]/[move] and tombstones the manual hold on its edge, queued for push. A no-op
+   * when the move is missing. The destination is read before the delete so the outbox names the
+   * edge.
    */
   @Transaction
-  suspend fun softDeleteMoveAndMarkDirty(
+  suspend fun deleteMoveAndMarkDirty(
     origin: ByteArray,
     move: String,
     updatedAt: Instant,
     originDevice: String,
     deviceSeq: Long,
   ) {
-    val destination = liveMoveDestination(origin, move) ?: return
-    softDeleteMove(origin, move, updatedAt, originDevice, deviceSeq)
-    markMovePending(origin, destination, deviceSeq)
+    val destination = moveDestination(origin, move) ?: return
+    deleteMoveBetween(origin, destination)
+    tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
   }
 
-  /** Soft deletes every move leaving [origin], stamping the sync fields. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
-      "WHERE isDeleted IS FALSE AND origin = :origin",
-  )
-  suspend fun softDeleteMoveFrom(
+  /** Writes a hold tombstone on [origin] to [destination] and queues its edge for push. */
+  suspend fun tombstoneHoldAndMarkDirty(
     origin: ByteArray,
-    updatedAt: Instant,
-    originDevice: String,
-    deviceSeq: Long,
-  )
-
-  /** Soft deletes every move arriving at [destination], stamping the sync fields. */
-  @Query(
-    "UPDATE MoveEntity SET isDeleted = TRUE, ownIsGood = NULL, updatedAt = :updatedAt, originDevice = :originDevice, deviceSeq = :deviceSeq " +
-      "WHERE isDeleted IS FALSE AND destination = :destination",
-  )
-  suspend fun softDeleteMoveTo(
     destination: ByteArray,
+    move: String,
     updatedAt: Instant,
     originDevice: String,
     deviceSeq: Long,
-  )
+  ) {
+    insertHoldAndMarkDirty(
+      ManualHoldEntity(
+        origin = origin,
+        destination = destination,
+        move = move,
+        toRemember = false,
+        isDeleted = true,
+        updatedAt = updatedAt,
+        originDevice = originDevice,
+        deviceSeq = deviceSeq,
+      ),
+    )
+  }
+
+  /** Every move leaving or reaching [position]. */
+  @Query("SELECT * FROM MoveEntity WHERE origin = :position OR destination = :position")
+  suspend fun movesTouching(position: ByteArray): List<MoveEntity>
+
+  /** Removes every move leaving or reaching [position]. */
+  @Query("DELETE FROM MoveEntity WHERE origin = :position OR destination = :position")
+  suspend fun deleteMovesTouching(position: ByteArray)
 
   @Transaction
   @Query("SELECT * FROM NodeEntity WHERE positionKey = :positionKey AND isDeleted IS FALSE")
@@ -127,13 +148,10 @@ interface NodeEntityDao {
     deviceSeq: Long,
   ): Int
 
-  /** Live origins of every non deleted move arriving at [destination]. */
-  @Query("SELECT origin FROM MoveEntity WHERE isDeleted = 0 AND destination = :destination")
-  suspend fun liveMoveOrigins(destination: ByteArray): List<ByteArray>
-
   /**
-   * Soft deletes a position and its incident moves, queuing the changes for push. Live incident
-   * edges are read before the flips so the outbox names exactly the edges tombstoned here.
+   * Soft deletes a position, removes its incident moves and tombstones the manual holds on their
+   * edges, queuing the changes for push. Incident edges are read before the delete so the outbox
+   * names exactly the edges tombstoned here.
    */
   @Transaction
   suspend fun softDeletePositionAndMarkDirty(
@@ -142,14 +160,16 @@ interface NodeEntityDao {
     originDevice: String,
     deviceSeq: Long,
   ) {
-    val outgoing = childrenOf(positionKey)
-    val incoming = liveMoveOrigins(positionKey)
+    val edges =
+      movesTouching(positionKey).map { Triple(it.origin, it.destination, it.move) } +
+        getHoldsTouching(positionKey).map { Triple(it.origin, it.destination, it.move) }
     val nodeChanged = softDeleteNode(positionKey, updatedAt, originDevice, deviceSeq) > 0
-    softDeleteMoveFrom(positionKey, updatedAt, originDevice, deviceSeq)
-    softDeleteMoveTo(positionKey, updatedAt, originDevice, deviceSeq)
+    deleteMovesTouching(positionKey)
     if (nodeChanged) markNodePending(positionKey, deviceSeq)
-    for (destination in outgoing) markMovePending(positionKey, destination, deviceSeq)
-    for (origin in incoming) markMovePending(origin, positionKey, deviceSeq)
+    for ((origin, destination, move) in
+      edges.distinctBy { it.first.toList() to it.second.toList() }) {
+      tombstoneHoldAndMarkDirty(origin, destination, move, updatedAt, originDevice, deviceSeq)
+    }
   }
 
   /** Hard wipes every node row. */
@@ -171,17 +191,13 @@ interface NodeEntityDao {
   )
   suspend fun getNodesPageAfter(cursor: ByteArray, limit: Int): List<NodeWithMoves>
 
-  @Query("SELECT MAX(updatedAt) FROM NodeEntity") suspend fun getLastNodeUpdate(): Instant?
-
-  @Query("SELECT MAX(updatedAt) FROM MoveEntity") suspend fun getLastMoveUpdate(): Instant?
-
   /**
    * Next learning card due on or before [now], earliest first. When [lastReviewedSince] is not
    * `null`, cards last reviewed before it are skipped.
    */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate <= :now " +
       "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -197,7 +213,7 @@ interface NodeEntityDao {
   /** Next learning card due after [now], earliest first. See [nextReadyLearningCard]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') AND dueDate > :now " +
       "AND (:lastReviewedSince IS NULL OR lastReview >= :lastReviewedSince) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -213,7 +229,7 @@ interface NodeEntityDao {
   /** Next due review card before [dayEndExclusive], shallowest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'REVIEW' " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND phase = 'REVIEW' " +
       "AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
@@ -227,7 +243,7 @@ interface NodeEntityDao {
   /** Next due new card before [dayEndExclusive], shallowest then oldest first. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND phase = 'NEW' " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND phase = 'NEW' " +
       "AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId)) " +
@@ -254,7 +270,7 @@ interface NodeEntityDao {
 
   /** Count of trainable graduated cards due before [dayEndExclusive], optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase = 'REVIEW' AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -263,7 +279,7 @@ interface NodeEntityDao {
 
   /** Count of trainable brand new cards due before [dayEndExclusive], optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase = 'NEW' AND dueDate < :dayEndExclusive " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -272,7 +288,7 @@ interface NodeEntityDao {
 
   /** Count of trainable cards currently mid learning, optionally scoped. */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN ('LEARNING', 'RELEARNING') " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -284,7 +300,7 @@ interface NodeEntityDao {
    * optionally scoped.
    */
   @Query(
-    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 " +
+    "SELECT COUNT(*) FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 " +
       "AND phase IN (:phases) " +
       "AND (lastReview IS NULL OR lastReview < :dayStart) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
@@ -326,7 +342,7 @@ interface NodeEntityDao {
   /** Eligible projections among [keys]: learning, or due before [dayEndExclusive]. */
   @Query(
     "SELECT positionKey, dueDate, lastReview, firstReview, stability, difficulty, reps, lapses, phase, step " +
-      "FROM NodeEntity WHERE isDeleted = 0 AND hasGoodOutgoing = 1 AND positionKey IN (:keys) " +
+      "FROM NodeEntity WHERE isDeleted = 0 AND hasMoveToRemember = 1 AND positionKey IN (:keys) " +
       "AND (phase IN ('LEARNING', 'RELEARNING') OR dueDate < :dayEndExclusive) " +
       "AND (:repertoireId IS NULL OR EXISTS(SELECT 1 FROM NodeRepertoireTrainableEntity t " +
       "WHERE t.positionKey = NodeEntity.positionKey AND t.repertoireId = :repertoireId))",
@@ -338,11 +354,11 @@ interface NodeEntityDao {
   ): List<NodeCardProjection>
 
   /** Destinations of every non deleted move leaving [origin]. */
-  @Query("SELECT destination FROM MoveEntity WHERE isDeleted = 0 AND origin = :origin")
+  @Query("SELECT destination FROM MoveEntity WHERE origin = :origin")
   suspend fun childrenOf(origin: ByteArray): List<ByteArray>
 
   /** Number of non deleted moves arriving at [destination]. */
-  @Query("SELECT COUNT(*) FROM MoveEntity WHERE isDeleted = 0 AND destination = :destination")
+  @Query("SELECT COUNT(*) FROM MoveEntity WHERE destination = :destination")
   suspend fun incomingCount(destination: ByteArray): Int
 
   /** Number of non deleted rows among [positionKeys] that have been reviewed at least once. */

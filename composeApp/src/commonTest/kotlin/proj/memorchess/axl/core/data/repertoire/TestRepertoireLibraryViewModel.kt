@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import proj.memorchess.axl.core.data.DataRepertoire
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.RepertoireMasterySnapshot
 import proj.memorchess.axl.core.pgn.PgnImportException
 import proj.memorchess.axl.core.pgn.PgnImportPreview
@@ -350,13 +351,11 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
     val gate = CompletableDeferred<Unit>()
     var loadCalls = 0
     val viewModel =
-      buildViewModel(
-        {
-          loadCalls++
-          gate.await()
-          CachedManifestResult.Fresh(manifest(london))
-        },
-      )
+      buildViewModel({
+        loadCalls++
+        gate.await()
+        CachedManifestResult.Fresh(manifest(london))
+      })
     testScheduler.advanceUntilIdle()
 
     viewModel.forceRefresh()
@@ -372,13 +371,11 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
     val gate = CompletableDeferred<Unit>()
     var loadCalls = 0
     val viewModel =
-      buildViewModel(
-        {
-          loadCalls++
-          gate.await()
-          CachedManifestResult.Fresh(manifest(london))
-        },
-      )
+      buildViewModel({
+        loadCalls++
+        gate.await()
+        CachedManifestResult.Fresh(manifest(london))
+      })
     testScheduler.advanceUntilIdle()
 
     viewModel.refresh()
@@ -895,7 +892,10 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
 
   @Test
   fun requestPreviewForwardsTheDownloadedMoves() = test {
-    val downloaded = listOf(RepertoireMove(from = START, move = "e4", to = AFTER_E4, isGood = true))
+    val downloaded =
+      listOf(
+        RepertoireMove(from = START, move = "e4", to = AFTER_E4, marking = MoveMarking.TO_REMEMBER),
+      )
     var previewed: List<RepertoireMove>? = null
     val viewModel =
       buildViewModel(

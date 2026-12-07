@@ -16,7 +16,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.date.DateUtil
@@ -56,10 +58,8 @@ class TestTreeStore {
       origin = from,
       destination = to,
       move = san,
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       createdAt = createdAt,
-      updatedAt = createdAt,
-      holdStamp = null,
     )
 
   private fun node(
@@ -78,27 +78,42 @@ class TestTreeStore {
     )
 
   @Test
-  fun classifyingFirstGoodEdgeSetsHasGoodOutgoingTrue() = runTest {
+  fun classifyingFirstEdgeToRememberSetsHasMoveToRememberTrue() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val persisted = database.getPosition(start)
     assertNotNull(persisted)
-    assertTrue(persisted.hasGoodOutgoing, "a classified good edge must set hasGoodOutgoing")
+    assertTrue(
+      persisted.hasMoveToRemember,
+      "a classified edge to remember must set hasMoveToRemember",
+    )
   }
 
   @Test
-  fun deletingLastGoodEdgeSetsHasGoodOutgoingFalse() = runTest {
+  fun deletingLastEdgeToRememberSetsHasMoveToRememberFalse() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    assertTrue(database.getPosition(start)!!.hasGoodOutgoing)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    assertTrue(database.getPosition(start)!!.hasMoveToRemember)
     store.deleteMove(from = start, move = "e4")
     val afterDelete = database.getPosition(start)
     assertNotNull(afterDelete)
     assertFalse(
-      afterDelete.hasGoodOutgoing,
-      "deleting the last good edge must flip hasGoodOutgoing back to false",
+      afterDelete.hasMoveToRemember,
+      "deleting the last edge to remember must flip hasMoveToRemember back to false",
     )
   }
 
@@ -106,39 +121,57 @@ class TestTreeStore {
   fun deletingNodeRePersistsSurvivingOrigin() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    assertTrue(database.getPosition(start)!!.hasGoodOutgoing)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    assertTrue(database.getPosition(start)!!.hasMoveToRemember)
     store.deleteNode(posA)
     val origin = database.getPosition(start)
     assertNotNull(origin)
     assertFalse(
-      origin.hasGoodOutgoing,
-      "deleting the only good destination must flip the origin's hasGoodOutgoing to false",
+      origin.hasMoveToRemember,
+      "deleting the only destination to remember must flip the origin's hasMoveToRemember to false",
     )
   }
 
   @Test
-  fun explorationEdgeDoesNotSetHasGoodOutgoing() = runTest {
+  fun explorationEdgeDoesNotSetHasMoveToRemember() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    // An exploration edge (isGood == null) is not persisted, then classify it as a known mistake.
-    store.addMove(from = start, move = "e4", to = posA, isGood = false, fromDepth = 0)
+    // An exploration edge (unclassified) is not persisted, then classify it to counter.
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
     val persisted = database.getPosition(start)
     assertNotNull(persisted)
     assertFalse(
-      persisted.hasGoodOutgoing,
-      "a bad (isGood == false) edge must not set hasGoodOutgoing",
+      persisted.hasMoveToRemember,
+      "an edge to counter must not set hasMoveToRemember",
     )
   }
 
   @Test
-  fun exploringAMoveUsesNoSeqAndHasNoHoldStamp() = runTest {
+  fun exploringAMoveUsesNoSeqAndWritesNoHold() = runTest {
     val identity = DeviceIdentity.ephemeral()
     val store = testTreeStore(TestDatabases.empty(), deviceIdentity = identity)
 
-    val edge = store.addMove(from = start, move = "e4", to = posA, isGood = null, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = EdgeMarking.Unclassified,
+      fromDepth = 0,
+    )
 
-    edge.holdStamp shouldBe null
+    store.manualHold(start, posA) shouldBe null
     identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
   }
 
@@ -149,18 +182,19 @@ class TestTreeStore {
 
     store.addMoves(
       listOf(
-        MoveInsertion(start, "e4", posA, isGood = null, fromDepth = 0),
-        MoveInsertion(posA, "e5", posB, isGood = null, fromDepth = 1),
+        MoveInsertion(start, "e4", posA, marking = EdgeMarking.Unclassified, fromDepth = 0),
+        MoveInsertion(posA, "e5", posB, marking = EdgeMarking.Unclassified, fromDepth = 1),
       ),
     )
 
-    store.node(start)!!.outgoing.getValue("e4").holdStamp shouldBe null
+    store.manualHold(start, posA) shouldBe null
     identity.nextDeviceSeq() shouldBe DeviceSeq(1L)
   }
 
   @Test
   fun nodeCreatedAtIsEarliestIncomingEdgeCreatedAt() = runTest {
-    // posB has two good incoming edges with distinct createdAt; the persisted one is the earlier.
+    // posB has two incoming edges to remember with distinct createdAt; the persisted one is the
+    // earlier.
     val viaA = move(posA, "Nc3", posB, t2)
     val viaC = move(posC, "Nf3", posB, t1)
     val database = TestDatabases.empty()
@@ -171,7 +205,13 @@ class TestTreeStore {
     )
     val store = testTreeStore(database)
     // Trigger a re-persist of posB by adding an outgoing edge from it.
-    store.addMove(from = posB, move = "d4", to = start, isGood = true, fromDepth = 2)
+    store.addMove(
+      from = posB,
+      move = "d4",
+      to = start,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 2,
+    )
     val persisted = database.getPosition(posB)
     assertNotNull(persisted)
     assertEquals(
@@ -188,7 +228,13 @@ class TestTreeStore {
     // The start position is persisted as the origin of a classified edge; it has no incoming edges,
     // so createdAt falls back to now and is a set, non throwing value within the call window.
     val before = DateUtil.now()
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val after = DateUtil.now()
     val persisted = database.getPosition(start)
     assertNotNull(persisted)
@@ -199,11 +245,17 @@ class TestTreeStore {
   }
 
   @Test
-  fun deletingTheLastTaggedGoodEdgeClearsTheOriginsTrainableMembership() = runTest {
+  fun deletingTheLastTaggedEdgeToRememberClearsTheOriginsTrainableMembership() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     val tagStore = testRepertoireTagStore(database)
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(start, posA, "italian-game")
 
     store.deleteMove(start, "e4")
@@ -225,7 +277,7 @@ class TestTreeStore {
     val to = AFTER_D4
     val child = AFTER_D4_NF6
     val existing =
-      DataMove(origin = to, destination = child, move = "e5", isGood = true, holdStamp = null)
+      DataMove(origin = to, destination = child, move = "e5", marking = MoveMarking.TO_REMEMBER)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(
@@ -254,7 +306,13 @@ class TestTreeStore {
     backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.node(child) }
     val adding =
       backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-        store.addMove(from = from, move = "e4", to = to, isGood = true, fromDepth = 0)
+        store.addMove(
+          from = from,
+          move = "e4",
+          to = to,
+          marking = MoveMarking.TO_REMEMBER,
+          fromDepth = 0,
+        )
       }
     database.gate.complete(Unit)
     adding.join()
@@ -264,7 +322,7 @@ class TestTreeStore {
     val resolved = assertNotNull(store.node(to))
     assertEquals(setOf("e4"), resolved.incoming.keys)
     assertEquals(setOf("e5"), resolved.outgoing.keys)
-    assertEquals(NodeState.SAVED_GOOD, store.computeState(to, arrivedFrom = from))
+    assertEquals(NodeState.SAVED_TO_REMEMBER, store.computeState(to, arrivedFrom = from))
   }
 
   @Test
@@ -272,7 +330,7 @@ class TestTreeStore {
     // Both values of Resolution.hit propagated through the facade.
     val child = AFTER_C4
     val edge =
-      DataMove(origin = start, destination = child, move = "e4", isGood = true, holdStamp = null)
+      DataMove(origin = start, destination = child, move = "e4", marking = MoveMarking.TO_REMEMBER)
     val backing = InMemoryDatabaseQueryManager()
     backing.insertNodes(
       DataNode(
@@ -309,7 +367,13 @@ class TestTreeStore {
   fun deleteNodeWritesTheDatabaseBeforeClearingTheCache() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(from = start, move = "e4", to = posA, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
 
     store.deleteNode(posA)
 
@@ -332,7 +396,7 @@ class TestTreeStore {
           from = it.from,
           move = it.move,
           to = it.to,
-          isGood = true,
+          marking = MoveMarking.TO_REMEMBER,
           fromDepth = depths.getValue(it.from),
         )
       },
@@ -349,15 +413,15 @@ class TestTreeStore {
     database.insertNodes(
       node(start, depth = 0, incoming = listOf(), outgoing = listOf()),
       node(posA, depth = 1, incoming = listOf(), outgoing = listOf(onward))
-        .copy(cardState = reviewed, hasGoodOutgoing = true),
+        .copy(cardState = reviewed, hasMoveToRemember = true),
       node(posB, depth = 2, incoming = listOf(onward), outgoing = listOf()),
     )
     val store = testTreeStore(database)
 
-    store.addMove(start, "e4", posA, isGood = true, fromDepth = 0)
+    store.addMove(start, "e4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
 
     val persisted = database.getPosition(posA)
     persisted?.cardState shouldBe reviewed
-    persisted?.hasGoodOutgoing shouldBe true
+    persisted?.hasMoveToRemember shouldBe true
   }
 }

@@ -10,6 +10,8 @@ import memorchess.composeapp.generated.resources.toast_no_next_move
 import memorchess.composeapp.generated.resources.toast_no_previous_move
 import memorchess.composeapp.generated.resources.toast_saved
 import org.koin.core.component.inject
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.PruneImpact
 import proj.memorchess.axl.core.date.DateUtil
@@ -26,7 +28,7 @@ import proj.memorchess.axl.core.scheduling.SchedulingAlgorithm
 /**
  * Free exploration of stored openings backed by a [TreeStore].
  *
- * [state] starts at [NodeState.UNKNOWN] and is filled by [initState]. It stays unscoped even in a
+ * [state] starts at [NodeState.UNSAVED] and is filled by [initState]. It stays unscoped even in a
  * scoped session; only [getNextMoves] is narrowed.
  *
  * Saving holds the whole line manually, so moves brought in by an installed repertoire become the
@@ -51,7 +53,7 @@ open class LinesExplorer(
   /** Moves this scoped session created, tagged with [repertoireScope] once a save holds them. */
   private val newMoves = mutableSetOf<Pair<PositionKey, PositionKey>>()
 
-  var state by mutableStateOf(NodeState.UNKNOWN)
+  var state by mutableStateOf(NodeState.UNSAVED)
     protected set
 
   /**
@@ -119,12 +121,12 @@ open class LinesExplorer(
   }
 
   /**
-   * Outgoing moves at the current position sorted by SAN, narrowed by [repertoireScope]. Any
-   * [Edge.isGood] value passes, so a known trap the repertoire teaches to counter still shows.
+   * Outgoing moves at the current position sorted by SAN, narrowed by [repertoireScope]. Any held
+   * [Edge.marking] passes, so a known trap the repertoire teaches to counter still shows.
    */
   suspend fun getNextMoves(): List<Continuation> {
     val node = treeStore.node(navigation.current) ?: return emptyList()
-    val classified = node.outgoing.values.filter { it.isGood != null }
+    val classified = node.outgoing.values.filter { it.marking != EdgeMarking.Unclassified }
     val scoped =
       repertoireScope?.let { scope ->
         classified.filter { scope in tagStore.tagsFor(it.from, it.to) }
@@ -135,11 +137,13 @@ open class LinesExplorer(
       .map { edge -> Continuation(edge.move, reviewCard(node, edge)?.let { review(it, now) }) }
   }
 
-  /** The card that trains [edge]: the origin's own for a good move, else the destination's. */
+  /**
+   * The card that trains [edge]: the origin's own for a move to remember, else the destination's.
+   */
   private suspend fun reviewCard(origin: Node, edge: Edge): CardState? {
-    if (edge.isGood == true) return origin.cardState
+    if (edge.marking == MoveMarking.TO_REMEMBER) return origin.cardState
     val destination = treeStore.node(edge.to) ?: return null
-    val trainable = destination.outgoing.values.any { it.isGood == true && !it.isDeleted }
+    val trainable = destination.outgoing.values.any { it.marking == MoveMarking.TO_REMEMBER }
     return if (trainable) destination.cardState else null
   }
 
@@ -174,7 +178,7 @@ open class LinesExplorer(
             from = origin,
             move = move,
             to = destination,
-            isGood = null,
+            marking = EdgeMarking.Unclassified,
             fromDepth = originDepth,
           )
           .also { if (repertoireScope != null) newMoves += origin to destination }
@@ -185,9 +189,9 @@ open class LinesExplorer(
 
   /**
    * Holds the current line manually. Walking back, the move reaching the current position and every
-   * second move before it are good; the others keep the marking the user sees, or turn bad when
-   * unclassified. Off line moves into a line position turn good only when the user already holds
-   * them. A scoped session then tags the new moves of the saved line.
+   * second move before it are to remember; the others keep the marking the user sees, or turn to
+   * counter when unclassified. Off line moves into a line position turn to remember only when the
+   * user already holds them. A scoped session then tags the new moves of the saved line.
    */
   suspend fun save() {
     val path = navigation.getBackPath()
@@ -197,7 +201,9 @@ open class LinesExplorer(
     val pathEdges = path.map { it.second.from to it.second.to }.toSet()
     for ((index, position) in reached.withIndex()) {
       val fromCurrent = reached.lastIndex - index
-      val mode = if (fromCurrent % 2 == 0) ClassifyMode.GOOD else ClassifyMode.BAD_IF_UNKNOWN
+      val mode =
+        if (fromCurrent % 2 == 0) ClassifyMode.TO_REMEMBER
+        else ClassifyMode.TO_COUNTER_IF_UNCLASSIFIED
       classifyIncoming(position, mode, pathEdges)
     }
     if (repertoireScope != null) {
@@ -216,14 +222,18 @@ open class LinesExplorer(
     val visited = mutableSetOf<PositionKey>()
     while (position != PositionKey.START_POSITION && visited.add(position)) {
       val incoming =
-        treeStore.node(position)?.incoming?.values?.filter { !it.isDeleted && it.isGood != null }
-      if (incoming.isNullOrEmpty() || incoming.any { it.ownIsGood != null }) return
+        treeStore.node(position)?.incoming?.values?.filter {
+          it.marking != EdgeMarking.Unclassified
+        }
+      if (incoming.isNullOrEmpty()) return
+      val holds = treeStore.manualHoldsInto(position)
+      if (incoming.any { it.from in holds }) return
       val parent = incoming.minBy { treeStore.getDepth(it.from) }
       treeStore.addMove(
         parent.from,
         parent.move,
         parent.to,
-        parent.isGood,
+        parent.marking,
         treeStore.getDepth(parent.from),
       )
       position = parent.from
@@ -266,10 +276,10 @@ open class LinesExplorer(
   suspend fun calculatePruneImpact(): PruneImpact = treeStore.pruneImpact(navigation.current)
 
   private enum class ClassifyMode {
-    /** Mark every incoming edge as good. */
-    GOOD,
-    /** Mark currently unclassified incoming edges as bad. */
-    BAD_IF_UNKNOWN,
+    /** Mark every incoming edge to remember. */
+    TO_REMEMBER,
+    /** Mark currently unclassified incoming edges to counter. */
+    TO_COUNTER_IF_UNCLASSIFIED,
   }
 
   /** Holds the move into [position] that lies on the saved line, marked according to [mode]. */
@@ -279,20 +289,23 @@ open class LinesExplorer(
     pathEdges: Set<Pair<PositionKey, PositionKey>>,
   ) {
     val incoming = treeStore.node(position)?.incoming?.values?.toList().orEmpty()
+    val holds = treeStore.manualHoldsInto(position)
     for (edge in incoming) {
+      val own = holds[edge.from]?.marking
       val onPath = (edge.from to edge.to) in pathEdges
-      if (!onPath && edge.ownIsGood == null) continue
-      val newIsGood =
+      if (!onPath && own == null) continue
+      val newMarking =
         when (mode) {
-          ClassifyMode.GOOD -> true
-          ClassifyMode.BAD_IF_UNKNOWN -> edge.ownIsGood ?: edge.isGood ?: false
+          ClassifyMode.TO_REMEMBER -> MoveMarking.TO_REMEMBER
+          ClassifyMode.TO_COUNTER_IF_UNCLASSIFIED ->
+            own ?: edge.marking as? MoveMarking ?: MoveMarking.TO_COUNTER
         }
-      if (edge.ownIsGood == newIsGood) continue
+      if (own == newMarking) continue
       treeStore.addMove(
         from = edge.from,
         move = edge.move,
         to = edge.to,
-        isGood = newIsGood,
+        marking = newMarking,
         fromDepth = treeStore.getDepth(edge.from),
       )
     }

@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.DeviceId
@@ -116,7 +117,7 @@ internal class TestSyncStoreErase {
       origin = origin,
       destination = destination,
       move = "e4",
-      isGood = true,
+      marking = MoveMarking.TO_REMEMBER,
       isDeleted = false,
       updatedAt = updatedAt,
       originDevice = device,

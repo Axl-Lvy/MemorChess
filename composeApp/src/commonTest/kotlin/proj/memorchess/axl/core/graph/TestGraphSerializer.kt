@@ -6,8 +6,11 @@ import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
@@ -81,8 +84,7 @@ class TestGraphSerializer {
 
   @Test
   fun toDataNodesStampsEveryNodeFromTheStampSource() {
-    val move =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
+    val move = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
     val nodes =
       listOf(
         DataNode(
@@ -119,9 +121,8 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun toDataNodesGivesBothCopiesOfAnEdgeOneStamp() {
-    val move =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
+  fun holdsGivesAnEdgeOneHoldWithAFreshStamp() {
+    val move = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
     val nodes =
       listOf(
         DataNode(
@@ -146,24 +147,20 @@ class TestGraphSerializer {
     var issued = 0L
     val issuedStamps = mutableListOf<WriteStamp>()
 
-    val result =
-      GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes {
+    val holds =
+      GraphSerializer.parse(GraphSerializer.serialize(nodes)).holds {
         WriteStamp(TEST_DEVICE, DeviceSeq(++issued)).also { issuedStamps += it }
       }
 
-    val fromOrigin = result.first { it.positionKey == startPos }.previousAndNextMoves.nextMoves
-    val fromDestination =
-      result.first { it.positionKey == posAfterE4 }.previousAndNextMoves.previousMoves
-    val stamp = fromOrigin.getValue("e4").holdStamp
-    stamp shouldBe fromDestination.getValue("e4").holdStamp
-    (stamp in issuedStamps) shouldBe true
-    fromOrigin.getValue("e4").ownIsGood shouldBe true
+    val hold = holds.single()
+    issuedStamps shouldBe listOf(WriteStamp(hold.originDevice, hold.deviceSeq))
+    hold.marking shouldBe MoveMarking.TO_REMEMBER
+    hold.isDeleted shouldBe false
   }
 
   @Test
   fun twoNodesWithOneEdge() {
-    val move =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant2, holdStamp = null)
+    val move = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
     val startNode =
       DataNode(
         positionKey = startPos,
@@ -200,18 +197,19 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun isGoodVariationsRoundTrip() {
-    val goodMove =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
-    val badMove =
-      DataMove(startPos, posAfterD4, "d4", isGood = false, updatedAt = instant1, holdStamp = null)
-    val unknownMove =
-      DataMove(startPos, posAfterE4E5, "Nf3", isGood = null, updatedAt = instant1, holdStamp = null)
+  fun markingVariationsRoundTrip() {
+    val toRememberMove = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
+    val toCounterMove = DataMove(startPos, posAfterD4, "d4", marking = MoveMarking.TO_COUNTER)
+    val unclassifiedMove =
+      DataMove(startPos, posAfterE4E5, "Nf3", marking = EdgeMarking.Unclassified)
     val startNode =
       DataNode(
         positionKey = startPos,
         previousAndNextMoves =
-          PreviousAndNextMoves(emptyList(), listOf(goodMove, badMove, unknownMove)),
+          PreviousAndNextMoves(
+            emptyList(),
+            listOf(toRememberMove, toCounterMove, unclassifiedMove),
+          ),
         cardState = cardState(instant1),
         depth = 0,
         updatedAt = instant1,
@@ -223,7 +221,7 @@ class TestGraphSerializer {
         startNode,
         DataNode(
           positionKey = posAfterE4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(goodMove), emptyList()),
+          previousAndNextMoves = PreviousAndNextMoves(listOf(toRememberMove), emptyList()),
           cardState = cardState(instant1),
           depth = 1,
           updatedAt = instant1,
@@ -232,7 +230,7 @@ class TestGraphSerializer {
         ),
         DataNode(
           positionKey = posAfterD4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(badMove), emptyList()),
+          previousAndNextMoves = PreviousAndNextMoves(listOf(toCounterMove), emptyList()),
           cardState = cardState(instant1),
           depth = 1,
           updatedAt = instant1,
@@ -241,7 +239,7 @@ class TestGraphSerializer {
         ),
         DataNode(
           positionKey = posAfterE4E5,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(unknownMove), emptyList()),
+          previousAndNextMoves = PreviousAndNextMoves(listOf(unclassifiedMove), emptyList()),
           cardState = cardState(instant1),
           depth = 1,
           updatedAt = instant1,
@@ -253,15 +251,14 @@ class TestGraphSerializer {
     val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
 
     val resultStart = result.first { it.positionKey == startPos }
-    resultStart.previousAndNextMoves.nextMoves["e4"]!!.isGood shouldBe true
-    resultStart.previousAndNextMoves.nextMoves["d4"]!!.isGood shouldBe false
-    resultStart.previousAndNextMoves.nextMoves["Nf3"]!!.isGood shouldBe null
+    resultStart.previousAndNextMoves.nextMoves["e4"]!!.marking shouldBe MoveMarking.TO_REMEMBER
+    resultStart.previousAndNextMoves.nextMoves["d4"]!!.marking shouldBe MoveMarking.TO_COUNTER
+    resultStart.previousAndNextMoves.nextMoves["Nf3"]!!.marking shouldBe EdgeMarking.Unclassified
   }
 
   @Test
   fun determinismDifferentInsertionOrders() {
-    val move =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
+    val move = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
     val nodeA =
       DataNode(
         positionKey = startPos,
@@ -310,59 +307,15 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun deletedMovesExcluded() {
-    val deletedMove =
-      DataMove(
-        startPos,
-        posAfterE4,
-        "e4",
-        isGood = true,
-        isDeleted = true,
-        updatedAt = instant1,
-        holdStamp = null,
-      )
-    val nodes =
-      listOf(
-        DataNode(
-          positionKey = startPos,
-          previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(deletedMove)),
-          cardState = cardState(instant1),
-          depth = 0,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-        DataNode(
-          positionKey = posAfterE4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(deletedMove), emptyList()),
-          cardState = cardState(instant1),
-          depth = 1,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-      )
-
-    val result = GraphSerializer.parse(GraphSerializer.serialize(nodes)).toDataNodes { testStamp() }
-
-    val resultStart = result.first { it.positionKey == startPos }
-    resultStart.previousAndNextMoves.nextMoves.size shouldBe 0
-  }
-
-  @Test
   fun complexGraphWithBranchingAndConvergence() {
-    val moveE4 =
-      DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
-    val moveD4 =
-      DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1, holdStamp = null)
+    val moveE4 = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
+    val moveD4 = DataMove(startPos, posAfterD4, "d4", marking = MoveMarking.TO_REMEMBER)
     val moveE5 =
       DataMove(
         posAfterE4,
         posAfterE4E5,
         "e5",
-        isGood = true,
-        updatedAt = instant2,
-        holdStamp = null,
+        marking = MoveMarking.TO_REMEMBER,
       )
     val nodes =
       listOf(
@@ -515,10 +468,8 @@ class TestGraphSerializer {
         startPos,
         posAfterE4,
         "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = instant1,
-        updatedAt = instant2,
-        holdStamp = null,
       )
     val nodes =
       listOf(
@@ -546,7 +497,6 @@ class TestGraphSerializer {
 
     val resultStart = result.first { it.positionKey == startPos }
     resultStart.previousAndNextMoves.nextMoves["e4"]!!.createdAt shouldBe instant1
-    resultStart.previousAndNextMoves.nextMoves["e4"]!!.updatedAt shouldBe instant2
   }
 
   @Test
@@ -582,7 +532,7 @@ class TestGraphSerializer {
   }
 
   @Test
-  fun invalidIsGoodValueThrows() {
+  fun invalidMarkingSymbolThrows() {
     val input =
       versioned(
         "${validNodeLine(1, startPos)}\n${validNodeLine(2, posAfterE4)}\n\n" +
@@ -676,18 +626,14 @@ class TestGraphSerializer {
 
   private val complexGraphNodes: List<DataNode>
     get() {
-      val moveE4 =
-        DataMove(startPos, posAfterE4, "e4", isGood = true, updatedAt = instant1, holdStamp = null)
-      val moveD4 =
-        DataMove(startPos, posAfterD4, "d4", isGood = true, updatedAt = instant1, holdStamp = null)
+      val moveE4 = DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER)
+      val moveD4 = DataMove(startPos, posAfterD4, "d4", marking = MoveMarking.TO_REMEMBER)
       val moveE5 =
         DataMove(
           posAfterE4,
           posAfterE4E5,
           "e5",
-          isGood = true,
-          updatedAt = instant2,
-          holdStamp = null,
+          marking = MoveMarking.TO_REMEMBER,
         )
       return listOf(
         DataNode(
@@ -753,7 +699,8 @@ class TestGraphSerializer {
     // Page sizes: a split store, a single page, an exact divisor with a trailing empty page, and
     // a limit above the store size.
     for (pageSize in listOf(1, 2, nodes.size, nodes.size + 5)) {
-      val streamed = GraphSerializer.serializeStreaming(pageSize, pagedProducer(nodes))
+      val streamed =
+        GraphSerializer.serializeStreaming(pageSize, pageProducer = pagedProducer(nodes))
       streamed shouldBe expected
     }
   }
@@ -787,7 +734,7 @@ class TestGraphSerializer {
   fun streamedExportRoundTripsThroughDeserialize() = runTest {
     val nodes = complexGraphNodes
 
-    val streamed = GraphSerializer.serializeStreaming(2, pagedProducer(nodes))
+    val streamed = GraphSerializer.serializeStreaming(2, pageProducer = pagedProducer(nodes))
     val result = GraphSerializer.parse(streamed).toDataNodes { testStamp() }
 
     result shouldHaveSize 4
@@ -799,47 +746,7 @@ class TestGraphSerializer {
   fun streamedExportOfEmptyStoreIsByteIdentical() = runTest {
     val expected = GraphSerializer.serialize(emptyList())
 
-    val streamed = GraphSerializer.serializeStreaming(3, pagedProducer(emptyList()))
-
-    streamed shouldBe expected
-  }
-
-  @Test
-  fun streamedExportExcludesDeletedNodesAndMoves() = runTest {
-    val deletedMove =
-      DataMove(
-        startPos,
-        posAfterE4,
-        "e4",
-        isGood = true,
-        isDeleted = true,
-        updatedAt = instant1,
-        holdStamp = null,
-      )
-    val nodes =
-      listOf(
-        DataNode(
-          positionKey = startPos,
-          previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(deletedMove)),
-          cardState = cardState(instant1),
-          depth = 0,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-        DataNode(
-          positionKey = posAfterE4,
-          previousAndNextMoves = PreviousAndNextMoves(listOf(deletedMove), emptyList()),
-          cardState = cardState(instant1),
-          depth = 1,
-          updatedAt = instant1,
-          originDevice = TEST_DEVICE,
-          deviceSeq = DeviceSeq(1L),
-        ),
-      )
-    val expected = GraphSerializer.serialize(nodes)
-
-    val streamed = GraphSerializer.serializeStreaming(1, pagedProducer(nodes))
+    val streamed = GraphSerializer.serializeStreaming(3, pageProducer = pagedProducer(emptyList()))
 
     streamed shouldBe expected
   }
@@ -847,7 +754,61 @@ class TestGraphSerializer {
   @Test
   fun streamedExportRejectsNonPositivePageSize() = runTest {
     shouldThrow<IllegalArgumentException> {
-      GraphSerializer.serializeStreaming(0, pagedProducer(complexGraphNodes))
+      GraphSerializer.serializeStreaming(0, pageProducer = pagedProducer(complexGraphNodes))
     }
+  }
+
+  private fun e4Graph(): List<DataNode> {
+    val e4 =
+      DataMove(startPos, posAfterE4, "e4", marking = MoveMarking.TO_REMEMBER, createdAt = instant1)
+    return listOf(
+      DataNode(
+        positionKey = startPos,
+        previousAndNextMoves = PreviousAndNextMoves(emptyList(), listOf(e4)),
+        cardState = cardState(instant3),
+        depth = 0,
+        updatedAt = instant1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+      DataNode(
+        positionKey = posAfterE4,
+        previousAndNextMoves = PreviousAndNextMoves(listOf(e4), emptyList()),
+        cardState = cardState(instant3),
+        depth = 1,
+        updatedAt = instant1,
+        originDevice = TEST_DEVICE,
+        deviceSeq = DeviceSeq(1L),
+      ),
+    )
+  }
+
+  @Test
+  fun anExportedHeldEdgeCarriesTheHoldsUpdatedAt() = runTest {
+    val hold =
+      DataManualHold(
+        startPos,
+        posAfterE4,
+        "e4",
+        MoveMarking.TO_REMEMBER,
+        false,
+        instant2,
+        TEST_DEVICE,
+        DeviceSeq(3L),
+      )
+
+    val text =
+      GraphSerializer.serializeStreaming(10, holdOf = { _, _ -> hold }) { _, _ ->
+        NodesPage(e4Graph(), null)
+      }
+
+    GraphSerializer.parse(text).holds { testStamp() }.single().updatedAt shouldBe instant2
+  }
+
+  @Test
+  fun anExportedUnheldEdgeCarriesItsCreatedAt() = runTest {
+    val text = GraphSerializer.serializeStreaming(10) { _, _ -> NodesPage(e4Graph(), null) }
+
+    GraphSerializer.parse(text).holds { testStamp() }.single().updatedAt shouldBe instant1
   }
 }

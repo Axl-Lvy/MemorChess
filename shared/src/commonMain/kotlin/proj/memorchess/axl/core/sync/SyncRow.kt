@@ -2,13 +2,18 @@ package proj.memorchess.axl.core.sync
 
 import kotlin.time.Instant
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import proj.memorchess.axl.core.data.MoveMarking
+import proj.memorchess.axl.core.data.MoveMarkingAsBooleanSerializer
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.TagMarking
+import proj.memorchess.axl.core.data.TagMarkingAsBooleanSerializer
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 
 /**
@@ -68,7 +73,9 @@ data class EdgeSyncRow(
   val origin: PositionKey,
   val destination: PositionKey,
   val move: String,
-  val isGood: Boolean,
+  @SerialName("isGood")
+  @Serializable(with = MoveMarkingAsBooleanSerializer::class)
+  val marking: MoveMarking,
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,
@@ -112,8 +119,8 @@ data class RepertoireSyncRow(
  * repertoire it belongs to.
  *
  * @property move The tagged move, so a device that has never seen it can create it.
- * @property isGood The marking written by an install, or `null` for a tag that only records
- *   membership.
+ * @property marking The marking written by an install, or [TagMarking.MembershipOnly] for a tag
+ *   that only records membership.
  */
 @Serializable
 data class EdgeRepertoireTagSyncRow(
@@ -121,7 +128,9 @@ data class EdgeRepertoireTagSyncRow(
   val destination: PositionKey,
   val repertoireId: String,
   val move: String,
-  val isGood: Boolean? = null,
+  @SerialName("isGood")
+  @Serializable(with = TagMarkingAsBooleanSerializer::class)
+  val marking: TagMarking = TagMarking.MembershipOnly,
   override val isDeleted: Boolean,
   override val updatedAt: Instant,
   override val originDevice: DeviceId,

@@ -40,7 +40,7 @@ When a push would exceed a per-user cap, the server answers `403` with `quota_ex
 
 ## The outbox
 
-A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox. The outbox is five pending tables, one per kind of key: nodes, moves, repertoires, tags and settings. Each pending table has the same typed key columns as the row it names, plus the `deviceSeq` of the mark. When one backend call writes a row and its mark, both commit in one transaction. A manual hold on a move gets its mark from a separate `markDirty` call after the node writes, and a setting has no row at all. See [Database schemas](database.md).
+A local write does not copy the changed row into a queue. It marks the row's key as dirty in the outbox. The outbox is five pending tables, one per kind of key: nodes, manual holds, repertoires, tags and settings. Each pending table has the same typed key columns as the row it names, plus the `deviceSeq` of the mark. When one backend call writes a row and its mark, both commit in one transaction. This holds for a manual hold too: `insertHold` writes the hold row and marks its edge together. A setting has no row at all. See [Database schemas](database.md).
 
 - A [`DirtyKey`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DirtyKey.kt) names one row: a node, an edge, a setting, a repertoire or a tag. Repeated edits to the same key collapse into one entry.
 - At push time, the engine reads the current row for each key. A push therefore always sends the latest state, never a stale copy.
@@ -54,7 +54,7 @@ The wire types live in `shared`, so the client and the server use the same class
 
 - Only facts travel. Derived values, such as a node's depth or a move's effective marking, are recomputed after a pull. Merging derived values one by one would leave the store inconsistent.
 - An edge row carries the player's own marking only. A deleted edge row means the player no longer holds the move. Installed repertoires can still hold it through their tags.
-- A move's stamp belongs to its manual hold. A move that only installed repertoires hold has no stamp on this device and sends no edge row. A pulled manual hold therefore always beats such a move.
+- A manual hold is its own row with its own stamp, and it is the only row that syncs as an edge row. The move row is derived from the manual hold and the tags. It has no stamp and never syncs. A derived write never takes a stamp, so a re-derived move can never beat a real manual hold from another device.
 - The JSON configuration ignores unknown keys, so a newer peer can add fields.
 - Every row carries `updatedAt`, `originDevice` and `deviceSeq`, which the conflict rule uses. `originDevice` is a `DeviceId` and `deviceSeq` is a `DeviceSeq`. Both encode as their bare value.
 - A `PositionKey` travels as `toBase64()`: its packed bytes in base64url, without padding. The start position is the 32-character string `__8AAAAA__8thErSAAAAABERERE-lVvj`, where its FEN has 50 characters.
@@ -111,7 +111,7 @@ Tombstones cannot stay forever, but the server can only drop one after every dev
 
 - It keeps the local-only fields of an existing node, such as `depth`. It then derives the depth again from the moves that reach the node. See [Nodes and edges](position-graph.md#nodes-and-edges).
 - After a pulled move or tag, it derives the move's marking again from all its holders. See [Move holders](repertoires.md#move-holders).
-- A tag can arrive before its positions. It is stored without its move, and the move appears when the position arrives.
+- A manual hold or a tag can arrive before its positions. It is stored without its move, and the move appears when the positions arrive.
 - It invalidates every touched position in the node cache, so a load already in flight cannot put the old row back.
 
 ## Authentication

@@ -29,7 +29,10 @@ interface DatabaseQueryManager {
    */
   suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage
 
-  /** Soft deletes a position and its incident moves, leaving sync tombstones. */
+  /**
+   * Soft deletes a position and removes its incident moves. The position and the manual hold of
+   * every incident edge leave sync tombstones.
+   */
   suspend fun deletePosition(
     position: PositionKey,
     originDevice: DeviceId,
@@ -37,7 +40,7 @@ interface DatabaseQueryManager {
     updatedAt: Instant = DateUtil.now(),
   )
 
-  /** Soft deletes a move, leaving a sync tombstone. */
+  /** Removes a move and leaves a manual hold tombstone on its edge for sync. */
   suspend fun deleteMove(
     origin: PositionKey,
     move: String,
@@ -46,14 +49,11 @@ interface DatabaseQueryManager {
     updatedAt: Instant = DateUtil.now(),
   )
 
-  /** Hard wipe of every node, move, repertoire, and edge to repertoire tag. */
+  /** Hard wipe of every node, move, manual hold, repertoire, and edge to repertoire tag. */
   suspend fun eraseAll()
 
   /** Inserts or merges positions, queuing each for the next sync push. */
   suspend fun insertNodes(vararg positions: DataNode)
-
-  /** Retrieves the latest `updatedAt` across nodes and moves. */
-  suspend fun getLastUpdate(): Instant?
 
   /**
    * The earliest learning card due at or before [now], or `null`. Loads no edges.
@@ -147,10 +147,33 @@ interface DatabaseQueryManager {
   suspend fun applyRemoteNode(node: DataNode)
 
   /**
-   * Writes [move] without queuing an outbox entry: a resolved sync winner, or a move whose derived
-   * marking changed. Silently dropped if an endpoint node does not exist yet, so apply nodes first.
+   * Writes a derived [move] without queuing an outbox entry, since a move row never syncs. Silently
+   * dropped if an endpoint node does not exist yet, so write nodes first.
    */
-  suspend fun applyRemoteMove(move: DataMove)
+  suspend fun writeDerivedMove(move: DataMove)
+
+  /** Removes the derived move from [origin] to [destination], without queuing an outbox entry. */
+  suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey)
+
+  /** The live manual hold on the edge from [origin] to [destination], or `null`. */
+  suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold?
+
+  /**
+   * [getHold] including tombstones, for [proj.memorchess.axl.core.sync.SyncApplier] and the push.
+   */
+  suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold?
+
+  /** Every live manual hold on an edge from or to [position]. */
+  suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold>
+
+  /** Inserts or replaces a manual hold, queuing its edge for push in the same transaction. */
+  suspend fun insertHold(hold: DataManualHold)
+
+  /** Writes [hold] as a resolved sync winner, without queuing an outbox entry. */
+  suspend fun applyRemoteHold(hold: DataManualHold)
 
   /** Retrieves a repertoire registry row, or `null` when missing or soft deleted. */
   suspend fun getRepertoire(id: String): DataRepertoire?

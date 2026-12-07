@@ -62,7 +62,7 @@ class TestDevSeeder : TestWithKoin() {
     var cursor: PositionKey? = null
     do {
       val page = database.getNodesPage(cursor, 500)
-      states += page.nodes.filter { it.hasGoodOutgoing }.map { it.cardState }
+      states += page.nodes.filter { it.hasMoveToRemember }.map { it.cardState }
       cursor = page.nextCursor
     } while (cursor != null)
     return states
@@ -102,7 +102,7 @@ class TestDevSeeder : TestWithKoin() {
     var cursor: PositionKey? = null
     do {
       val page = database.getNodesPage(cursor, 500)
-      cards += page.nodes.count { it.hasGoodOutgoing }
+      cards += page.nodes.count { it.hasMoveToRemember }
       cursor = page.nextCursor
     } while (cursor != null)
     cards shouldBeGreaterThanOrEqual 150

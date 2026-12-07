@@ -5,6 +5,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlin.test.Test
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
 import proj.memorchess.axl.testpositions.TestPositions.START
 
@@ -35,7 +36,7 @@ internal class TestDeviceSeq {
         origin = START,
         destination = AFTER_E4,
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         isDeleted = false,
         updatedAt = Instant.fromEpochMilliseconds(1),
         originDevice = DeviceId("device-a"),

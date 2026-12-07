@@ -13,6 +13,7 @@ import org.koin.core.component.inject
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardMove
@@ -45,12 +46,12 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
     engine.playSanMove("e4")
     val e4Position = engine.toPositionKey()
-    val e4Move = DataMove(startPosition, e4Position, "e4", isGood = true, holdStamp = null)
+    val e4Move = DataMove(startPosition, e4Position, "e4", marking = MoveMarking.TO_REMEMBER)
 
     val engine2 = GameEngine()
     engine2.playSanMove("d4")
     val d4Position = engine2.toPositionKey()
-    val d4Move = DataMove(startPosition, d4Position, "d4", isGood = false, holdStamp = null)
+    val d4Move = DataMove(startPosition, d4Position, "d4", marking = MoveMarking.TO_COUNTER)
 
     val now = DateUtil.now()
     val sevenDaysAgo = now - 7.days
@@ -113,7 +114,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
     assertTrue(updatedNode.cardState.lapses >= 1, "Lapses should increase on incorrect review")
     assertEquals(testNode.cardState.reps + 1, updatedNode.cardState.reps)
     assertEquals(BoardLocation(3, 3), lastPlayedSquare) // d4
-    assertEquals(BoardLocation(3, 4), lastCorrectSquare) // e4, the node's good edge
+    assertEquals(BoardLocation(3, 4), lastCorrectSquare) // e4, the node's edge to remember
   }
 
   @Test
@@ -126,7 +127,10 @@ class TestSingleMoveTrainer : TestWithKoin() {
     assertTrue(updatedNode.cardState.lapses >= 1, "Lapses should increase on unknown move")
     assertEquals(testNode.cardState.reps + 1, updatedNode.cardState.reps)
     assertEquals(BoardLocation(3, 2), lastPlayedSquare) // c4, matched no edge at all
-    assertEquals(BoardLocation(3, 4), lastCorrectSquare) // e4, the node's good edge still resolves
+    assertEquals(
+      BoardLocation(3, 4),
+      lastCorrectSquare,
+    ) // e4, the node's edge to remember still resolves
   }
 
   @Test
@@ -213,7 +217,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
   }
 
   @Test
-  fun aScopedTrainerWithNoInScopeGoodMoveHintsNothingAndDoesNotGrade() = test {
+  fun aScopedTrainerWithNoInScopeMoveToRememberHintsNothingAndDoesNotGrade() = test {
     val node = treeStore.node(testNode.positionKey)
     checkNotNull(node)
     val scopedTrainer = SingleMoveTrainer(node, repertoireScope = "italian-game") { _, _, _ -> }
@@ -239,7 +243,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = e4Position,
         PreviousAndNextMoves(
           listOf(),
-          listOf(DataMove(e4Position, e5Position, "e5", isGood = true, holdStamp = null)),
+          listOf(DataMove(e4Position, e5Position, "e5", marking = MoveMarking.TO_REMEMBER)),
         ),
         testNode.cardState,
         originDevice = TEST_DEVICE,
@@ -330,7 +334,8 @@ class TestSingleMoveTrainer : TestWithKoin() {
   }
 
   /**
-   * Trains the position after 1.e4 e5 against a lone good edge stored as a PGN wrote it, `Ngf3`.
+   * Trains the position after 1.e4 e5 against a lone edge to remember stored as a PGN wrote it,
+   * `Ngf3`.
    */
   private suspend fun overDisambiguatedTrainer(): SingleMoveTrainer {
     val engine = GameEngine().apply { listOf("e4", "e5").forEach { playSanMove(it) } }
@@ -341,7 +346,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
         positionKey = start,
         PreviousAndNextMoves(
           listOf(),
-          listOf(DataMove(start, nf3Position, "Ngf3", isGood = true, holdStamp = null)),
+          listOf(DataMove(start, nf3Position, "Ngf3", marking = MoveMarking.TO_REMEMBER)),
         ),
         testNode.cardState,
         originDevice = TEST_DEVICE,
@@ -423,7 +428,7 @@ class TestSingleMoveTrainer : TestWithKoin() {
   private suspend fun afterE4Node(): Node {
     val e4Position = GameEngine().apply { playSanMove("e4") }.toPositionKey()
     val enteringMove =
-      DataMove(testNode.positionKey, e4Position, "e4", isGood = true, holdStamp = null)
+      DataMove(testNode.positionKey, e4Position, "e4", marking = MoveMarking.TO_REMEMBER)
     database.insertNodes(
       DataNode(
         e4Position,
@@ -453,5 +458,26 @@ class TestSingleMoveTrainer : TestWithKoin() {
 
   private suspend fun clickOnTile(coords: Pair<Int, Int>) {
     singleMoveTrainer.clickOnTile(coords)
+  }
+
+  @Test
+  fun droppingTheExpectedMoveIsCorrect() = test {
+    singleMoveTrainer.startDrag(BoardLocation(1, 4))
+
+    singleMoveTrainer.dropPiece(BoardLocation(1, 4), BoardLocation(3, 4))
+
+    val updatedNode = database.getPosition(testNode.positionKey)
+    assertNotNull(updatedNode)
+    assertTrue(updatedNode.cardState.dueDate > DateUtil.now() + 1.days)
+    assertEquals(BoardLocation(3, 4), lastPlayedSquare)
+  }
+
+  @Test
+  fun aBlockedTrainerRefusesDrag() = test {
+    clickOnTile("d2")
+    clickOnTile("d4")
+
+    singleMoveTrainer.canDrag(BoardLocation(7, 3)) shouldBe false
+    singleMoveTrainer.dropPiece(BoardLocation(6, 4), BoardLocation(4, 4)) shouldBe false
   }
 }

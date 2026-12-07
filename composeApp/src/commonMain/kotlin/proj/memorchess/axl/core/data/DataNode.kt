@@ -13,8 +13,9 @@ import proj.memorchess.axl.core.sync.DeviceSeq
  *
  * @property depth Shortest depth from the root. Defaults to [Int.MAX_VALUE], so an unset value
  *   sorts last in the new card order instead of jumping the queue.
- * @property hasGoodOutgoing Derived: whether a live outgoing move is good. The persistence layer
- *   recomputes it on every write, so a supplied value only matters for a node with no moves yet.
+ * @property hasMoveToRemember Derived: whether a live outgoing move is to remember. The persistence
+ *   layer recomputes it on every write, so a supplied value only matters for a node with no moves
+ *   yet.
  * @property createdAt Derived: when the position was first reached.
  */
 data class DataNode(
@@ -24,7 +25,7 @@ data class DataNode(
   val depth: Int = Int.MAX_VALUE,
   val updatedAt: Instant = DateUtil.now(),
   val isDeleted: Boolean = false,
-  val hasGoodOutgoing: Boolean = false,
+  val hasMoveToRemember: Boolean = false,
   val createdAt: Instant = DateUtil.now(),
   val originDevice: DeviceId,
   val deviceSeq: DeviceSeq,

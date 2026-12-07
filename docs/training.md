@@ -1,15 +1,15 @@
 # Training & scheduling
 
-Training works like Anki with a chess board. The app shows a position, and the player must play one of the good moves stored for it. A correct answer pushes the next review of that position further out. A wrong answer brings it back soon, within the same session. This page explains what one flashcard is, how its next review is computed, and how the app picks the next card.
+Training works like Anki with a chess board. The app shows a position, and the player must play one of the moves to remember stored for it. A correct answer pushes the next review of that position further out. A wrong answer brings it back soon, within the same session. This page explains what one flashcard is, how its next review is computed, and how the app picks the next card.
 
 ## One card per position
 
-A flashcard is a position, not a line and not a single move. The question is "what do you play here?", and any good move stored for the position is a correct answer.
+A flashcard is a position, not a line and not a single move. The question is "what do you play here?", and any move to remember stored for the position is a correct answer.
 
 - A card per line would review a shared position once in every line that passes through it. It would also re-drill a whole line when only one move is weak.
-- A card per move would turn a position with two good replies into two separate questions.
+- A card per move would turn a position with two replies to remember into two separate questions.
 
-A position is trainable when it has at least one live good outgoing move. The node row stores this as `hasGoodOutgoing`, and every training query filters on it. A position with no good move stored never becomes a card. Saving a line marks the trained side's moves good and the opponent's replies bad, so in practice the cards are the positions where the trained side is to move. See [Position graph](position-graph.md) for how moves are marked.
+A position is trainable when it has at least one live outgoing move to remember. The node row stores this as `hasMoveToRemember`, and every training query filters on it. A position with no move to remember stored never becomes a card. Saving a line marks the trained side's moves to remember and the opponent's replies to counter, so in practice the cards are the positions where the trained side is to move. See [Position graph](position-graph.md) for how moves are marked.
 
 The card's review state lives on the node itself, in [`CardState`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/scheduling/CardState.kt): due date, first and last review, stability, difficulty, repetition and lapse counts, phase, and learning step. The algorithm owns `stability`, `difficulty`, `reps`, `lapses` and `step`. The training queries and the daily caps also read `dueDate`, `phase`, `firstReview` and `lastReview`. Because the state is on the node, a transposed position has one review history whatever line reached it.
 
@@ -83,7 +83,7 @@ flowchart TD
     t4 -- no --> done["Nothing left today"]
 ```
 
-New cards come from the shallowest positions first because openings are learned from the first move outward. That is why `depth` must be correct. The node table has one composite index on `(hasGoodOutgoing, phase, dueDate, depth, createdAt)` for the review and new-card tiers, and one on `(hasGoodOutgoing, phase, dueDate)` for the learning tiers. See [Database schemas](database.md).
+New cards come from the shallowest positions first because openings are learned from the first move outward. That is why `depth` must be correct. The node table has one composite index on `(hasMoveToRemember, phase, dueDate, depth, createdAt)` for the review and new-card tiers, and one on `(hasMoveToRemember, phase, dueDate)` for the learning tiers. See [Database schemas](database.md).
 
 `pendingCount` and `dueCount`, which feed the counters on screen, repeat the cap arithmetic of `nextDue`. A change to the tiers or the caps must change both places. Both give the room in the total cap to carried-over learning cards first, then to reviews, then to new cards. `nextDue` differs for a carried-over card that is not due yet (tier 4): a review or new card takes the room before it. The counts cannot tell the two cases apart, so they can attribute the last slots to a different card than `nextDue` serves, but both stay within the total cap. `dueCount` leaves learning cards out of its total, but the room they take is already deducted.
 

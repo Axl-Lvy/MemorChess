@@ -30,6 +30,7 @@ import proj.memorchess.axl.core.auth.SignInResult
 import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.test_util.TestSettings
@@ -91,7 +92,13 @@ class TestSyncErase {
     val tagStore = testRepertoireTagStore(database, scope, identity)
     tagStore.register(repertoireId, "Italian Game", RepertoireColor.WHITE)
     testTreeStore(database, scope, identity)
-      .addMove(from = origin, move = "e4", to = destination, isGood = true, fromDepth = 0)
+      .addMove(
+        from = origin,
+        move = "e4",
+        to = destination,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
     tagStore.tag(origin, destination, repertoireId)
   }
 

@@ -12,6 +12,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.engine.GameEngine
 
 class TestRepertoireCatalogClient {
@@ -48,7 +49,7 @@ class TestRepertoireCatalogClient {
     GameEngine().let { engine ->
       val from = engine.toPositionKey()
       engine.playSanMove("e4")
-      RepertoireMove(from, "e4", engine.toPositionKey(), isGood = true)
+      RepertoireMove(from, "e4", engine.toPositionKey(), marking = MoveMarking.TO_REMEMBER)
     }
 
   private val validMoves =

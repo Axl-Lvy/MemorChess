@@ -60,20 +60,18 @@ class TestIndexedDbApplyRemote {
   }
 
   @Test
-  fun applyRemoteMoveWritesWithoutQueuingOutbox() = runTest {
+  fun writeDerivedMoveWritesWithoutQueuingOutbox() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
 
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
-        updatedAt = now,
-        holdStamp = null,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
@@ -90,8 +88,8 @@ class TestIndexedDbApplyRemote {
     val destination = AFTER_E4_E5
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
-    db.applyRemoteMove(
-      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+    db.writeDerivedMove(
+      DataMove(origin, destination, "e4", marking = MoveMarking.TO_REMEMBER),
     )
     db.insertTag(
       DataEdgeRepertoireTag(
@@ -115,8 +113,8 @@ class TestIndexedDbApplyRemote {
     val destination = AFTER_E4_E5
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
-    db.applyRemoteMove(
-      DataMove(origin, destination, "e4", isGood = true, updatedAt = now, holdStamp = null),
+    db.writeDerivedMove(
+      DataMove(origin, destination, "e4", marking = MoveMarking.TO_REMEMBER),
     )
     db.insertTag(
       DataEdgeRepertoireTag(
@@ -134,7 +132,7 @@ class TestIndexedDbApplyRemote {
   }
 
   @Test
-  fun aMoveKeepsItsOwnAndEffectiveMarkings() = runTest {
+  fun aMoveKeepsItsEffectiveMarking() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))
@@ -144,43 +142,33 @@ class TestIndexedDbApplyRemote {
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
-        ownIsGood = null,
-        updatedAt = now,
-        holdStamp = null,
+        marking = MoveMarking.TO_REMEMBER,
       )
 
-    db.applyRemoteMove(move)
+    db.writeDerivedMove(move)
 
     val stored = db.getPosition(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
-    stored.isGood shouldBe true
-    stored.ownIsGood shouldBe null
+    stored.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test
-  fun aSoftDeletedMoveLosesItsManualHold() = runTest {
+  fun aDeletedMoveIsRemoved() = runTest {
     val db = manager()
     db.eraseAll()
     db.applyRemoteNode(node(AFTER_E4))
     db.applyRemoteNode(node(AFTER_E4_E5))
-    db.applyRemoteMove(
+    db.writeDerivedMove(
       DataMove(
         AFTER_E4,
         AFTER_E4_E5,
         "e4",
-        isGood = true,
-        ownIsGood = true,
-        updatedAt = now,
-        holdStamp = null,
+        marking = MoveMarking.TO_REMEMBER,
       ),
     )
 
     db.deleteMove(AFTER_E4, "e4", DeviceId("d"), DeviceSeq(2L), now)
 
-    val stored =
-      db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves.getValue("e4")
-    stored.isDeleted shouldBe true
-    stored.ownIsGood shouldBe null
+    db.getPositionIncludingDeleted(AFTER_E4)!!.previousAndNextMoves.nextMoves shouldBe emptyMap()
   }
 
   @Test
@@ -193,7 +181,7 @@ class TestIndexedDbApplyRemote {
         AFTER_E4_E5,
         repertoireId = "london",
         move = "d4",
-        isGood = false,
+        marking = MoveMarking.TO_COUNTER,
         updatedAt = now,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),

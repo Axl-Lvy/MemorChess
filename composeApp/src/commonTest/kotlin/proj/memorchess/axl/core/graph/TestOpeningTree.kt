@@ -4,10 +4,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.data.WriteStamp
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.scheduling.CardStateFactory
-import proj.memorchess.axl.core.sync.DeviceId
-import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testTreeStore
 import proj.memorchess.axl.testpositions.TestPositions.AFTER_E4
@@ -31,38 +29,68 @@ class TestOpeningTree {
   }
 
   @Test
-  fun computeStateUnknownPosition() = runTest {
+  fun computeStateUnsavedPosition() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    assertEquals(NodeState.UNKNOWN, store.computeState(startPos, null))
+    assertEquals(NodeState.UNSAVED, store.computeState(startPos, null))
   }
 
   @Test
-  fun computeStateSavedGood() = runTest {
+  fun computeStateSavedToRemember() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    assertEquals(NodeState.SAVED_GOOD, store.computeState(posA, startPos))
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    assertEquals(NodeState.SAVED_TO_REMEMBER, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateSavedBad() = runTest {
+  fun computeStateSavedToCounter() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = false, fromDepth = 0)
-    assertEquals(NodeState.SAVED_BAD, store.computeState(posA, startPos))
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
+    assertEquals(NodeState.SAVED_TO_COUNTER, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateMixedGoodBadReturnsBadState() = runTest {
+  fun computeStateMixedMarkingsReturnsConflict() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    store.addMove(from = posB, move = "d4", to = posA, isGood = false, fromDepth = 0)
-    assertEquals(NodeState.BAD_STATE, store.computeState(posA, startPos))
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      from = posB,
+      move = "d4",
+      to = posA,
+      marking = MoveMarking.TO_COUNTER,
+      fromDepth = 0,
+    )
+    assertEquals(NodeState.CONFLICT, store.computeState(posA, startPos))
   }
 
   @Test
-  fun computeStateSavedGoodButUnknownMove() = runTest {
+  fun computeStateSavedToRememberArrivalUnmarked() = runTest {
     val store = testTreeStore(TestDatabases.empty())
-    store.addMove(from = startPos, move = "e4", to = posA, isGood = true, fromDepth = 0)
-    assertEquals(NodeState.SAVED_GOOD_BUT_UNKNOWN_MOVE, store.computeState(posA, posB))
+    store.addMove(
+      from = startPos,
+      move = "e4",
+      to = posA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    assertEquals(NodeState.SAVED_TO_REMEMBER_ARRIVAL_UNMARKED, store.computeState(posA, posB))
   }
 
   @Test
@@ -82,26 +110,5 @@ class TestOpeningTree {
     // posA is not in the graph. The call should log a warning and return without throwing.
     store.updateCardState(posA, CardStateFactory.new())
     assertNull(store.node(posA))
-  }
-
-  @Test
-  fun edgeSyncMetadataIsIndependentOfEndpoints() {
-    val now = proj.memorchess.axl.core.date.DateUtil.now()
-    val edge =
-      Edge(
-        from = startPos,
-        move = "e4",
-        to = posA,
-        isGood = true,
-        createdAt = now,
-        updatedAt = now,
-        holdStamp = WriteStamp(DeviceId("device-a"), DeviceSeq(1L)),
-      )
-    val restamped = edge.copy(holdStamp = WriteStamp(DeviceId("device-b"), DeviceSeq(99L)))
-
-    assertEquals(edge.from, restamped.from)
-    assertEquals(edge.to, restamped.to)
-    assertEquals(DeviceId("device-a"), edge.holdStamp?.originDevice)
-    assertEquals(DeviceId("device-b"), restamped.holdStamp?.originDevice)
   }
 }

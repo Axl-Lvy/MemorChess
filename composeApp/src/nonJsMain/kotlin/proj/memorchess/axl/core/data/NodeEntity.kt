@@ -14,8 +14,8 @@ import proj.memorchess.axl.core.scheduling.CardPhase
  * @property lastReview `null` for a brand new card.
  * @property firstReview `null` for a never reviewed card.
  * @property stability FSRS stability in days.
- * @property hasGoodOutgoing Derived by [proj.memorchess.axl.core.graph.TreeStore]: some live
- *   outgoing edge is marked good.
+ * @property hasMoveToRemember Derived by [proj.memorchess.axl.core.graph.TreeStore]: some live
+ *   outgoing edge is marked to remember.
  * @property createdAt Derived by [proj.memorchess.axl.core.graph.TreeStore]: the new-card tiebreak
  *   after [depth].
  */
@@ -27,8 +27,8 @@ import proj.memorchess.axl.core.scheduling.CardPhase
       Index(value = ["updatedAt"]),
       Index(value = ["firstReview"]),
       Index(value = ["lastReview"]),
-      Index(value = ["hasGoodOutgoing", "phase", "dueDate", "depth", "createdAt"]),
-      Index(value = ["hasGoodOutgoing", "phase", "dueDate"]),
+      Index(value = ["hasMoveToRemember", "phase", "dueDate", "depth", "createdAt"]),
+      Index(value = ["hasMoveToRemember", "phase", "dueDate"]),
     ],
 )
 data class NodeEntity(
@@ -43,7 +43,7 @@ data class NodeEntity(
   val phase: String = CardPhase.NEW.name,
   val step: Int = 0,
   val depth: Int,
-  val hasGoodOutgoing: Boolean = false,
+  val hasMoveToRemember: Boolean = false,
   val createdAt: Instant = DateUtil.now(),
   val isDeleted: Boolean = false,
   val updatedAt: Instant = DateUtil.now(),

@@ -3,6 +3,8 @@ package proj.memorchess.axl.core.sync
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.graph.DepthSettler
@@ -47,7 +49,7 @@ class SyncApplier(
           existingMoves = local?.previousAndNextMoves ?: PreviousAndNextMoves(),
           // A deleted position's depth is stale: its moves were deleted with it.
           existingDepth = local?.takeIf { !it.isDeleted }?.depth ?: Int.MAX_VALUE,
-          existingHasGoodOutgoing = local?.hasGoodOutgoing ?: false,
+          existingHasMoveToRemember = local?.hasMoveToRemember ?: false,
           existingCreatedAt = local?.createdAt ?: remote.updatedAt,
         )
       database.applyRemoteNode(dataNode)
@@ -59,25 +61,18 @@ class SyncApplier(
   }
 
   /**
-   * Applies a pulled manual hold if it wins [resolve], then re-derives the move's holders. A move
-   * this device never held manually counts as absent.
+   * Applies a pulled manual hold if it wins [resolve] against the stored hold row, then re-derives
+   * the move's holders. The hold row needs no endpoint, so a hold pulled before its positions waits
+   * for them.
    */
-  suspend fun applyMove(remote: EdgeSyncRow): ResolutionSource {
+  suspend fun applyHold(remote: EdgeSyncRow): ResolutionSource {
     val originKey = remote.origin
     val destinationKey = remote.destination
-    val stored = storedMove(originKey, destinationKey)
-    val resolution = resolve(stored?.toEdgeSyncRow(), remote)
+    val local = database.getHoldIncludingDeleted(originKey, destinationKey)
+    val resolution = resolve(local?.toEdgeSyncRow(), remote)
     if (resolution.source == ResolutionSource.REMOTE) {
-      val pulled = remote.toDataMove()
-      database.applyRemoteMove(
-        stored?.copy(
-          ownIsGood = pulled.ownIsGood,
-          isDeleted = pulled.isDeleted,
-          updatedAt = pulled.updatedAt,
-          holdStamp = pulled.holdStamp,
-        ) ?: pulled,
-      )
-      recomputeHolders(originKey, destinationKey, remote.move, wasLive = stored?.isDeleted == false)
+      database.applyRemoteHold(remote.toDataManualHold())
+      recomputeHolders(originKey, destinationKey, remote.move)
     }
     return resolution.source
   }
@@ -109,17 +104,20 @@ class SyncApplier(
   }
 
   /**
-   * Re-derives the moves touching the just applied [node]: those its marked tags hold, and, for a
-   * tombstone, its live moves, so a position a holder still reaches comes back.
+   * Re-derives the moves touching the just applied [node]: those its manual holds and marked tags
+   * hold, and, for a tombstone, its live moves, so a position a holder still reaches comes back.
    */
   private suspend fun rederiveHoldersAround(node: DataNode) {
+    for (hold in database.getHoldsTouching(node.positionKey)) {
+      recomputeHolders(hold.origin, hold.destination, hold.move)
+    }
     for (tag in database.getTagsTouching(node.positionKey)) {
-      if (tag.isGood != null) recomputeHolders(tag.origin, tag.destination, tag.move)
+      if (tag.marking is MoveMarking) recomputeHolders(tag.origin, tag.destination, tag.move)
     }
     if (!node.isDeleted) return
     val moves = node.previousAndNextMoves
     for (move in moves.previousMoves.values + moves.nextMoves.values) {
-      if (!move.isDeleted) recomputeHolders(move.origin, move.destination, move.move)
+      recomputeHolders(move.origin, move.destination, move.move)
     }
   }
 
@@ -129,7 +127,7 @@ class SyncApplier(
     cache.clear()
   }
 
-  /** The stored move from [origin] to [destination], live or deleted, or `null` when unknown. */
+  /** The stored move from [origin] to [destination], or `null` when there is none. */
   private suspend fun storedMove(origin: PositionKey, destination: PositionKey): DataMove? =
     database
       .getPositionIncludingDeleted(origin)
@@ -138,43 +136,27 @@ class SyncApplier(
       ?.values
       ?.firstOrNull { it.destination == destination }
 
-  /** [recomputeHolders] for a move whose stored row the caller has not written yet. */
-  private suspend fun recomputeHolders(
-    origin: PositionKey,
-    destination: PositionKey,
-    move: String,
-  ) =
-    recomputeHolders(
-      origin,
-      destination,
-      move,
-      wasLive = storedMove(origin, destination)?.isDeleted == false,
-    )
-
   /**
-   * Re-derives a move's marking and existence from its holders, without an outbox entry, keeping
-   * the manual hold's stamps. A move with no stored row is created when it has a holder and both
-   * endpoints exist.
-   *
-   * @param wasLive Whether the move was live before the pulled row that triggers this was written.
+   * Re-derives a move's marking and existence from its manual hold row and its tags, without an
+   * outbox entry. A move with no stored row is created when it has a holder and both endpoints
+   * exist. A stored move left without a holder is removed.
    */
   private suspend fun recomputeHolders(
     origin: PositionKey,
     destination: PositionKey,
     move: String,
-    wasLive: Boolean,
   ) {
     val stored = storedMove(origin, destination)
+    val hold = database.getHold(origin, destination)
     val effective =
       effectiveMarking(
-        stored?.ownIsGood,
-        database.getTags(origin, destination).mapNotNull { it.isGood },
+        hold?.marking,
+        database.getTags(origin, destination).map { it.marking }.filterIsInstance<MoveMarking>(),
       )
     val updated =
       when {
-        stored != null && effective == null -> stored.copy(isDeleted = true)
-        stored != null -> stored.copy(isGood = effective, isDeleted = false)
-        effective == null -> null
+        effective == EdgeMarking.Unclassified -> null
+        stored != null -> stored.copy(marking = effective)
         database.getPositionIncludingDeleted(destination) == null -> null
         database.getPositionIncludingDeleted(origin) == null -> null
         else ->
@@ -182,38 +164,34 @@ class SyncApplier(
             origin = origin,
             destination = destination,
             move = move,
-            isGood = effective,
+            marking = effective,
             createdAt = DateUtil.now(),
-            updatedAt = DateUtil.now(),
-            holdStamp = null,
           )
       }
-    if (updated != null && !updated.isDeleted) {
+    if (updated != null) {
       reviveIfDeleted(origin)
       reviveIfDeleted(destination)
-    }
-    if (updated != null && updated != stored) database.applyRemoteMove(updated)
-    if (updated?.isDeleted == false) {
+      if (updated != stored) database.writeDerivedMove(updated)
       depths.lower(origin)
       depths.lower(destination)
-    }
-    if (wasLive && updated?.isDeleted == true) {
+    } else if (stored != null) {
+      database.removeDerivedMove(origin, destination)
       pruneIfOrphaned(origin)
       pruneIfOrphaned(destination)
       depths.raise(listOf(destination))
     }
-    refreshHasGoodOutgoingIfChanged(origin)
+    refreshHasMoveToRememberIfChanged(origin)
     cache.invalidate(origin)
     cache.invalidate(destination)
     trainable.recompute(origin)
   }
 
-  /** Deletes [position] when it is live, is not the start, and has no live move left. */
+  /** Deletes [position] when it is live, is not the start, and has no move left. */
   private suspend fun pruneIfOrphaned(position: PositionKey) {
     if (position == PositionKey.START_POSITION) return
     val node = database.getPosition(position) ?: return
     val moves = node.previousAndNextMoves
-    if ((moves.previousMoves.values + moves.nextMoves.values).any { !it.isDeleted }) return
+    if (moves.previousMoves.isNotEmpty() || moves.nextMoves.isNotEmpty()) return
     database.applyRemoteNode(node.copy(isDeleted = true))
     trainable.clear(position)
     cache.invalidate(position)
@@ -231,13 +209,13 @@ class SyncApplier(
     )
   }
 
-  /** Re-derives and re-persists [origin]'s [DataNode.hasGoodOutgoing] when it changed. */
-  private suspend fun refreshHasGoodOutgoingIfChanged(origin: PositionKey) {
+  /** Re-derives and re-persists [origin]'s [DataNode.hasMoveToRemember] when it changed. */
+  private suspend fun refreshHasMoveToRememberIfChanged(origin: PositionKey) {
     val node = database.getPositionIncludingDeleted(origin) ?: return
     val recomputed =
-      node.previousAndNextMoves.nextMoves.values.any { it.isGood == true && !it.isDeleted }
-    if (recomputed != node.hasGoodOutgoing) {
-      database.applyRemoteNode(node.copy(hasGoodOutgoing = recomputed))
+      node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
+    if (recomputed != node.hasMoveToRemember) {
+      database.applyRemoteNode(node.copy(hasMoveToRemember = recomputed))
     }
   }
 }

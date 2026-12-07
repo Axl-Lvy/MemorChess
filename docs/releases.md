@@ -54,6 +54,7 @@ Only a nightly build checks for updates. Its `versionName` has the form `<major>
 
 - [`GithubReleaseClient`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/GithubReleaseClient.kt) reads the latest GitHub release and its `.apk` asset.
 - [`UpdateChecker`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/update/UpdateChecker.kt) compares the numeric parts of the versions.
+- The release body becomes the update notes. The client removes the author credits, the "New Contributors" section, and the "Full Changelog" link. The dialog renders the remaining markdown.
 - The check at start runs at most once every 6 hours. "Check now" in Settings ignores that limit.
 - "Later" hides the dialog for that version only.
 - A failed check at start shows nothing. A failed "Check now" or download shows a toast.

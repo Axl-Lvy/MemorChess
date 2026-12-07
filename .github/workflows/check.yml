@@ -158,6 +158,8 @@ jobs:
           distribution: 'temurin'
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
 
       - name: Run formatter check
         run: ./gradlew ktfmtCheck
@@ -210,6 +212,14 @@ jobs:
         with:
           cache-read-only: false
           cache-cleanup: never
+
+      # The dependency cache entry is shared by every job and is written once, by this job, so
+      # it has to hold the artifacts that the other jobs resolve too, such as the ktfmt classpath
+      # and the Android classpaths. Otherwise those jobs download them from Maven Central on
+      # every run, and one HTTP 429 from Maven Central fails the whole job. This step runs before
+      # the tests so that a failing test cannot leave a partial entry behind.
+      - name: Download the dependencies that the other jobs need
+        run: ./gradlew resolveAllDependencies
 
       - name: Run JVM tests with coverage
         env:
@@ -590,6 +600,8 @@ jobs:
           distribution: 'zulu'
 
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
 
       - name: Compile sources and generate Android coverage report
         run: ./gradlew --build-cache :androidApp:jacocoAndroidTestReport

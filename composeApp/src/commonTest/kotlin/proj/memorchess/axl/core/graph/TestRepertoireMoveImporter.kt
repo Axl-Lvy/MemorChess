@@ -8,6 +8,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.repertoire.RepertoireMove
 import proj.memorchess.axl.core.data.repertoire.depthsFromStart
 import proj.memorchess.axl.core.engine.GameEngine
@@ -30,26 +32,30 @@ class TestRepertoireMoveImporter {
   private val tagStore = testRepertoireTagStore(database)
   private val importer = RepertoireMoveImporter(store, tagStore)
 
-  /** Plays [sans] from the start; even plies are marked good, odd plies bad. */
+  /** Plays [sans] from the start; even plies are marked to remember, odd plies to counter. */
   private fun line(vararg sans: String): List<RepertoireMove> {
     val engine = GameEngine()
     return sans.mapIndexed { ply, san ->
       val from = engine.toPositionKey()
       val played = engine.playSanMove(san)
-      RepertoireMove(from, played, engine.toPositionKey(), isGood = ply % 2 == 0)
+      RepertoireMove(
+        from,
+        played,
+        engine.toPositionKey(),
+        marking = if (ply % 2 == 0) MoveMarking.TO_REMEMBER else MoveMarking.TO_COUNTER,
+      )
     }
   }
 
-  private suspend fun isGoodOf(move: RepertoireMove): Boolean? =
-    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.isGood
+  private suspend fun markingOf(move: RepertoireMove): EdgeMarking? =
+    database.getPosition(move.from)?.previousAndNextMoves?.nextMoves?.get(move.move)?.marking
 
   private suspend fun isLive(move: RepertoireMove): Boolean =
     database
       .getPositionIncludingDeleted(move.from)
       ?.previousAndNextMoves
       ?.nextMoves
-      ?.get(move.move)
-      ?.isDeleted == false
+      ?.get(move.move) != null
 
   @Test
   fun importWritesEveryMoveWithTheAuthorMarking() = runTest {
@@ -58,28 +64,36 @@ class TestRepertoireMoveImporter {
     val summary = importer.import(moves, repertoireId = "a")
 
     assertEquals(PgnImportSummary(movesAdded = 3, movesAlreadyPresent = 0), summary)
-    assertEquals(listOf<Boolean?>(true, false, true), moves.map { isGoodOf(it) })
+    assertEquals(
+      listOf<EdgeMarking?>(
+        MoveMarking.TO_REMEMBER,
+        MoveMarking.TO_COUNTER,
+        MoveMarking.TO_REMEMBER,
+      ),
+      moves.map { markingOf(it) },
+    )
   }
 
   @Test
-  fun importKeepsAnExistingGoodMoveGoodWhenTheAuthorMarksItBad() = runTest {
+  fun importKeepsAnExistingMoveToRememberWhenTheAuthorMarksItToCounter() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4), repertoireId = "a")
 
-    val summary = importer.import(listOf(e4.copy(isGood = false)), repertoireId = "b")
+    val summary =
+      importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "b")
 
-    assertEquals(true, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 0, movesAlreadyPresent = 1), summary)
   }
 
   @Test
-  fun importUpgradesAnExistingBadMoveWhenTheAuthorMarksItGood() = runTest {
+  fun importUpgradesAnExistingMoveToCounterWhenTheAuthorMarksItToRemember() = runTest {
     val e4 = line("e4").single()
-    importer.import(listOf(e4.copy(isGood = false)), repertoireId = "a")
+    importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "a")
 
     val summary = importer.import(listOf(e4), repertoireId = "b")
 
-    assertEquals(true, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_REMEMBER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 1, movesAlreadyPresent = 0), summary)
   }
 
@@ -90,13 +104,13 @@ class TestRepertoireMoveImporter {
       e4.from,
       e4.move,
       e4.to,
-      isGood = false,
+      marking = MoveMarking.TO_COUNTER,
       fromDepth = 0,
     )
 
     val summary = importer.import(listOf(e4), repertoireId = "a")
 
-    assertEquals(false, isGoodOf(e4))
+    assertEquals(MoveMarking.TO_COUNTER, markingOf(e4))
     assertEquals(PgnImportSummary(movesAdded = 0, movesAlreadyPresent = 1), summary)
   }
 
@@ -106,9 +120,7 @@ class TestRepertoireMoveImporter {
 
     importer.import(listOf(e4), repertoireId = "a")
 
-    assertNull(
-      database.getPosition(e4.from)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood,
-    )
+    assertNull(database.getHold(e4.from, e4.to))
   }
 
   @Test
@@ -143,23 +155,24 @@ class TestRepertoireMoveImporter {
       importer.import(line("e4") + detached, repertoireId = "a")
     }
 
-    assertNull(isGoodOf(line("e4").single()))
+    assertNull(markingOf(line("e4").single()))
   }
 
   @Test
-  fun previewCountsAGoodExistingMoveMarkedBadByTheAuthorAsPresent() = runTest {
+  fun previewCountsAnExistingMoveToRememberMarkedToCounterByTheAuthorAsPresent() = runTest {
     val e4 = line("e4").single()
     importer.import(listOf(e4), repertoireId = "a")
 
-    val preview = importer.preview(listOf(e4.copy(isGood = false)), repertoireId = "b")
+    val preview =
+      importer.preview(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "b")
 
     assertEquals(PgnImportPreview(totalMoves = 1, movesInCommon = 1), preview)
   }
 
   @Test
-  fun previewCountsABadExistingMoveMarkedGoodByTheAuthorAsMissing() = runTest {
+  fun previewCountsAnExistingMoveToCounterMarkedToRememberByTheAuthorAsMissing() = runTest {
     val e4 = line("e4").single()
-    importer.import(listOf(e4.copy(isGood = false)), repertoireId = "a")
+    importer.import(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "a")
 
     val preview = importer.preview(listOf(e4), repertoireId = "b")
 
@@ -172,7 +185,7 @@ class TestRepertoireMoveImporter {
 
     importer.preview(listOf(e4), repertoireId = "b")
 
-    assertNull(isGoodOf(e4))
+    assertNull(markingOf(e4))
   }
 
   @Test
@@ -202,7 +215,8 @@ class TestRepertoireMoveImporter {
     val e4 = line("e4").single()
     importer.import(listOf(e4), repertoireId = "x")
 
-    val preview = importer.preview(listOf(e4.copy(isGood = false)), repertoireId = "x")
+    val preview =
+      importer.preview(listOf(e4.copy(marking = MoveMarking.TO_COUNTER)), repertoireId = "x")
 
     assertEquals(PgnImportPreview(totalMoves = 1, movesInCommon = 0, movesToDelete = 0), preview)
   }

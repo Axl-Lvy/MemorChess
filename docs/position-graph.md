@@ -36,7 +36,7 @@ Every key is valid by construction. A key has exactly one king per side and at m
 
 A move is written in SAN (Standard Algebraic Notation), the usual chess notation: `e4`, `Nf3`, `exd5`, `O-O`, `e8=Q`.
 
-- [`Edge`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Edge.kt) holds one move: its origin position (`from`), its SAN (`move`), its destination position (`to`), and its marking (`isGood`).
+- [`Edge`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Edge.kt) holds one move: its origin position (`from`), its SAN (`move`), its destination position (`to`), and its marking (`marking`).
 - [`Node`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/Node.kt) holds a position, its flashcard state, its depth, and two maps from SAN to `Edge`. `outgoing` holds the moves played from this position. `incoming` holds the moves that reach this position.
 - `depth` is the shortest distance from the start position through live moves, in plies. A position that the start does not reach has `Int.MAX_VALUE`. `TrainingScheduler` shows new cards from the shallowest position first. Each writer passes the depth of the move's origin, and the cache keeps the smaller value. `LinesExplorer` reads that depth from the graph, not from the plies played since the explorer opened, because a deep link opens it on a position far from the start. A wrong `depth` causes no error. It only changes the order of new cards: if the position after 1.e4 e5 2.Nf3 Nc6 has depth 0 instead of 4, the player learns it before 1.e4.
 
@@ -49,19 +49,19 @@ Node(after 1.e4 e5, depth = 2)
                "Qh5" -> Edge(from = after 1.e4 e5, move = "Qh5", to = after 1.e4 e5 2.Qh5) }
 ```
 
-The node after 1.e4 e5 2.Nf3 also holds the `Nf3` edge, in its `incoming` map. Each endpoint node holds its own copy of the edge. The `incoming` map lets the app step back to the previous position. It also lets the app tell whether the player arrived at a position by a good move or a bad move.
+The node after 1.e4 e5 2.Nf3 also holds the `Nf3` edge, in its `incoming` map. Each endpoint node holds its own copy of the edge. The `incoming` map lets the app step back to the previous position. It also lets the app tell whether the player arrived at a position by a move to remember or a move to counter.
 
 The maps are keyed by SAN alone, so two incoming edges with the same SAN collide. For example, take two positions with the same board, where White plays `Ke2`. In one position White can still castle. In the other position the king already went to e2 and back, so White cannot castle. Both `Ke2` moves reach the same position, and the second edge replaces the first in `incoming`.
 
-## Good, bad and unclassified moves
+## Moves to remember, moves to counter, and unclassified moves
 
-An edge's `isGood` has three values:
+An edge's `marking` is an [`EdgeMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/data/MoveMarking.kt) with three values:
 
-- `true`: a good move. In practice, this is a move of the side the player trains.
-- `false`: a bad move. In practice, this is mostly an opponent move. When the player saves a line, [`LinesExplorer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/interactions/LinesExplorer.kt) marks the trained side's moves good. It marks each opponent reply bad unless the reply already has a marking.
-- `null`: an unclassified [exploration move](#exploration-moves). Exploration moves live only in the node cache. They are never persisted and never synced, and they disappear when the cache evicts their node.
+- `MoveMarking.TO_REMEMBER`: a move that training asks the player to play. In practice, this is a move of the side the player trains.
+- `MoveMarking.TO_COUNTER`: a move the player sees and must answer. In practice, this is mostly an opponent move. When the player saves a line, [`LinesExplorer`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/interactions/LinesExplorer.kt) marks the trained side's moves to remember. It marks each opponent reply to counter unless the reply already has a marking.
+- `EdgeMarking.Unclassified`: an [exploration move](#exploration-moves). Exploration moves live only in the node cache. They are never persisted and never synced, and they disappear when the cache evicts their node.
 
-`isGood` is the effective marking. The app derives it from the holders of the move: the player's own marking and the installed repertoires. See [Move holders](repertoires.md#move-holders).
+The `marking` of an edge is the effective marking. The app derives it from the holders of the move: the player's manual hold and the installed repertoires. See [Move holders](repertoires.md#move-holders).
 
 ### Node state
 
@@ -70,10 +70,10 @@ An edge's `isGood` has three values:
 | State | Meaning |
 |---|---|
 | `FIRST` | The position has no incoming edges. It is the root. |
-| `UNKNOWN` | No incoming edge has a marking: the position is not stored, or only exploration moves reach it. |
-| `SAVED_GOOD` / `SAVED_BAD` | The incoming edges agree on good or bad, and the player arrived from the origin of one of them. |
-| `SAVED_GOOD_BUT_UNKNOWN_MOVE` / `SAVED_BAD_BUT_UNKNOWN_MOVE` | The incoming edges agree, but the arrival has no marking: no incoming edge comes from the origin the player arrived from, that edge is an exploration move, or no origin is tracked. |
-| `BAD_STATE` | The incoming edges disagree, or the arrival move contradicts them. The position needs fixing. |
+| `UNSAVED` | No incoming edge is held: the position is not stored, or only exploration moves reach it. |
+| `SAVED_TO_REMEMBER` / `SAVED_TO_COUNTER` | Every held incoming edge has the same marking, and the player arrived from the origin of one of them. |
+| `SAVED_TO_REMEMBER_ARRIVAL_UNMARKED` / `SAVED_TO_COUNTER_ARRIVAL_UNMARKED` | Every held incoming edge has the same marking, but the arrival has no marking: no incoming edge comes from the origin the player arrived from, that edge is an exploration move, or no origin is tracked. |
+| `CONFLICT` | The held incoming edges disagree, or the arrival move contradicts them. The position needs fixing. |
 
 Unclassified incoming edges do not count towards the agreement.
 
@@ -87,15 +87,16 @@ A repertoire is a set of tags on the moves of this one graph, not a copy of the 
 
 ### Exploration moves
 
-An exploration move is a move played on the explorer board but not saved. Its `isGood` is `null`, and it exists only in the cache.
+An exploration move is a move played on the explorer board but not saved. Its marking is `EdgeMarking.Unclassified`, and it exists only in the cache.
 
 ### How a saved move is stored
 
-A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The diagram shows `addMove` for 1.e4 with `isGood = true`:
+A move has its own database row (`MoveEntity`, see [Database schemas](database.md#the-client-model)). The row is derived from the move's holders and never syncs. `TreeStore` never writes that row alone. It writes the two nodes at the ends of the move, and each node carries its marked moves. `DatabaseQueryManager.insertNodes` then writes the node rows and the move rows together. The player's own marking goes to a separate manual hold row (`ManualHoldEntity`), which `TreeStore` writes through [`ManualHoldStore`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/ManualHoldStore.kt). Only the hold row syncs. `TreeStore` writes the hold after the move rows, so a write that stops in between queues nothing for push. The diagram shows `addMove` for 1.e4 with the marking `TO_REMEMBER`:
 
 ```mermaid
 sequenceDiagram
     participant TS as TreeStore
+    participant MH as ManualHoldStore
     participant NC as NodeCache
     participant DB as DatabaseQueryManager
     participant TP as TrainableProjection
@@ -103,16 +104,17 @@ sequenceDiagram
     TS->>NC: upsertEdge(start -e4-> after 1.e4)
     TS->>DB: insertNodes(start, with its outgoing move e4)
     TS->>DB: insertNodes(after 1.e4, with its incoming move e4)
-    TS->>DB: markDirty(EdgeKey(start, after 1.e4))
+    TS->>MH: write(start, after 1.e4, e4, TO_REMEMBER)
+    MH->>DB: insertHold(hold), queues EdgeKey(start, after 1.e4)
     TS->>TP: recompute(start)
     Note over TS: notifyDirty schedules a sync push
 ```
 
-`recompute(start)` rewrites the [trainable rows](repertoires.md#trainable-positions-per-repertoire) of the start position, because its outgoing moves changed. For an exploration move, `addMove` stops after `upsertEdge`.
+`recompute(start)` rewrites the [trainable rows](repertoires.md#trainable-positions-per-repertoire) of the start position, because its outgoing moves changed. For an exploration move, `addMove` writes no hold and stops after `upsertEdge`.
 
 The database is authoritative, and the cache only holds a working set. A single `addMove` writes through the cache and then persists. Bulk writes (`addMoves`, `install`, and releasing a repertoire's holds) write to the database directly and then invalidate the touched positions in the cache.
 
-Most local writes also queue an outbox entry, so sync can push them later. Derived writes do not: the `hasGoodOutgoing` refresh, the re-marking of moves after holds change, and the local delete of a move that lost its last holder. An install queues its tags and the positions it touches, not the moves, because other devices derive the moves from the tags. See [Sync](sync.md).
+Most local writes also queue an outbox entry, so sync can push them later. Derived writes do not: the `hasMoveToRemember` refresh, the re-marking of moves after holds change, and the local removal of a move that lost its last holder. An install queues its tags and the positions it touches, not the moves, because other devices derive the moves from the tags. See [Sync](sync.md).
 
 ### Life cycle of a node
 
@@ -134,7 +136,7 @@ stateDiagram-v2
 
 The tombstone stays in the database, so sync can push the delete to other devices. A new marked move to a deleted position stores it again with a new flashcard. Its review history starts over.
 
-The local graph only grows: the client never removes a tombstone. Only `SyncApplier.eraseAll` removes rows, when the player uses "Erase all data" in Settings or the server answers `resync_required`. The server does remove its tombstones. See [Forgetting deletions](sync.md#forgetting-deletions).
+The client never removes a position tombstone or a manual hold tombstone. A move row has no tombstone: deleting a move removes its row, and the tombstone of its manual hold carries the delete to other devices. Only `SyncApplier.eraseAll` removes position and hold rows, when the player uses "Erase all data" in Settings or the server answers `resync_required`. The server does remove its tombstones. See [Forgetting deletions](sync.md#forgetting-deletions).
 
 ## Navigating without loading the whole graph
 

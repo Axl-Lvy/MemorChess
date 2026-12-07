@@ -1,7 +1,6 @@
 package proj.memorchess.axl.core.data
 
 import kotlin.time.Instant
-import proj.memorchess.axl.core.date.DateUtil.truncateToSeconds
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.core.scheduling.CardState
@@ -20,17 +19,18 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   }
 
   override suspend fun getPositionIncludingDeleted(positionKey: PositionKey): DataNode? =
-    database
-      .getNodeEntityDao()
-      .getNodeIncludingDeleted(positionKey.toBytes())
-      ?.toStoredNode(includeDeletedMoves = true)
+    database.getNodeEntityDao().getNodeIncludingDeleted(positionKey.toBytes())?.toStoredNode()
 
   override suspend fun applyRemoteNode(node: DataNode) {
     database.getNodeEntityDao().insertNode(NodeWithMoves.convertToEntity(node).node)
   }
 
-  override suspend fun applyRemoteMove(move: DataMove) {
+  override suspend fun writeDerivedMove(move: DataMove) {
     database.getNodeEntityDao().insertMoves(listOf(MoveEntity.convertToEntity(move)))
+  }
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) {
+    database.getNodeEntityDao().deleteMoveBetween(origin.toBytes(), destination.toBytes())
   }
 
   override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
@@ -69,7 +69,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   ) {
     database
       .getNodeEntityDao()
-      .softDeleteMoveAndMarkDirty(
+      .deleteMoveAndMarkDirty(
         origin.toBytes(),
         move,
         updatedAt,
@@ -81,6 +81,7 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
   override suspend fun eraseAll() {
     val dao = database.getNodeEntityDao()
     dao.eraseAllMoves()
+    dao.eraseAllHolds()
     dao.eraseAllNodes()
     database.getPendingDao().eraseAll()
     database.getRepertoireDao().eraseAllTrainable()
@@ -92,17 +93,6 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
     database
       .getNodeEntityDao()
       .insertNodeAndMoves(positions.map { NodeWithMoves.convertToEntity(it) })
-  }
-
-  override suspend fun getLastUpdate(): Instant? {
-    val move = database.getNodeEntityDao().getLastMoveUpdate()
-    val node = database.getNodeEntityDao().getLastNodeUpdate()
-    return (if (move != null && node != null) {
-        move.coerceAtLeast(node)
-      } else {
-        move ?: node
-      })
-      ?.truncateToSeconds()
   }
 
   override suspend fun nextReadyLearningCard(
@@ -291,6 +281,29 @@ internal class NonJsLocalDatabaseQueryManager(private val database: CustomDataba
 
   override suspend fun applyRemoteTag(tag: DataEdgeRepertoireTag) {
     database.getRepertoireDao().insertTag(EdgeRepertoireTagEntity.convertToEntity(tag))
+  }
+
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    getHoldIncludingDeleted(origin, destination)?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? =
+    database
+      .getNodeEntityDao()
+      .getHoldIncludingDeleted(origin.toBytes(), destination.toBytes())
+      ?.toDataManualHold()
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> =
+    database.getNodeEntityDao().getHoldsTouching(position.toBytes()).map { it.toDataManualHold() }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    database.getNodeEntityDao().insertHoldAndMarkDirty(ManualHoldEntity.convertToEntity(hold))
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    database.getNodeEntityDao().insertHold(ManualHoldEntity.convertToEntity(hold))
   }
 
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> =

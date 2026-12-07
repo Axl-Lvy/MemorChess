@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DirtyKey
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.scheduling.CardStateFactory
@@ -40,9 +41,8 @@ class TestTreeStoreImport {
         origin = start,
         destination = posA,
         move = "e4",
-        isGood = true,
-        updatedAt = updatedAt,
-        holdStamp = null,
+        marking = MoveMarking.TO_REMEMBER,
+        createdAt = updatedAt,
       )
     return GraphSerializer.serialize(
       listOf(
@@ -77,8 +77,7 @@ class TestTreeStoreImport {
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
 
-    database.getPosition(start)!!.previousAndNextMoves.nextMoves.getValue("e4").ownIsGood shouldBe
-      true
+    database.getHold(start, posA)!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test
@@ -95,12 +94,9 @@ class TestTreeStoreImport {
     origin.deviceSeq.value shouldBeGreaterThan 0L
     destination.originDevice shouldBe identity.originDevice
 
-    // Each endpoint carries a copy of the edge; both must share one stamp, not one per node.
-    val fromOrigin = origin.previousAndNextMoves.nextMoves.getValue("e4")
-    val fromDestination = destination.previousAndNextMoves.previousMoves.getValue("e4")
-    fromOrigin.holdStamp!!.originDevice shouldBe identity.originDevice
-    fromOrigin.holdStamp!!.deviceSeq.value shouldBeGreaterThan 0L
-    fromDestination.holdStamp shouldBe fromOrigin.holdStamp
+    val hold = database.getHold(start, posA)!!
+    hold.originDevice shouldBe identity.originDevice
+    hold.deviceSeq.value shouldBeGreaterThan 0L
   }
 
   @Test
@@ -108,7 +104,7 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     // Explored before the import, so start is resident carrying only its own edge.
-    store.addMove(start, "d4", posB, isGood = true, fromDepth = 0)
+    store.addMove(start, "d4", posB, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     store.node(start)!!.outgoing.keys shouldBe setOf("d4")
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
@@ -132,7 +128,13 @@ class TestTreeStoreImport {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     val posD = AFTER_C4
-    store.addMove(from = start, move = "d4", to = posD, isGood = true, fromDepth = 0)
+    store.addMove(
+      from = start,
+      move = "d4",
+      to = posD,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     val beforeImport = database.getOutbox().maxOf { it.deviceSeq.value }
 
     store.importGraph(GraphSerializer.parse(importedGraph(Instant.parse("2026-01-01T00:00:00Z"))))
@@ -179,5 +181,20 @@ class TestTreeStoreImport {
     val resolutionFromB = resolve(nodeB.toNodeSyncRow(), nodeA.toNodeSyncRow())
     resolutionFromA.row.originDevice shouldBe nodeB.originDevice
     resolutionFromB.row.originDevice shouldBe nodeB.originDevice
+  }
+
+  @Test
+  fun importingAFileWritesOneHoldPerEdgeWithTheFilesUpdatedAt() = runTest {
+    val database = TestDatabases.empty()
+    val identity = DeviceIdentity.ephemeral()
+    val store = testTreeStore(database, deviceIdentity = identity)
+    val fileTime = Instant.parse("2026-01-01T00:00:00Z")
+
+    store.importGraph(GraphSerializer.parse(importedGraph(fileTime)))
+
+    val hold = database.getHold(start, posA)!!
+    hold.marking shouldBe MoveMarking.TO_REMEMBER
+    hold.updatedAt shouldBe fileTime
+    hold.originDevice shouldBe identity.originDevice
   }
 }

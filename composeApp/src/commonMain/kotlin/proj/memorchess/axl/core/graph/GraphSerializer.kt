@@ -1,8 +1,11 @@
 package proj.memorchess.axl.core.graph
 
 import kotlin.time.Instant
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.EdgeMarking
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.NodesPage
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.WriteStamp
@@ -18,15 +21,21 @@ object GraphSerializer {
   private const val VERSION_LINE = "memorchess-graph 2"
   private const val TAB = "\t"
   private const val SECTION_SEPARATOR = "\n\n"
-  private const val GOOD = "+"
-  private const val BAD = "-"
-  private const val UNKNOWN = "?"
+  private const val TO_REMEMBER_SYMBOL = "+"
+  private const val TO_COUNTER_SYMBOL = "-"
+  private const val UNCLASSIFIED_SYMBOL = "?"
   private const val NULL_TOKEN = "null"
   private const val NODE_FIELD_COUNT = 13
   private const val EDGE_FIELD_COUNT = 6
 
-  /** Serializes the live [nodes] to text. */
-  fun serialize(nodes: List<DataNode>): String {
+  /**
+   * Serializes the live [nodes] to text. An edge records the `updatedAt` of the manual hold
+   * [holdOf] gives for it, else its `createdAt`.
+   */
+  fun serialize(
+    nodes: List<DataNode>,
+    holdOf: (origin: PositionKey, destination: PositionKey) -> DataManualHold? = { _, _ -> null },
+  ): String {
     val liveNodes = nodes.filter { !it.isDeleted }
     val sorted = liveNodes.sortedWith(compareBy(PositionKey.ORDER) { it.positionKey })
     val indexByKey = buildMap { sorted.forEachIndexed { i, node -> put(node.positionKey, i + 1) } }
@@ -35,7 +44,9 @@ object GraphSerializer {
 
     val edges = buildList {
       for (node in sorted) {
-        addEdgesOf(node, indexByKey[node.positionKey]!!, indexByKey)
+        addEdgesOf(node, indexByKey[node.positionKey]!!, indexByKey) {
+          holdOf(it.origin, it.destination)?.updatedAt ?: it.createdAt
+        }
       }
     }
     val edgeLines = sortEdges(edges).map { it.toLine() }
@@ -53,12 +64,16 @@ object GraphSerializer {
    * the page counter assigns the same indices.
    *
    * @param pageSize Maximum rows per page. Must be strictly positive.
+   * @param holdOf The manual hold of an edge, as in [serialize].
    * @param pageProducer Bounded page source, typically
    *   [proj.memorchess.axl.core.data.DatabaseQueryManager.getNodesPage].
    * @throws IllegalArgumentException when [pageSize] is not strictly positive.
    */
   suspend fun serializeStreaming(
     pageSize: Int,
+    holdOf: suspend (origin: PositionKey, destination: PositionKey) -> DataManualHold? = { _, _ ->
+      null
+    },
     pageProducer: suspend (cursor: PositionKey?, limit: Int) -> NodesPage,
   ): String {
     require(pageSize > 0) { "pageSize must be strictly positive, was $pageSize" }
@@ -79,7 +94,9 @@ object GraphSerializer {
     forEachPage(pageSize, pageProducer) { page ->
       for (node in page.nodes) {
         val originIdx = indexByKey[node.positionKey] ?: continue
-        edges.addEdgesOf(node, originIdx, indexByKey)
+        edges.addEdgesOf(node, originIdx, indexByKey) {
+          holdOf(it.origin, it.destination)?.updatedAt ?: it.createdAt
+        }
       }
     }
     val edgeLines = sortEdges(edges).joinToString("\n") { it.toLine() }
@@ -123,20 +140,21 @@ object GraphSerializer {
   }
 
   /** Appends the live outgoing edges of [node] whose destinations are serialized. */
-  private fun MutableList<Edge>.addEdgesOf(
+  private inline fun MutableList<Edge>.addEdgesOf(
     node: DataNode,
     originIdx: Int,
     indexByKey: Map<PositionKey, Int>,
+    updatedAtOf: (DataMove) -> Instant,
   ) {
-    for (dataMove in node.previousAndNextMoves.filterNotDeleted().nextMoves.values) {
+    for (dataMove in node.previousAndNextMoves.nextMoves.values) {
       val destIdx = indexByKey[dataMove.destination] ?: continue
       add(
         Edge(
           originIdx,
           destIdx,
           dataMove.move,
-          dataMove.isGood,
-          dataMove.updatedAt,
+          dataMove.marking,
+          updatedAtOf(dataMove),
           dataMove.createdAt,
         ),
       )
@@ -217,38 +235,38 @@ object GraphSerializer {
         origin = nodeEntries[originIndex]!!.positionKey,
         destination = nodeEntries[destIndex]!!.positionKey,
         move = parts[2],
-        isGood = parseIsGood(parts[3]),
+        marking = parseMarking(parts[3]),
         updatedAt = Instant.parse(parts[4]),
         createdAt = Instant.parse(parts[5]),
       )
     }
   }
 
-  private fun isGoodToChar(isGood: Boolean?): String =
-    when (isGood) {
-      true -> GOOD
-      false -> BAD
-      null -> UNKNOWN
+  private fun markingToSymbol(marking: EdgeMarking): String =
+    when (marking) {
+      MoveMarking.TO_REMEMBER -> TO_REMEMBER_SYMBOL
+      MoveMarking.TO_COUNTER -> TO_COUNTER_SYMBOL
+      EdgeMarking.Unclassified -> UNCLASSIFIED_SYMBOL
     }
 
-  private fun parseIsGood(char: String): Boolean? =
-    when (char) {
-      GOOD -> true
-      BAD -> false
-      UNKNOWN -> null
-      else -> throw IllegalArgumentException("Invalid isGood value: $char")
+  private fun parseMarking(symbol: String): EdgeMarking =
+    when (symbol) {
+      TO_REMEMBER_SYMBOL -> MoveMarking.TO_REMEMBER
+      TO_COUNTER_SYMBOL -> MoveMarking.TO_COUNTER
+      UNCLASSIFIED_SYMBOL -> EdgeMarking.Unclassified
+      else -> throw IllegalArgumentException("Invalid marking symbol: $symbol")
     }
 
   private data class Edge(
     val originIndex: Int,
     val destIndex: Int,
     val move: String,
-    val isGood: Boolean?,
+    val marking: EdgeMarking,
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
     fun toLine(): String =
-      listOf(originIndex, destIndex, move, isGoodToChar(isGood), updatedAt, createdAt)
+      listOf(originIndex, destIndex, move, markingToSymbol(marking), updatedAt, createdAt)
         .joinToString(TAB)
   }
 
@@ -263,21 +281,24 @@ object GraphSerializer {
     val origin: PositionKey,
     val destination: PositionKey,
     val move: String,
-    val isGood: Boolean?,
+    val marking: EdgeMarking,
     val updatedAt: Instant,
     val createdAt: Instant,
   ) {
-    /** This edge as a manual hold stamped with [holdStamp]. */
-    fun toDataMove(holdStamp: WriteStamp): DataMove =
-      DataMove(
-        origin,
-        destination,
-        move,
-        isGood,
-        ownIsGood = isGood,
-        createdAt = createdAt,
+    /** This edge as a derived move. */
+    fun toDataMove(): DataMove = DataMove(origin, destination, move, marking, createdAt = createdAt)
+
+    /** This edge as a manual hold stamped with [stamp]. An unmarked edge holds nothing. */
+    fun toDataManualHold(stamp: WriteStamp): DataManualHold =
+      DataManualHold(
+        origin = origin,
+        destination = destination,
+        move = move,
+        marking = marking as? MoveMarking ?: MoveMarking.TO_COUNTER,
+        isDeleted = marking == EdgeMarking.Unclassified,
         updatedAt = updatedAt,
-        holdStamp = holdStamp,
+        originDevice = stamp.originDevice,
+        deviceSeq = stamp.deviceSeq,
       )
   }
 }
@@ -289,13 +310,13 @@ internal constructor(
   private val edges: List<GraphSerializer.ParsedEdge>,
 ) {
 
-  /** The graph as manual holds, taking a fresh [stamp] for each node and each move. */
+  /** The graph's positions and moves, taking a fresh [stamp] for each node. */
   fun toDataNodes(stamp: () -> WriteStamp): List<DataNode> {
     val nextMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
     val prevMovesByKey = mutableMapOf<PositionKey, MutableList<DataMove>>()
 
     for (edge in edges) {
-      val held = edge.toDataMove(stamp())
+      val held = edge.toDataMove()
       nextMovesByKey.getOrPut(edge.origin) { mutableListOf() }.add(held)
       prevMovesByKey.getOrPut(edge.destination) { mutableListOf() }.add(held)
     }
@@ -317,5 +338,10 @@ internal constructor(
         deviceSeq = nodeStamp.deviceSeq,
       )
     }
+  }
+
+  /** The graph's moves as manual holds, taking a fresh [stamp] for each. */
+  fun holds(stamp: () -> WriteStamp): List<DataManualHold> = edges.map {
+    it.toDataManualHold(stamp())
   }
 }

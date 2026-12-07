@@ -18,11 +18,9 @@ import kotlinx.coroutines.sync.withLock
 import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.TokenResult
-import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.OutboxEntry
-import proj.memorchess.axl.core.data.PositionKey
 
 /**
  * Drives the sync push+pull cycle: debounces local writes, retries transient failures with backoff,
@@ -424,7 +422,9 @@ private suspend fun buildPushRequest(
         database.getPositionIncludingDeleted(key.positionKey)?.let { nodes += it.toNodeSyncRow() }
       }
       is DirtyKey.EdgeKey -> {
-        localMove(database, key.origin, key.destination)?.toEdgeSyncRow()?.let { edges += it }
+        database.getHoldIncludingDeleted(key.origin, key.destination)?.let {
+          edges += it.toEdgeSyncRow()
+        }
       }
       is DirtyKey.SettingKey -> Unit
       is DirtyKey.RepertoireKey -> {
@@ -449,23 +449,10 @@ private suspend fun buildPushRequest(
   )
 }
 
-/** The move connecting [origin] to [destination], read off [origin]'s own denormalized map. */
-private suspend fun localMove(
-  database: DatabaseQueryManager,
-  origin: PositionKey,
-  destination: PositionKey,
-): DataMove? =
-  database
-    .getPositionIncludingDeleted(origin)
-    ?.previousAndNextMoves
-    ?.nextMoves
-    ?.values
-    ?.firstOrNull { it.destination == destination }
-
 /** Applies every row of one pulled [page] through [applier]. */
 private suspend fun applyPulledPage(page: SyncPullResponse, applier: SyncApplier) {
   for (node in page.nodes) applier.applyNode(node)
-  for (edge in page.edges) applier.applyMove(edge)
+  for (edge in page.edges) applier.applyHold(edge)
   for (repertoire in page.repertoires) applier.applyRepertoire(repertoire)
   for (tag in page.tags) applier.applyTag(tag)
 }

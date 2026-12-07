@@ -3,6 +3,7 @@ package proj.memorchess.axl.core.data.repertoire
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlinx.coroutines.test.runTest
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -82,7 +83,13 @@ class TestRepertoireMastery {
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
     val destination = AFTER_E4
-    store.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
+    store.addMove(
+      PositionKey.START_POSITION,
+      "e4",
+      destination,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     // A card mid learning (not yet REVIEW) but with a stamped lastReview: trainable, not solid.
     store.updateCardState(
@@ -103,7 +110,13 @@ class TestRepertoireMastery {
     val tagStore = testRepertoireTagStore(database)
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
     val destination = AFTER_E4
-    store.addMove(PositionKey.START_POSITION, "e4", destination, isGood = true, fromDepth = 0)
+    store.addMove(
+      PositionKey.START_POSITION,
+      "e4",
+      destination,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(PositionKey.START_POSITION, destination, "italian-game")
     store.updateCardState(
       PositionKey.START_POSITION,
@@ -125,11 +138,24 @@ class TestRepertoireMastery {
     tagStore.register("italian-game", "Italian Game", RepertoireColor.WHITE)
     val destinationA = AFTER_E4
     val destinationB = AFTER_D4
-    store.addMove(PositionKey.START_POSITION, "e4", destinationA, isGood = true, fromDepth = 0)
-    store.addMove(PositionKey.START_POSITION, "d4", destinationB, isGood = true, fromDepth = 0)
+    store.addMove(
+      PositionKey.START_POSITION,
+      "e4",
+      destinationA,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
+    store.addMove(
+      PositionKey.START_POSITION,
+      "d4",
+      destinationB,
+      marking = MoveMarking.TO_REMEMBER,
+      fromDepth = 0,
+    )
     tagStore.tag(PositionKey.START_POSITION, destinationA, "ruy-lopez")
     tagStore.tag(PositionKey.START_POSITION, destinationB, "italian-game")
-    // Both repertoires get the same good outgoing edge, so one updateCardState stamps an identical
+    // Both repertoires get the same outgoing edge to remember, so one updateCardState stamps an
+    // identical
     // lastReview into both trainable rows.
     store.updateCardState(
       PositionKey.START_POSITION,

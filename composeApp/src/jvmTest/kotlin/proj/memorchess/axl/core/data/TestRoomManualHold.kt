@@ -7,14 +7,14 @@ import kotlin.test.AfterTest
 import proj.memorchess.axl.core.sync.SyncJobStore
 import proj.memorchess.axl.test_util.TestSettings
 
-/** Runs [MoveHoldStampContract] against a real isolated SQLite database. */
-class TestRoomMoveHoldStamp : MoveHoldStampContract() {
+/** Runs [ManualHoldContract] against a real isolated SQLite database. */
+class TestRoomManualHold : ManualHoldContract() {
 
   private val database: CustomDatabase =
     getRoomDatabase(
       Room.databaseBuilder<CustomDatabase>(
         name =
-          File(System.getProperty("java.io.tmpdir"), "room_hold_stamp_${UUID.randomUUID()}.db")
+          File(System.getProperty("java.io.tmpdir"), "room_manual_hold_${UUID.randomUUID()}.db")
             .absolutePath,
       ),
       SyncJobStore(TestSettings()),

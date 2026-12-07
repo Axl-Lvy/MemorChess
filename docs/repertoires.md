@@ -9,9 +9,9 @@ A repertoire is a named set of moves that the player trains together, for exampl
 - A registry row ([`DataRepertoire`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/data/DataRepertoire.kt)) has an id, a name and a color. A `null` color means that the repertoire mixes both sides. `installedVersion` is the catalog version for an installed repertoire, and `null` for one that the player created.
 - A tag puts one move into one repertoire. Tags come in two kinds:
 
-| Tag | `isGood` | Written when | Holds the move |
+| Tag | `marking` | Written when | Holds the move |
 |---|---|---|---|
-| Membership tag | `null` | The player saves a new move while working in a repertoire, or imports a PGN into it. | No |
+| Membership tag | `TagMarking.MembershipOnly` | The player saves a new move while working in a repertoire, or imports a PGN into it. | No |
 | Install tag | The author's marking | The player installs a published repertoire. | Yes |
 
 A membership tag survives a reinstall of the repertoire, because a reinstall only replaces install tags.
@@ -20,18 +20,18 @@ A membership tag survives a reinstall of the repertoire, because a reinstall onl
 
 A move exists while something holds it. A holder is one of these:
 
-- The player's own marking, `ownIsGood`. Saving a line in the explorer creates it.
+- The player's manual hold: their own marking of the move, stored as its own row. Saving a line in the explorer creates it. `TreeStore` reads and writes it through `ManualHoldStore`.
 - An install tag, with the author's marking.
 
-The effective marking `isGood` comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The player's own marking always wins. Without it, the move is good when at least one installed repertoire marks it good, and bad otherwise.
+The effective marking comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The manual hold's marking always wins. Without it, the move is to remember when at least one installed repertoire marks it to remember, and to counter otherwise.
 
-| `ownIsGood` | Install tags | `isGood` |
+| Manual hold | Install tags | Effective marking |
 |---|---|---|
-| `true` | any | good |
-| `false` | "London": good | bad |
-| `null` | "London": good, "Colle": bad | good |
-| `null` | "Colle": bad | bad |
-| `null` | none | no marking. A stored move with no holder is deleted. |
+| `TO_REMEMBER` | any | `TO_REMEMBER` |
+| `TO_COUNTER` | "London": `TO_REMEMBER` | `TO_COUNTER` |
+| none | "London": `TO_REMEMBER`, "Colle": `TO_COUNTER` | `TO_REMEMBER` |
+| none | "Colle": `TO_COUNTER` | `TO_COUNTER` |
+| none | none | `Unclassified`. A stored move with no holder is deleted. |
 
 ## Own repertoires
 
@@ -66,8 +66,8 @@ Each device derives the moves of an installed repertoire from its tags. Sync the
 
 ## Trainable positions per repertoire
 
-A position is a flashcard when it has a live good outgoing move. To train one repertoire, the app needs the flashcards of that repertoire only. Tags are on moves, not on positions, so the app keeps a derived table, `NodeRepertoireTrainableEntity`. It has one row (position, repertoire) for each repertoire that tags a live good outgoing move of the position.
+A position is a flashcard when it has a live outgoing move to remember. To train one repertoire, the app needs the flashcards of that repertoire only. Tags are on moves, not on positions, so the app keeps a derived table, `NodeRepertoireTrainableEntity`. It has one row (position, repertoire) for each repertoire that tags a live outgoing move to remember of the position.
 
-For example, the start position has two good moves: 1.e4, tagged with "Italian" and "Spanish", and 1.d4, tagged with "QGD". The table then holds three rows: (start, Italian), (start, Spanish) and (start, QGD). Training "QGD" shows the start flashcard. A repertoire with no tag on 1.e4 or 1.d4 does not show it.
+For example, the start position has two moves to remember: 1.e4, tagged with "Italian" and "Spanish", and 1.d4, tagged with "QGD". The table then holds three rows: (start, Italian), (start, Spanish) and (start, QGD). Training "QGD" shows the start flashcard. A repertoire with no tag on 1.e4 or 1.d4 does not show it.
 
-[`TrainableProjection`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TrainableProjection.kt) writes this table. `recompute(position)` rewrites the rows of one position from its live good outgoing moves and their tags. `TreeStore` and `RepertoireTagStore` call it after a write changes the outgoing moves of a position or their tags. Each device derives the table, and sync never sends it. See [Training & scheduling](training.md).
+[`TrainableProjection`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/TrainableProjection.kt) writes this table. `recompute(position)` rewrites the rows of one position from its live outgoing moves to remember and their tags. `TreeStore` and `RepertoireTagStore` call it after a write changes the outgoing moves of a position or their tags. Each device derives the table, and sync never sends it. See [Training & scheduling](training.md).

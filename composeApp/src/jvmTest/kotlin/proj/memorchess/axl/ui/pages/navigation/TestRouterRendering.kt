@@ -8,6 +8,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlin.test.Test
 import org.koin.mp.KoinPlatform
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.ChessPiece
 import proj.memorchess.axl.core.engine.PieceKind
@@ -84,7 +85,13 @@ internal class TestRouterRendering : TestWithKoin() {
   fun aDeepLinkToAStoredPositionOpensItOnTheBoard() = runTestFromSetup { navController ->
     KoinPlatform.getKoin()
       .get<TreeStore>()
-      .addMove(PositionKey.START_POSITION, "e4", AFTER_E4, isGood = true, fromDepth = 0)
+      .addMove(
+        PositionKey.START_POSITION,
+        "e4",
+        AFTER_E4,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
 
     navController.navigate(Route.ExploreRoute(position = AFTER_E4))
     waitUntilBoardAppears()

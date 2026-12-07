@@ -22,7 +22,6 @@ import org.khronos.webgl.Uint8Array
 import org.khronos.webgl.get
 import org.khronos.webgl.set
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
-import proj.memorchess.axl.core.date.DateUtil.truncateToSeconds
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
 import proj.memorchess.axl.core.graph.TrainingEntry
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -43,7 +42,7 @@ private external interface JsNodeEntity : JsAny {
   var phase: String // CardPhase name
   var step: Int
   var depth: Int
-  var hasGoodOutgoing: Int // 0/1; IndexedDB cannot range-index a JS boolean directly
+  var hasMoveToRemember: Int // 0/1; IndexedDB cannot range-index a JS boolean directly
   var createdAt: Double // epoch seconds (Double avoids Long to BigInt)
   var isDeleted: Boolean
   var updatedAt: Double // epoch seconds (Double avoids Long to BigInt)
@@ -56,13 +55,8 @@ private external interface JsMoveEntity : JsAny {
   var origin: Uint8Array
   var destination: Uint8Array
   var move: String
-  var isGood: Boolean
-  var ownIsGood: Boolean? // null without a manual hold
-  var isDeleted: Boolean
+  var toRemember: Boolean
   var createdAt: Double // epoch seconds (Double avoids Long→BigInt)
-  var updatedAt: Double // epoch seconds (Double avoids Long→BigInt)
-  var originDevice: String
-  var deviceSeq: Double // avoids Long→BigInt, same reasoning as createdAt/updatedAt
 }
 
 /** The `deviceSeq` every pending record carries: the seq of the write that marked its row. */
@@ -116,7 +110,19 @@ private external interface JsEdgeRepertoireTagEntity : JsAny {
   var destination: Uint8Array
   var repertoireId: String
   var move: String
-  var isGood: Boolean? // null for a membership only tag
+  var toRemember: Boolean? // null for a membership only tag
+  var isDeleted: Boolean
+  var updatedAt: Double // epoch seconds
+  var originDevice: String
+  var deviceSeq: Double // avoids Long→BigInt
+}
+
+/** JS object stored in the "manualHolds" object store. */
+private external interface JsManualHoldEntity : JsAny {
+  var origin: Uint8Array
+  var destination: Uint8Array
+  var move: String
+  var toRemember: Boolean
   var isDeleted: Boolean
   var updatedAt: Double // epoch seconds
   var originDevice: String
@@ -161,30 +167,19 @@ private fun JsMoveEntity.toDataMove(): DataMove =
     origin = origin.toPositionKey(),
     destination = destination.toPositionKey(),
     move = move,
-    isGood = isGood,
-    ownIsGood = ownIsGood,
-    isDeleted = isDeleted,
+    marking = moveMarkingOf(toRemember),
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
-    updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
-    holdStamp =
-      if (originDevice.isEmpty()) null
-      else WriteStamp(DeviceId(originDevice), DeviceSeq(deviceSeq.toLong())),
   )
 
 private fun JsNodeEntity.toDataNode(
   previousMoves: List<DataMove>,
   nextMoves: List<DataMove>,
-  includeDeletedMoves: Boolean = false,
 ): DataNode {
   val lastReviewSec = lastReview.toLong()
   val firstReviewSec = firstReview.toLong()
   return DataNode(
     positionKey = positionKey.toPositionKey(),
-    previousAndNextMoves =
-      PreviousAndNextMoves(
-        previousMoves.filter { includeDeletedMoves || !it.isDeleted },
-        nextMoves.filter { includeDeletedMoves || !it.isDeleted },
-      ),
+    previousAndNextMoves = PreviousAndNextMoves(previousMoves, nextMoves),
     cardState =
       CardState(
         dueDate = Instant.fromEpochSeconds(dueDate.toLong()),
@@ -200,7 +195,7 @@ private fun JsNodeEntity.toDataNode(
     depth = depth,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     isDeleted = isDeleted,
-    hasGoodOutgoing = hasGoodOutgoing == 1,
+    hasMoveToRemember = hasMoveToRemember == 1,
     createdAt = Instant.fromEpochSeconds(createdAt.toLong()),
     originDevice = DeviceId(originDevice),
     deviceSeq = DeviceSeq(deviceSeq.toLong()),
@@ -258,8 +253,10 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
     phase = node.cardState.phase.name
     step = node.cardState.step
     depth = node.depth
-    hasGoodOutgoing =
-      if (node.previousAndNextMoves.nextMoves.values.any { it.isGood == true && !it.isDeleted }) {
+    hasMoveToRemember =
+      if (
+        node.previousAndNextMoves.nextMoves.values.any { it.marking == MoveMarking.TO_REMEMBER }
+      ) {
         1
       } else {
         0
@@ -274,21 +271,12 @@ private fun DataNode.toJsNodeEntity(): JsNodeEntity {
 
 private fun DataMove.toJsMoveEntity(): JsMoveEntity {
   val dataMove = this
-  val isGoodValue = dataMove.isGood
-  checkNotNull(isGoodValue) {
-    "A DataMove must have a isGood value to be inserted into the database"
-  }
   return emptyObject<JsMoveEntity>().apply {
     origin = dataMove.origin.toJsKey()
     destination = dataMove.destination.toJsKey()
     move = dataMove.move
-    isGood = isGoodValue
-    ownIsGood = dataMove.ownIsGood
-    isDeleted = dataMove.isDeleted
+    toRemember = dataMove.storedMarking()
     createdAt = dataMove.createdAt.epochSeconds.toDouble()
-    updatedAt = dataMove.updatedAt.epochSeconds.toDouble()
-    originDevice = dataMove.holdStamp?.originDevice?.value ?: ""
-    deviceSeq = (dataMove.holdStamp?.deviceSeq?.value ?: 0L).toDouble()
   }
 }
 
@@ -318,6 +306,32 @@ private fun JsRepertoireEntity.toDataRepertoire(): DataRepertoire =
     deviceSeq = DeviceSeq(deviceSeq.toLong()),
   )
 
+private fun DataManualHold.toJsManualHoldEntity(): JsManualHoldEntity {
+  val hold = this
+  return emptyObject<JsManualHoldEntity>().apply {
+    origin = hold.origin.toJsKey()
+    destination = hold.destination.toJsKey()
+    move = hold.move
+    toRemember = hold.marking.toStored()
+    isDeleted = hold.isDeleted
+    updatedAt = hold.updatedAt.epochSeconds.toDouble()
+    originDevice = hold.originDevice.value
+    deviceSeq = hold.deviceSeq.value.toDouble()
+  }
+}
+
+private fun JsManualHoldEntity.toDataManualHold(): DataManualHold =
+  DataManualHold(
+    origin = origin.toPositionKey(),
+    destination = destination.toPositionKey(),
+    move = move,
+    marking = moveMarkingOf(toRemember),
+    isDeleted = isDeleted,
+    updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
+    originDevice = DeviceId(originDevice),
+    deviceSeq = DeviceSeq(deviceSeq.toLong()),
+  )
+
 private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoireTagEntity {
   val tag = this
   return emptyObject<JsEdgeRepertoireTagEntity>().apply {
@@ -325,7 +339,7 @@ private fun DataEdgeRepertoireTag.toJsEdgeRepertoireTagEntity(): JsEdgeRepertoir
     destination = tag.destination.toJsKey()
     repertoireId = tag.repertoireId
     move = tag.move
-    isGood = tag.isGood
+    toRemember = tag.marking.toStored()
     isDeleted = tag.isDeleted
     updatedAt = tag.updatedAt.epochSeconds.toDouble()
     originDevice = tag.originDevice.value
@@ -339,7 +353,7 @@ private fun JsEdgeRepertoireTagEntity.toDataEdgeRepertoireTag(): DataEdgeReperto
     destination = destination.toPositionKey(),
     repertoireId = repertoireId,
     move = move,
-    isGood = isGood,
+    marking = tagMarkingOf(toRemember),
     isDeleted = isDeleted,
     updatedAt = Instant.fromEpochSeconds(updatedAt.toLong()),
     originDevice = DeviceId(originDevice),
@@ -432,12 +446,13 @@ internal val PENDING_STORES =
 internal const val DAILY_ACTIVITY_STORE = "dailyActivity"
 internal const val REPERTOIRES_STORE = "repertoires"
 internal const val TAGS_STORE = "edgeRepertoireTags"
+internal const val MANUAL_HOLDS_STORE = "manualHolds"
 internal const val NODE_REPERTOIRE_TRAINABLE_STORE = "nodeRepertoireTrainable"
 internal const val DB_NAME = "memorchess"
-internal const val DB_VERSION = 17
+internal const val DB_VERSION = 19
 
-/** Compound-key value for `hasGoodOutgoing = true`. */
-private val GOOD: JsAny = 1.toJsKey()
+/** Compound-key value for `hasMoveToRemember = true`. */
+private val HAS_MOVE_TO_REMEMBER: JsAny = 1.toJsKey()
 
 /** The two in-session phases, used to span both LEARNING and RELEARNING with bounded queries. */
 private val IN_SESSION_PHASES = listOf(CardPhase.LEARNING.name, CardPhase.RELEARNING.name)
@@ -511,7 +526,6 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       jsNode.toDataNode(
         previousMoves.map { it.toDataMove() },
         nextMoves.map { it.toDataMove() },
-        includeDeletedMoves = true,
       )
     }
   }
@@ -523,9 +537,16 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
   }
 
   /** Writes [move]'s row directly, without queuing an outbox entry. */
-  override suspend fun applyRemoteMove(move: DataMove) {
+  override suspend fun writeDerivedMove(move: DataMove) {
     val database = db()
     database.writeTransaction(MOVES_STORE) { objectStore(MOVES_STORE).put(move.toJsMoveEntity()) }
+  }
+
+  override suspend fun removeDerivedMove(origin: PositionKey, destination: PositionKey) {
+    val database = db()
+    database.writeTransaction(MOVES_STORE) {
+      objectStore(MOVES_STORE).delete(Key(origin.toJsKey(), destination.toJsKey()))
+    }
   }
 
   override suspend fun getNodesPage(cursor: PositionKey?, limit: Int): NodesPage {
@@ -570,7 +591,13 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(NODES_STORE, MOVES_STORE, PENDING_NODES_STORE, PENDING_MOVES_STORE) {
+    database.writeTransaction(
+      NODES_STORE,
+      MOVES_STORE,
+      MANUAL_HOLDS_STORE,
+      PENDING_NODES_STORE,
+      PENDING_MOVES_STORE,
+    ) {
       val originMoves: List<JsMoveEntity> =
         objectStore(MOVES_STORE).index("origin").getAll(Key(position.toJsKey())).toList()
       val destMoves: List<JsMoveEntity> =
@@ -580,7 +607,10 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
-  /** Flips [position]'s row and its [incidentMoves] to deleted, queuing their pending marks. */
+  /**
+   * Flips [position]'s row to deleted, removes its [incidentMoves] and tombstones the manual holds
+   * on their edges, queuing the pending marks.
+   */
   private suspend fun com.juul.indexeddb.WriteTransaction.softDeletePosition(
     position: PositionKey,
     incidentMoves: List<JsMoveEntity>,
@@ -599,19 +629,59 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       nodesStore.put(jsNode)
       markPending(DirtyKey.NodeKey(position), deviceSeq)
     }
-    for (move in incidentMoves) {
-      if (move.isDeleted) continue
-      move.isDeleted = true
-      move.ownIsGood = null
-      move.updatedAt = updatedAt.epochSeconds.toDouble()
-      move.originDevice = originDevice.value
-      move.deviceSeq = deviceSeq.value.toDouble()
-      movesStore.put(move)
-      markPending(
-        DirtyKey.EdgeKey(move.origin.toPositionKey(), move.destination.toPositionKey()),
+    val holdsStore = objectStore(MANUAL_HOLDS_STORE)
+    val key = Key(position.toJsKey())
+    val liveHolds =
+      (holdsStore.index("origin").getAll(key).toList<JsManualHoldEntity>() +
+          holdsStore.index("destination").getAll(key).toList<JsManualHoldEntity>())
+        .filter { !it.isDeleted }
+    for (hold in liveHolds) {
+      putHoldTombstone(
+        hold.origin.toPositionKey(),
+        hold.destination.toPositionKey(),
+        hold.move,
+        originDevice,
         deviceSeq,
+        updatedAt,
       )
     }
+    for (move in incidentMoves) {
+      movesStore.delete(Key(move.origin, move.destination))
+      putHoldTombstone(
+        move.origin.toPositionKey(),
+        move.destination.toPositionKey(),
+        move.move,
+        originDevice,
+        deviceSeq,
+        updatedAt,
+      )
+    }
+  }
+
+  /** Writes a hold tombstone on [origin] to [destination] and queues its edge for push. */
+  private suspend fun com.juul.indexeddb.WriteTransaction.putHoldTombstone(
+    origin: PositionKey,
+    destination: PositionKey,
+    move: String,
+    originDevice: DeviceId,
+    deviceSeq: DeviceSeq,
+    updatedAt: Instant,
+  ) {
+    objectStore(MANUAL_HOLDS_STORE)
+      .put(
+        DataManualHold(
+            origin = origin,
+            destination = destination,
+            move = move,
+            marking = MoveMarking.TO_COUNTER,
+            isDeleted = true,
+            updatedAt = updatedAt,
+            originDevice = originDevice,
+            deviceSeq = deviceSeq,
+          )
+          .toJsManualHoldEntity(),
+      )
+    markPending(DirtyKey.EdgeKey(origin, destination), deviceSeq)
   }
 
   override suspend fun deleteMove(
@@ -622,19 +692,21 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     updatedAt: Instant,
   ) {
     val database = db()
-    database.writeTransaction(MOVES_STORE, PENDING_MOVES_STORE) {
+    database.writeTransaction(MOVES_STORE, MANUAL_HOLDS_STORE, PENDING_MOVES_STORE) {
       val movesStore = objectStore(MOVES_STORE)
       val moves: List<JsMoveEntity> =
         movesStore.index("origin").getAll(Key(origin.toJsKey())).toList()
       for (m in moves) {
-        if (m.move != move || m.isDeleted) continue
-        m.isDeleted = true
-        m.ownIsGood = null
-        m.updatedAt = updatedAt.epochSeconds.toDouble()
-        m.originDevice = originDevice.value
-        m.deviceSeq = deviceSeq.value.toDouble()
-        movesStore.put(m)
-        markPending(DirtyKey.EdgeKey(origin, m.destination.toPositionKey()), deviceSeq)
+        if (m.move != move) continue
+        movesStore.delete(Key(m.origin, m.destination))
+        putHoldTombstone(
+          origin,
+          m.destination.toPositionKey(),
+          move,
+          originDevice,
+          deviceSeq,
+          updatedAt,
+        )
       }
     }
   }
@@ -646,12 +718,14 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       MOVES_STORE,
       REPERTOIRES_STORE,
       TAGS_STORE,
+      MANUAL_HOLDS_STORE,
       *PENDING_STORES,
     ) {
       objectStore(MOVES_STORE).clear()
       objectStore(NODES_STORE).clear()
       objectStore(REPERTOIRES_STORE).clear()
       objectStore(TAGS_STORE).clear()
+      objectStore(MANUAL_HOLDS_STORE).clear()
       for (store in PENDING_STORES) objectStore(store).clear()
     }
   }
@@ -682,7 +756,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
 
   /**
    * Earliest-due in-session card: due at or before [now] when [ready], otherwise after it. Runs one
-   * bounded cursor per in-session phase on `good_phase_due` and keeps the smaller due date, to
+   * bounded cursor per in-session phase on `remember_phase_due` and keeps the smaller due date, to
    * match the Room query. A card last reviewed before [lastReviewedSince] is skipped, and so is a
    * never reviewed one (stored as `0.0`), like a `NULL` in Room.
    */
@@ -695,19 +769,19 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val reviewedSince = lastReviewedSince?.epochSeconds?.toDouble()
     val database = db()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      val index = objectStore(NODES_STORE).index("good_phase_due")
+      val index = objectStore(NODES_STORE).index("remember_phase_due")
       var best: JsNodeEntity? = null
       for (phase in IN_SESSION_PHASES) {
         val range =
           if (ready) {
             bound(
-              jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-              jsKeyArray(GOOD, phase.toJsString(), dueBound.toJsKey()),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), dueBound.toJsKey()),
             )
           } else {
             bound(
-              jsKeyArray(GOOD, phase.toJsString(), dueBound.toJsKey()),
-              jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), dueBound.toJsKey()),
+              jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), HIGH_NUMBER),
               lowerOpen = true,
             )
           }
@@ -736,7 +810,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val database = db()
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
+      dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
         .minWithOrNull(compareBy { it.depth })
         ?.toTrainingEntry()
     }
@@ -749,7 +823,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val database = db()
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
-      dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId)
+      dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId)
         .minWithOrNull(compareBy({ it.depth }, { it.createdAt }))
         ?.toTrainingEntry()
     }
@@ -759,19 +833,25 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
    * Live trainable rows of [phase] due before [dayEnd], optionally scoped to [repertoireId]. The
    * caller applies the tier's ordering, since the index orders by due date first.
    */
-  private suspend fun com.juul.indexeddb.Transaction.dueGoodRows(
+  private suspend fun com.juul.indexeddb.Transaction.dueTrainableRows(
     phase: String,
     dayEnd: Double,
     repertoireId: String? = null,
   ): List<JsNodeEntity> {
     val range =
       bound(
-        jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER, LOW_NUMBER, LOW_NUMBER),
-        jsKeyArray(GOOD, phase.toJsString(), dayEnd.toJsKey(), LOW_NUMBER, LOW_NUMBER),
+        jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER, LOW_NUMBER, LOW_NUMBER),
+        jsKeyArray(
+          HAS_MOVE_TO_REMEMBER,
+          phase.toJsString(),
+          dayEnd.toJsKey(),
+          LOW_NUMBER,
+          LOW_NUMBER,
+        ),
         upperOpen = true,
       )
     return objectStore(NODES_STORE)
-      .index("good_phase_due_depth_created")
+      .index("remember_phase_due_depth_created")
       .openCursor(range, Cursor.Direction.Next)
       .map { it.value as JsNodeEntity }
       .toList()
@@ -818,8 +898,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
           .map { it.value as JsNodeEntity }
           .toList()
           .count { !it.isDeleted && it.lastReview > 0.0 }
-      val dueReviews = dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end).size
-      val dueNew = dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end).size
+      val dueReviews = dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end).size
+      val dueNew = dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end).size
       val inSession = inSessionRows(repertoireId = null)
       SchedulingCounts(
         introducedToday = introduced,
@@ -845,7 +925,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       // One primary-key get per candidate, in order.
       for (key in keys) {
         val node = store.get(Key(key.toJsKey()))?.unsafeCast<JsNodeEntity>() ?: continue
-        if (node.isDeleted || node.hasGoodOutgoing != 1) continue
+        if (node.isDeleted || node.hasMoveToRemember != 1) continue
         if (!isTrainableFor(node.positionKey, repertoireId)) continue
         val inSession =
           node.phase == CardPhase.LEARNING.name || node.phase == CardPhase.RELEARNING.name
@@ -865,9 +945,10 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     val end = dayEndExclusive.epochSeconds.toDouble()
     return database.transaction(NODES_STORE, NODE_REPERTOIRE_TRAINABLE_STORE) {
       val dueReviews =
-        dueGoodRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId).size
+        dueTrainableRows(phase = CardPhase.REVIEW.name, dayEnd = end, repertoireId = repertoireId)
+          .size
       val dueNew =
-        dueGoodRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId).size
+        dueTrainableRows(phase = CardPhase.NEW.name, dayEnd = end, repertoireId = repertoireId).size
       val inSession = inSessionRows(repertoireId)
       ScopedSchedulingCounts(
         dueReviews = dueReviews,
@@ -883,11 +964,11 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     repertoireId: String?,
   ): List<JsNodeEntity> = IN_SESSION_PHASES.flatMap { phase ->
     objectStore(NODES_STORE)
-      .index("good_phase_due")
+      .index("remember_phase_due")
       .openCursor(
         bound(
-          jsKeyArray(GOOD, phase.toJsString(), LOW_NUMBER),
-          jsKeyArray(GOOD, phase.toJsString(), HIGH_NUMBER),
+          jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), LOW_NUMBER),
+          jsKeyArray(HAS_MOVE_TO_REMEMBER, phase.toJsString(), HIGH_NUMBER),
         ),
         Cursor.Direction.Next,
       )
@@ -935,17 +1016,17 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     return result
   }
 
-  /** Destinations of every non-deleted move leaving [origin]. */
+  /** Destinations of every move leaving [origin]. */
   private suspend fun childMoveDestinations(origin: Uint8Array): List<Uint8Array> {
     val database = db()
     return database.transaction(MOVES_STORE) {
       val moves: List<JsMoveEntity> =
         objectStore(MOVES_STORE).index("origin").getAll(Key(origin)).toList()
-      moves.filterNot { it.isDeleted }.map { it.destination }
+      moves.map { it.destination }
     }
   }
 
-  /** True when [child] is a live node reached by at most one non-deleted incoming edge. */
+  /** True when [child] is a live node reached by at most one incoming edge. */
   private suspend fun isLiveSingleParent(child: Uint8Array): Boolean {
     val database = db()
     return database.transaction(NODES_STORE, MOVES_STORE) {
@@ -955,36 +1036,8 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
       } else {
         val incoming: List<JsMoveEntity> =
           objectStore(MOVES_STORE).index("destination").getAll(Key(child)).toList()
-        incoming.count { !it.isDeleted } <= 1
+        incoming.size <= 1
       }
-    }
-  }
-
-  override suspend fun getLastUpdate(): Instant? {
-    val database = db()
-    return database.transaction(NODES_STORE, MOVES_STORE) {
-      val lastNodeUpdate =
-        objectStore(NODES_STORE)
-          .index("updatedAt")
-          .openCursor(autoContinue = true, direction = Cursor.Direction.Previous)
-          .map { (it.value as JsNodeEntity).updatedAt }
-          .firstOrNull()
-
-      val lastMoveUpdate =
-        objectStore(MOVES_STORE)
-          .index("updatedAt")
-          .openCursor(autoContinue = true, direction = Cursor.Direction.Previous)
-          .map { (it.value as JsMoveEntity).updatedAt }
-          .firstOrNull()
-
-      val maxEpochSeconds =
-        when {
-          lastNodeUpdate != null && lastMoveUpdate != null ->
-            lastNodeUpdate.coerceAtLeast(lastMoveUpdate)
-          else -> lastNodeUpdate ?: lastMoveUpdate
-        }
-
-      maxEpochSeconds?.let { Instant.fromEpochSeconds(it.toLong()).truncateToSeconds() }
     }
   }
 
@@ -1143,6 +1196,49 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
     }
   }
 
+  override suspend fun getHold(origin: PositionKey, destination: PositionKey): DataManualHold? =
+    getHoldIncludingDeleted(origin, destination)?.takeIf { !it.isDeleted }
+
+  override suspend fun getHoldIncludingDeleted(
+    origin: PositionKey,
+    destination: PositionKey,
+  ): DataManualHold? {
+    val database = db()
+    return database.transaction(MANUAL_HOLDS_STORE) {
+      objectStore(MANUAL_HOLDS_STORE)
+        .get(Key(origin.toJsKey(), destination.toJsKey()))
+        ?.unsafeCast<JsManualHoldEntity>()
+        ?.toDataManualHold()
+    }
+  }
+
+  override suspend fun getHoldsTouching(position: PositionKey): List<DataManualHold> {
+    val database = db()
+    return database.transaction(MANUAL_HOLDS_STORE) {
+      val store = objectStore(MANUAL_HOLDS_STORE)
+      val key = Key(position.toJsKey())
+      val rows: List<JsManualHoldEntity> =
+        store.index("origin").getAll(key).toList<JsManualHoldEntity>() +
+          store.index("destination").getAll(key).toList<JsManualHoldEntity>()
+      rows.filter { !it.isDeleted }.map { it.toDataManualHold() }.distinct()
+    }
+  }
+
+  override suspend fun insertHold(hold: DataManualHold) {
+    val database = db()
+    database.writeTransaction(MANUAL_HOLDS_STORE, PENDING_MOVES_STORE) {
+      objectStore(MANUAL_HOLDS_STORE).put(hold.toJsManualHoldEntity())
+      markPending(DirtyKey.EdgeKey(hold.origin, hold.destination), hold.deviceSeq)
+    }
+  }
+
+  override suspend fun applyRemoteHold(hold: DataManualHold) {
+    val database = db()
+    database.writeTransaction(MANUAL_HOLDS_STORE) {
+      objectStore(MANUAL_HOLDS_STORE).put(hold.toJsManualHoldEntity())
+    }
+  }
+
   override suspend fun edgesTaggedWith(repertoireId: String): List<TaggedEdge> {
     val database = db()
     return database.transaction(TAGS_STORE, MOVES_STORE) {
@@ -1156,7 +1252,7 @@ object JsLocalDatabaseQueryManager : DatabaseQueryManager {
         .filter { !it.isDeleted }
         .mapNotNull { tag ->
           val move = movesStore.get(Key(tag.origin, tag.destination))?.unsafeCast<JsMoveEntity>()
-          if (move == null || move.isDeleted) null
+          if (move == null) null
           else TaggedEdge(tag.origin.toPositionKey(), tag.destination.toPositionKey(), move.move)
         }
     }

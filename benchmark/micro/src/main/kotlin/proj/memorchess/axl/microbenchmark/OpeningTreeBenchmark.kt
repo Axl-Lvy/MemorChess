@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.graph.NodeCache
 import proj.memorchess.axl.core.graph.Prefetcher
 import proj.memorchess.axl.core.graph.RepertoireTagStore
@@ -74,7 +75,13 @@ class OpeningTreeBenchmark {
     val store = newStore()
     runBlocking {
       for (edge in edges) {
-        store.addMove(edge.from, edge.san, edge.to, isGood = true, fromDepth = edge.fromDepth)
+        store.addMove(
+          edge.from,
+          edge.san,
+          edge.to,
+          marking = MoveMarking.TO_REMEMBER,
+          fromDepth = edge.fromDepth,
+        )
       }
     }
     return store

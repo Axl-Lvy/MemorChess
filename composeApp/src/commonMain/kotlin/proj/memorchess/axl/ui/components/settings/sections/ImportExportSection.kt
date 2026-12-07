@@ -108,7 +108,10 @@ private fun FileButtonsRow(
         coroutineScope.launch {
           // Stream in bounded pages, so the whole store is never held in memory.
           val content =
-            GraphSerializer.serializeStreaming(EXPORT_PAGE_SIZE) { cursor, limit ->
+            GraphSerializer.serializeStreaming(
+              EXPORT_PAGE_SIZE,
+              holdOf = { origin, destination -> database.getHold(origin, destination) },
+            ) { cursor, limit ->
               database.getNodesPage(cursor, limit)
             }
           val baseName = "openings-${DateUtil.today()}"

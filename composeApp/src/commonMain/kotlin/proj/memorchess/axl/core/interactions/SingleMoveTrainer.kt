@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.interactions
 
 import org.koin.core.component.inject
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.BoardLocation
 import proj.memorchess.axl.core.engine.BoardUtils
@@ -13,11 +14,11 @@ import proj.memorchess.axl.core.graph.TreeStore
 import proj.memorchess.axl.core.scheduling.ReviewGrade
 
 /**
- * Drills one position by asking the user to play one of its good outgoing moves.
+ * Drills one position by asking the user to play one of its outgoing moves to remember.
  *
  * @property repertoireScope When not `null`, only moves tagged with this repertoire are accepted.
- * @property callBackOnCorrect Called after each move with the matching good [Edge] (or `null`), the
- *   square played to, and the expected square after a wrong attempt.
+ * @property callBackOnCorrect Called after each move with the matching [Edge] to remember (or
+ *   `null`), the square played to, and the expected square after a wrong attempt.
  */
 class SingleMoveTrainer(
   private var node: Node,
@@ -42,7 +43,7 @@ class SingleMoveTrainer(
     val playedPosition = engine.toPositionKey()
     val matchingEdge =
       node.outgoing.values.firstOrNull {
-        it.to == playedPosition && it.isGood == true && isInScope(it)
+        it.to == playedPosition && it.marking == MoveMarking.TO_REMEMBER && isInScope(it)
       }
     val isCorrect = matchingEdge != null
 
@@ -110,7 +111,7 @@ class SingleMoveTrainer(
     arrival?.let { GameEngine.afterMove(it.from, it.move) } ?: GameEngine(node.positionKey)
 
   private suspend fun expectedEdge(): Edge? =
-    node.outgoing.values.firstOrNull { it.isGood == true && isInScope(it) }
+    node.outgoing.values.firstOrNull { it.marking == MoveMarking.TO_REMEMBER && isInScope(it) }
 
   private suspend fun isInScope(edge: Edge) =
     repertoireScope == null || repertoireScope in tagStore.tagsFor(edge.from, edge.to)
@@ -122,9 +123,7 @@ class SingleMoveTrainer(
   fun updateNode(newNode: Node, arrivedFrom: PositionKey? = null) {
     if (newNode.positionKey != node.positionKey || newNode.positionKey != engine.toPositionKey()) {
       node = newNode
-      arrival = arrivedFrom?.let { from ->
-        newNode.incoming.values.firstOrNull { !it.isDeleted && it.from == from }
-      }
+      arrival = arrivedFrom?.let { from -> newNode.incoming.values.firstOrNull { it.from == from } }
       engine = engineAtCard()
       failed = false
       answered = false

@@ -71,7 +71,7 @@ enum class ExploreInfoTab {
  * @param onPlayMove Invoked with the SAN when the user taps one of the continuation chips.
  * @param explorerViewModel View model driving the Lichess opening explorer tab.
  * @param onPlayLichessMove Invoked when the user taps a Lichess move.
- * @param isMine Returns whether a SAN continuation is already a classified good move in the
+ * @param isMine Returns whether a SAN continuation is already a classified move to remember in the
  *   viewer's own repertoire. Matching continuations are tagged YOURS. Null disables the tagging.
  * @param markedForPruning Whether the continuations belong to a branch selected for pruning, which
  *   paints them in the destructive pink.

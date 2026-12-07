@@ -21,7 +21,7 @@ class TestDataNode {
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
-    val withDerived = base.copy(hasGoodOutgoing = true, createdAt = Instant.fromEpochSeconds(123))
+    val withDerived = base.copy(hasMoveToRemember = true, createdAt = Instant.fromEpochSeconds(123))
     withDerived shouldBe base
     withDerived.hashCode() shouldBe base.hashCode()
   }

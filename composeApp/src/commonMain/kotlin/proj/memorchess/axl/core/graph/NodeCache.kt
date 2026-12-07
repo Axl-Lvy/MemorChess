@@ -286,24 +286,18 @@ private fun DataMove.toEdge(): Edge =
     from = origin,
     move = move,
     to = destination,
-    isGood = isGood,
+    marking = marking,
     createdAt = createdAt,
-    updatedAt = updatedAt,
-    isDeleted = isDeleted,
-    ownIsGood = ownIsGood,
-    holdStamp = holdStamp,
   )
 
-/** Builds a [Node] from a persisted [DataNode], skipping deleted moves. */
+/** Builds a [Node] from a persisted [DataNode]. */
 private fun DataNode.toNode(): Node {
   val outgoing = mutableMapOf<String, Edge>()
   val incoming = mutableMapOf<String, Edge>()
   for (move in previousAndNextMoves.nextMoves.values) {
-    if (move.isDeleted) continue
     outgoing[move.move] = move.toEdge()
   }
   for (move in previousAndNextMoves.previousMoves.values) {
-    if (move.isDeleted) continue
     incoming[move.move] = move.toEdge()
   }
   return Node(

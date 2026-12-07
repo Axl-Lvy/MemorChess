@@ -22,6 +22,7 @@ import proj.memorchess.axl.core.config.TRAINING_MOVE_DELAY_SETTING
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
 import proj.memorchess.axl.core.data.DatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.date.DateUtil
 import proj.memorchess.axl.core.engine.ChessPiece
@@ -83,9 +84,9 @@ class TestTraining : TestWithKoin() {
 
     engine.playSanMove("e4")
     val e4Pos = engine.toPositionKey()
-    val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true, holdStamp = null)
+    val e4Move = DataMove(startPos, e4Pos, "e4", marking = MoveMarking.TO_REMEMBER)
 
-    // hasGoodOutgoing makes the card trainable; the scheduler filters on it.
+    // hasMoveToRemember makes the card trainable; the scheduler filters on it.
     val testNode =
       DataNode(
         positionKey = startPos,
@@ -93,7 +94,7 @@ class TestTraining : TestWithKoin() {
         cardState,
         // Root node: the new card queue sorts by ascending depth.
         depth = 0,
-        hasGoodOutgoing = true,
+        hasMoveToRemember = true,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
@@ -143,6 +144,15 @@ class TestTraining : TestWithKoin() {
         positions[0].cardState.dueDate > now &&
         positions[0].cardState.lapses == 0
     }
+  }
+
+  @Test
+  fun `dragging the expected move succeeds`() = runTestFromSetup {
+    assertNodeWithTextDoesNotExists(BRAVO_TEXT)
+
+    dragPiece("e2", "e4")
+
+    assertNodeWithTextExists(BRAVO_TEXT)
   }
 
   @Test
@@ -342,10 +352,10 @@ class TestTraining : TestWithKoin() {
 
       engine.playSanMove("e4")
       val e4Pos = engine.toPositionKey()
-      val e4Move = DataMove(startPos, e4Pos, "e4", isGood = true, holdStamp = null)
+      val e4Move = DataMove(startPos, e4Pos, "e4", marking = MoveMarking.TO_REMEMBER)
       engine.playSanMove("e5")
       val e5Pos = engine.toPositionKey()
-      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true, holdStamp = null)
+      val e5Move = DataMove(e4Pos, e5Pos, "e5", marking = MoveMarking.TO_REMEMBER)
 
       // Create the node with the move
       val testNode =
@@ -354,7 +364,7 @@ class TestTraining : TestWithKoin() {
           PreviousAndNextMoves(listOf(e4Move), listOf(e5Move)),
           dueNowFromLastWeek(),
           depth = 1,
-          hasGoodOutgoing = true,
+          hasMoveToRemember = true,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         )
@@ -393,16 +403,17 @@ class TestTraining : TestWithKoin() {
       val e4Pos = engine.toPositionKey()
       engine.playSanMove("e5")
       val e5Pos = engine.toPositionKey()
-      val e5Move = DataMove(e4Pos, e5Pos, "e5", isGood = true, holdStamp = null)
+      val e5Move = DataMove(e4Pos, e5Pos, "e5", marking = MoveMarking.TO_REMEMBER)
       engine.playSanMove("Nf3")
-      val nf3Move = DataMove(e5Pos, engine.toPositionKey(), "Nf3", isGood = true, holdStamp = null)
+      val nf3Move =
+        DataMove(e5Pos, engine.toPositionKey(), "Nf3", marking = MoveMarking.TO_REMEMBER)
       val whiteToMoveNode =
         DataNode(
           positionKey = e5Pos,
           PreviousAndNextMoves(listOf(e5Move), listOf(nf3Move)),
           dueNowFromLastWeek(),
           depth = 2,
-          hasGoodOutgoing = true,
+          hasMoveToRemember = true,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         )
@@ -430,13 +441,14 @@ class TestTraining : TestWithKoin() {
       val startPosition = engine.toPositionKey()
       engine.playSanMove("h8=Q+")
       val endPosition = engine.toPositionKey()
-      val startMove = DataMove(startPosition, endPosition, "h8=Q", isGood = true, holdStamp = null)
+      val startMove =
+        DataMove(startPosition, endPosition, "h8=Q", marking = MoveMarking.TO_REMEMBER)
       val node =
         DataNode(
           positionKey = startPosition,
           PreviousAndNextMoves(listOf(), listOf(startMove)),
           dueNowFromLastWeek(),
-          hasGoodOutgoing = true,
+          hasMoveToRemember = true,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         )
@@ -495,7 +507,7 @@ class TestTraining : TestWithKoin() {
 
       clickOnTile("e2")
       mainClock.autoAdvance = false
-      clickSettledTile("e3") // wrong: e4 is the node's only good move
+      clickSettledTile("e3") // wrong: e4 is the node's only move to remember
       mainClock.advanceTimeByFrame()
       assertNodeWithTagDoesNotExists("training-plus-one")
       mainClock.autoAdvance = true

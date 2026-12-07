@@ -1,8 +1,11 @@
 package proj.memorchess.axl.test_util
 
+import proj.memorchess.axl.core.data.DataManualHold
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DataNode
+import proj.memorchess.axl.core.data.DatabaseQueryManager
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.PreviousAndNextMoves
@@ -40,9 +43,7 @@ object TestDatabases {
           currentPosition,
           engine.toPositionKey(),
           move,
-          true,
-          ownIsGood = true,
-          holdStamp = null,
+          MoveMarking.TO_REMEMBER,
         )
       val node =
         DataNode(
@@ -50,7 +51,7 @@ object TestDatabases {
           PreviousAndNextMoves(previousMove?.let { listOf(it) } ?: listOf(), listOf(dataMove)),
           CardStateFactory.new(),
           depth,
-          hasGoodOutgoing = true,
+          hasMoveToRemember = true,
           originDevice = TEST_DEVICE,
           deviceSeq = DeviceSeq(1L),
         )
@@ -60,7 +61,26 @@ object TestDatabases {
     return nodes
   }
 
-  /** Merges databases into one, unioning the moves of positions they share. */
+  /** Stores the line [moves] in [database], with a manual hold on every move. */
+  suspend fun seedLine(database: DatabaseQueryManager, moves: List<String>) {
+    val nodes = convertStringMovesToNodes(moves)
+    database.insertNodes(*nodes.toTypedArray())
+    for (move in nodes.flatMap { it.previousAndNextMoves.nextMoves.values }) {
+      database.applyRemoteHold(
+        DataManualHold(
+          origin = move.origin,
+          destination = move.destination,
+          move = move.move,
+          marking = MoveMarking.TO_REMEMBER,
+          updatedAt = move.createdAt,
+          originDevice = TEST_DEVICE,
+          deviceSeq = DeviceSeq(1L),
+        ),
+      )
+    }
+  }
+
+  /** Merges databases into one, unioning the moves of positions they share and their holds. */
   suspend fun merge(vararg databases: InMemoryDatabaseQueryManager): InMemoryDatabaseQueryManager {
     val mergedNodes = mutableMapOf<PositionKey, DataNode>()
     for (database in databases) {
@@ -78,7 +98,7 @@ object TestDatabases {
               storedNode.positionKey,
               PreviousAndNextMoves(previousMoves, newMoves),
               CardStateFactory.new(),
-              hasGoodOutgoing = newMoves.any { it.isGood == true && !it.isDeleted },
+              hasMoveToRemember = newMoves.any { it.marking == MoveMarking.TO_REMEMBER },
               originDevice = TEST_DEVICE,
               deviceSeq = DeviceSeq(1L),
             )
@@ -87,13 +107,18 @@ object TestDatabases {
     }
     val merged = InMemoryDatabaseQueryManager()
     merged.insertNodes(*mergedNodes.values.toTypedArray())
+    for (database in databases) {
+      for (node in mergedNodes.values) {
+        for (hold in database.getHoldsTouching(node.positionKey)) merged.applyRemoteHold(hold)
+      }
+    }
     return merged
   }
 
   /** Builds a database holding the single line described by [moves]. */
   private suspend fun fromMoves(moves: List<String>): InMemoryDatabaseQueryManager {
     val database = InMemoryDatabaseQueryManager()
-    database.insertNodes(*convertStringMovesToNodes(moves).toTypedArray())
+    seedLine(database, moves)
     return database
   }
 }

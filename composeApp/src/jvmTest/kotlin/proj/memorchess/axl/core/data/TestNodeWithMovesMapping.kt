@@ -53,14 +53,11 @@ class TestNodeWithMovesMapping {
         origin = AFTER_E4,
         destination = AFTER_E4_E5,
         move = "e4",
-        isGood = true,
+        marking = MoveMarking.TO_REMEMBER,
         createdAt = createdAt,
-        updatedAt = due,
-        holdStamp = null,
       )
     val roundTripped = MoveEntity.convertToEntity(move).toStoredMove()
     roundTripped.createdAt shouldBe createdAt
-    roundTripped.updatedAt shouldBe due
   }
 
   @Test
@@ -95,17 +92,15 @@ class TestNodeWithMovesMapping {
       step = 0,
     )
 
-  private fun move(isGood: Boolean, isDeleted: Boolean = false) =
+  private fun move(marking: MoveMarking) =
     DataMove(
       origin = AFTER_E4,
       destination = AFTER_E4_E5,
       move = "e4",
-      isGood = isGood,
-      isDeleted = isDeleted,
-      holdStamp = null,
+      marking = marking,
     )
 
-  private fun hasGoodOutgoingAfterConversion(nextMoves: List<DataMove>): Boolean {
+  private fun hasMoveToRememberAfterConversion(nextMoves: List<DataMove>): Boolean {
     val dataNode =
       DataNode(
         AFTER_E4,
@@ -114,41 +109,26 @@ class TestNodeWithMovesMapping {
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
-    return NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing
+    return NodeWithMoves.convertToEntity(dataNode).node.hasMoveToRemember
   }
 
   /**
-   * Regression: [GraphSerializer] leaves hasGoodOutgoing at its default, so the entity mapping must
-   * derive it from the moves it holds.
+   * Regression: [GraphSerializer] leaves hasMoveToRemember at its default, so the entity mapping
+   * must derive it from the moves it holds.
    */
   @Test
-  fun aGoodNonDeletedNextMoveMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = true))) shouldBe true
+  fun aNextMoveToRememberMakesTheFlagTrueEvenWhenTheCallerOmittedIt() {
+    hasMoveToRememberAfterConversion(listOf(move(MoveMarking.TO_REMEMBER))) shouldBe true
   }
 
   @Test
   fun noNextMovesMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(emptyList()) shouldBe false
+    hasMoveToRememberAfterConversion(emptyList()) shouldBe false
   }
 
   @Test
-  fun aBadNextMoveAloneMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = false))) shouldBe false
-  }
-
-  @Test
-  fun aGoodButDeletedNextMoveMakesTheFlagFalse() {
-    hasGoodOutgoingAfterConversion(listOf(move(isGood = true, isDeleted = true))) shouldBe false
-  }
-
-  @Test
-  fun aMixOfDeletedGoodAndLiveGoodMovesMakesTheFlagTrue() {
-    hasGoodOutgoingAfterConversion(
-      listOf(move(isGood = true, isDeleted = true), move(isGood = false)),
-    ) shouldBe false
-    hasGoodOutgoingAfterConversion(
-      listOf(move(isGood = true, isDeleted = true), move(isGood = true)),
-    ) shouldBe true
+  fun aNextMoveToCounterAloneMakesTheFlagFalse() {
+    hasMoveToRememberAfterConversion(listOf(move(MoveMarking.TO_COUNTER))) shouldBe false
   }
 
   @Test
@@ -158,10 +138,10 @@ class TestNodeWithMovesMapping {
         AFTER_E4,
         PreviousAndNextMoves(),
         defaultCard,
-        hasGoodOutgoing = true,
+        hasMoveToRemember = true,
         originDevice = TEST_DEVICE,
         deviceSeq = DeviceSeq(1L),
       )
-    NodeWithMoves.convertToEntity(dataNode).node.hasGoodOutgoing shouldBe false
+    NodeWithMoves.convertToEntity(dataNode).node.hasMoveToRemember shouldBe false
   }
 }

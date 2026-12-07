@@ -1,6 +1,7 @@
 package proj.memorchess.axl.core.graph
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -9,10 +10,10 @@ import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.TaggedEdge
 import proj.memorchess.axl.core.scheduling.CardStateFactory
-import proj.memorchess.axl.core.sync.toEdgeSyncRow
 import proj.memorchess.axl.test_util.TestDatabases
 import proj.memorchess.axl.test_util.testRepertoireTagStore
 import proj.memorchess.axl.test_util.testTreeStore
@@ -36,14 +37,14 @@ class TestTreeStoreUninstall {
   private val e5 = TaggedEdge(posB, posC, "e5")
   private val f5 = TaggedEdge(posC, posD, "f5")
 
-  private fun TaggedEdge.installed(isGood: Boolean, fromDepth: Int) =
-    InstalledMove(origin, move, destination, isGood, fromDepth)
+  private fun TaggedEdge.installed(marking: MoveMarking, fromDepth: Int) =
+    InstalledMove(origin, move, destination, marking, fromDepth)
 
   private suspend fun InMemoryDatabaseQueryManager.move(edge: TaggedEdge): DataMove? =
     getPositionIncludingDeleted(edge.origin)?.previousAndNextMoves?.nextMoves?.get(edge.move)
 
   private suspend fun InMemoryDatabaseQueryManager.isLive(edge: TaggedEdge): Boolean =
-    move(edge)?.isDeleted == false
+    move(edge) != null
 
   private suspend fun installed(
     database: InMemoryDatabaseQueryManager,
@@ -59,7 +60,7 @@ class TestTreeStoreUninstall {
   fun uninstallDeletesTheMovesOnlyTheRepertoireHeld() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.uninstall("x")
 
@@ -72,36 +73,46 @@ class TestTreeStoreUninstall {
   fun uninstallKeepsAManuallyHeldMoveWithItsOwnMarking() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(start, "e4", posB, isGood = false, fromDepth = 0)
-    installed(database, store, "x", e4.installed(true, 0))
+    store.addMove(start, "e4", posB, marking = MoveMarking.TO_COUNTER, fromDepth = 0)
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.uninstall("x")
 
-    val move = database.move(e4)!!
-    move.isDeleted shouldBe false
-    move.isGood shouldBe false
-    move.ownIsGood shouldBe false
+    database.move(e4)!!.marking shouldBe MoveMarking.TO_COUNTER
+    database.getHold(start, posB)!!.marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
-  fun uninstallTurnsAMoveAnotherInstallMarksBadToBad() = runTest {
+  fun uninstallTurnsAMoveAnotherInstallMarksToCounterToCounter() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
-    installed(database, store, "y", e4.installed(false, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
+    installed(database, store, "y", e4.installed(MoveMarking.TO_COUNTER, 0))
 
     store.uninstall("x")
 
-    database.move(e4)!!.isGood shouldBe false
-    store.node(start)!!.outgoing.getValue("e4").isGood shouldBe false
+    database.move(e4)!!.marking shouldBe MoveMarking.TO_COUNTER
+    store.node(start)!!.outgoing.getValue("e4").marking shouldBe MoveMarking.TO_COUNTER
   }
 
   @Test
   fun uninstallCascadesThroughAPositionOnlyTheRepertoireReached() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
-    installed(database, store, "y", d4.installed(true, 0), nf3.installed(true, 1))
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
+    installed(
+      database,
+      store,
+      "y",
+      d4.installed(MoveMarking.TO_REMEMBER, 0),
+      nf3.installed(MoveMarking.TO_REMEMBER, 1),
+    )
     store.deleteMove(start, "e4")
 
     store.uninstall("y")
@@ -115,21 +126,20 @@ class TestTreeStoreUninstall {
   fun uninstallQueuesNoEdgeEntryForMovesNeverHeldManually() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
     database.clearDirty(database.getOutbox())
 
     store.uninstall("x")
 
     val keys = database.getOutbox().map { it.key }
     keys.filterIsInstance<DirtyKey.EdgeKey>() shouldBe emptyList()
-    val deletedCopy =
-      database
-        .getPositionIncludingDeleted(posB)!!
-        .previousAndNextMoves
-        .previousMoves
-        .values
-        .single()
-    deletedCopy.toEdgeSyncRow() shouldBe null
+    database.getHoldIncludingDeleted(start, posB) shouldBe null
     keys shouldContainAll
       listOf(
         DirtyKey.RepertoireKey("x"),
@@ -141,10 +151,24 @@ class TestTreeStoreUninstall {
   }
 
   @Test
+  fun uninstallingTombstonesTheHoldOfAnOrphanedHeldMove() = runTest {
+    val database = TestDatabases.empty()
+    val store = testTreeStore(database)
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
+    store.addMove(posB, "e5", posC, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
+    database.clearDirty(database.getOutbox())
+
+    store.uninstall("x")
+
+    database.getHoldIncludingDeleted(posB, posC)!!.isDeleted shouldBe true
+    database.getOutbox().map { it.key } shouldContain DirtyKey.EdgeKey(posB, posC)
+  }
+
+  @Test
   fun uninstallTombstonesTheRegistryRow() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.uninstall("x")
 
@@ -153,30 +177,30 @@ class TestTreeStoreUninstall {
   }
 
   @Test
-  fun uninstallClearsHasGoodOutgoingOfAnOriginLeftWithoutGoodMoves() = runTest {
+  fun uninstallClearsHasMoveToRememberOfAnOriginLeftWithoutMovesToRemember() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(start, "d4", posA, isGood = false, fromDepth = 0)
-    installed(database, store, "x", e4.installed(true, 0))
+    store.addMove(start, "d4", posA, marking = MoveMarking.TO_COUNTER, fromDepth = 0)
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.uninstall("x")
 
-    database.getPosition(start)!!.hasGoodOutgoing shouldBe false
+    database.getPosition(start)!!.hasMoveToRemember shouldBe false
   }
 
   @Test
   fun previewUninstallCountsWhatUninstallDeletes() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(start, "d4", posA, isGood = true, fromDepth = 0)
+    store.addMove(start, "d4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
     installed(
       database,
       store,
       "x",
-      d4.installed(true, 0),
-      e4.installed(true, 0),
-      e5.installed(true, 1),
-      f5.installed(true, 2),
+      d4.installed(MoveMarking.TO_REMEMBER, 0),
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+      f5.installed(MoveMarking.TO_REMEMBER, 2),
     )
 
     val preview = store.previewUninstall("x")
@@ -191,11 +215,11 @@ class TestTreeStoreUninstall {
   fun reinstallAfterUninstallStartsTheMovesFromScratch() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
     store.updateCardState(posB, CardStateFactory.new().copy(reps = 3))
     store.uninstall("x")
 
-    installed(database, store, "x", e4.installed(true, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.node(posB)!!.cardState.reps shouldBe 0
     database.isLive(e4) shouldBe true
@@ -215,8 +239,8 @@ class TestTreeStoreUninstall {
   fun uninstallLeavesTheOtherRepertoiresTagsAlone() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
-    installed(database, store, "y", e4.installed(true, 0))
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
+    installed(database, store, "y", e4.installed(MoveMarking.TO_REMEMBER, 0))
 
     store.uninstall("x")
 
@@ -228,9 +252,15 @@ class TestTreeStoreUninstall {
   fun anUpdateDeletesTheMovesTheNewVersionDropped() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
 
-    store.install("x", listOf(e4.installed(true, 0)))
+    store.install("x", listOf(e4.installed(MoveMarking.TO_REMEMBER, 0)))
 
     database.isLive(e4) shouldBe true
     database.isLive(e5) shouldBe false
@@ -242,21 +272,41 @@ class TestTreeStoreUninstall {
   fun anUpdateGivesKeptMovesTheNewMarkingUnlessTheUserMarkedThem() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    store.addMove(start, "d4", posA, isGood = true, fromDepth = 0)
-    installed(database, store, "x", e4.installed(true, 0), d4.installed(true, 0))
+    store.addMove(start, "d4", posA, marking = MoveMarking.TO_REMEMBER, fromDepth = 0)
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      d4.installed(MoveMarking.TO_REMEMBER, 0),
+    )
 
-    store.install("x", listOf(e4.installed(false, 0), d4.installed(false, 0)))
+    store.install(
+      "x",
+      listOf(e4.installed(MoveMarking.TO_COUNTER, 0), d4.installed(MoveMarking.TO_COUNTER, 0)),
+    )
 
-    database.move(e4)!!.isGood shouldBe false
-    database.move(d4)!!.isGood shouldBe true
+    database.move(e4)!!.marking shouldBe MoveMarking.TO_COUNTER
+    database.move(d4)!!.marking shouldBe MoveMarking.TO_REMEMBER
   }
 
   @Test
   fun anUpdateKeepsAPositionTheNewVersionReachesThroughANewMove() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
-    val v2 = listOf(d4.installed(true, 0), nf3.installed(true, 1), e5.installed(true, 1))
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
+    val v2 =
+      listOf(
+        d4.installed(MoveMarking.TO_REMEMBER, 0),
+        nf3.installed(MoveMarking.TO_REMEMBER, 1),
+        e5.installed(MoveMarking.TO_REMEMBER, 1),
+      )
 
     val preview = store.previewInstall("x", v2.map { TaggedEdge(it.from, it.to, it.move) })
     store.install("x", v2)
@@ -271,7 +321,8 @@ class TestTreeStoreUninstall {
   fun aSameVersionReinstallRestoresADeletedMoveAndDeletesNothing() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    val v1 = listOf(e4.installed(true, 0), e5.installed(true, 1))
+    val v1 =
+      listOf(e4.installed(MoveMarking.TO_REMEMBER, 0), e5.installed(MoveMarking.TO_REMEMBER, 1))
     installed(database, store, "x", *v1.toTypedArray())
     store.deleteMove(posB, "e5")
 
@@ -288,11 +339,11 @@ class TestTreeStoreUninstall {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
     val tagStore = testRepertoireTagStore(database)
-    installed(database, store, "x", e4.installed(true, 0))
-    store.addMove(posB, "e5", posC, isGood = true, fromDepth = 1)
+    installed(database, store, "x", e4.installed(MoveMarking.TO_REMEMBER, 0))
+    store.addMove(posB, "e5", posC, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     tagStore.tag(posB, posC, "x")
 
-    store.install("x", listOf(e4.installed(true, 0)))
+    store.install("x", listOf(e4.installed(MoveMarking.TO_REMEMBER, 0)))
 
     tagStore.tagsFor(posB, posC) shouldBe setOf("x")
   }
@@ -301,7 +352,13 @@ class TestTreeStoreUninstall {
   fun uninstallTombstonesTheRegistryRowAfterReleasingTheHolds() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
     database.clearDirty(database.getOutbox())
 
     store.uninstall("x")
@@ -316,8 +373,14 @@ class TestTreeStoreUninstall {
   fun uninstallRemovesAManualHoldTheCascadeCutsOff() = runTest {
     val database = TestDatabases.empty()
     val store = testTreeStore(database)
-    installed(database, store, "x", e4.installed(true, 0), e5.installed(true, 1))
-    store.addMove(posB, "e5", posC, isGood = true, fromDepth = 1)
+    installed(
+      database,
+      store,
+      "x",
+      e4.installed(MoveMarking.TO_REMEMBER, 0),
+      e5.installed(MoveMarking.TO_REMEMBER, 1),
+    )
+    store.addMove(posB, "e5", posC, marking = MoveMarking.TO_REMEMBER, fromDepth = 1)
     database.clearDirty(database.getOutbox())
 
     store.uninstall("x")

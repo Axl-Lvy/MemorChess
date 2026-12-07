@@ -2,6 +2,7 @@ package proj.memorchess.axl.e2e
 
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
@@ -17,6 +18,7 @@ import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
+import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.InstalledMove
@@ -81,13 +83,7 @@ class TestMoveHoldersE2e {
         edges =
           outbox.mapNotNull {
             (it.key as? DirtyKey.EdgeKey)?.let { key ->
-              database
-                .getPositionIncludingDeleted(key.origin)
-                ?.previousAndNextMoves
-                ?.nextMoves
-                ?.values
-                ?.firstOrNull { move -> move.destination == key.destination }
-                ?.toEdgeSyncRow()
+              database.getHoldIncludingDeleted(key.origin, key.destination)?.toEdgeSyncRow()
             }
           },
         settings = emptyList(),
@@ -134,7 +130,7 @@ class TestMoveHoldersE2e {
         return
       }
       for (node in page.nodes) device.applier.applyNode(node)
-      for (edge in page.edges) device.applier.applyMove(edge)
+      for (edge in page.edges) device.applier.applyHold(edge)
       for (repertoire in page.repertoires) device.applier.applyRepertoire(repertoire)
       for (tag in page.tags) device.applier.applyTag(tag)
       ack = page.pageToken
@@ -158,24 +154,30 @@ class TestMoveHoldersE2e {
       deviceA.treeStore.install(
         "london",
         listOf(
-          InstalledMove(start, "e4", afterE4, isGood = true, fromDepth = 0),
-          InstalledMove(afterE4, "e5", afterE5, isGood = false, fromDepth = 1),
+          InstalledMove(start, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+          InstalledMove(afterE4, "e5", afterE5, marking = MoveMarking.TO_COUNTER, fromDepth = 1),
         ),
       )
       push(token, deviceA)
       pull(token, deviceB)
 
-      deviceB.move(start, "e4")!!.isGood shouldBe true
-      deviceB.move(start, "e4")!!.ownIsGood shouldBe null
-      deviceB.move(afterE4, "e5")!!.isGood shouldBe false
-      deviceB.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceB.move(start, "e4")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      deviceB.database.getHold(start, afterE4)?.marking shouldBe null
+      deviceB.move(afterE4, "e5")!!.marking shouldBe MoveMarking.TO_COUNTER
+      deviceB.database.getHold(afterE4, afterE5)?.marking shouldBe null
 
-      deviceB.treeStore.addMove(start, "e4", afterE4, isGood = true, fromDepth = 0)
+      deviceB.treeStore.addMove(
+        start,
+        "e4",
+        afterE4,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
-      deviceA.move(afterE4, "e5")!!.ownIsGood shouldBe null
+      deviceA.database.getHold(start, afterE4)?.marking shouldBe MoveMarking.TO_REMEMBER
+      deviceA.database.getHold(afterE4, afterE5)?.marking shouldBe null
     }
 
   @Test
@@ -193,8 +195,8 @@ class TestMoveHoldersE2e {
       deviceA.treeStore.install(
         "london",
         listOf(
-          InstalledMove(start, "e4", afterE4, isGood = true, fromDepth = 0),
-          InstalledMove(afterE4, "e5", afterE5, isGood = false, fromDepth = 1),
+          InstalledMove(start, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+          InstalledMove(afterE4, "e5", afterE5, marking = MoveMarking.TO_COUNTER, fromDepth = 1),
         ),
       )
       push(token, deviceA)
@@ -205,18 +207,18 @@ class TestMoveHoldersE2e {
 
       pull(token, deviceB, limit = 1)
 
-      deviceB.move(start, "e4")!!.isGood shouldBe true
-      deviceB.move(afterE4, "e5")!!.isGood shouldBe false
+      deviceB.move(start, "e4")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      deviceB.move(afterE4, "e5")!!.marking shouldBe MoveMarking.TO_COUNTER
     }
 
-  /** Registers and installs `london` (1.e4 good, 1...e5 bad) on [device]. */
+  /** Registers and installs `london` (1.e4 to remember, 1...e5 to counter) on [device]. */
   private suspend fun installLondon(device: Device, start: PositionKey) {
     device.tagStore.register("london", "London", color = null, installedVersion = 1)
     device.treeStore.install(
       "london",
       listOf(
-        InstalledMove(start, "e4", afterE4, isGood = true, fromDepth = 0),
-        InstalledMove(afterE4, "e5", afterE5, isGood = false, fromDepth = 1),
+        InstalledMove(start, "e4", afterE4, marking = MoveMarking.TO_REMEMBER, fromDepth = 0),
+        InstalledMove(afterE4, "e5", afterE5, marking = MoveMarking.TO_COUNTER, fromDepth = 1),
       ),
     )
   }
@@ -238,8 +240,8 @@ class TestMoveHoldersE2e {
       push(token, deviceA)
       pull(token, deviceB, limit = 1)
 
-      deviceB.move(start, "e4")!!.isDeleted shouldBe true
-      deviceB.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceB.move(start, "e4") shouldBe null
+      deviceB.move(afterE4, "e5") shouldBe null
       deviceB.database.getPosition(afterE4) shouldBe null
       deviceB.database.getPosition(afterE5) shouldBe null
       deviceB.database.getRepertoire("london") shouldBe null
@@ -259,17 +261,23 @@ class TestMoveHoldersE2e {
       pull(token, deviceB)
       val reviewed = deviceA.treeStore.node(afterE4)!!.cardState.copy(reps = 2)
       deviceA.treeStore.updateCardState(afterE4, reviewed)
-      deviceB.treeStore.addMove(start, "e4", afterE4, isGood = true, fromDepth = 0)
+      deviceB.treeStore.addMove(
+        start,
+        "e4",
+        afterE4,
+        marking = MoveMarking.TO_REMEMBER,
+        fromDepth = 0,
+      )
 
       deviceA.treeStore.uninstall("london")
       push(token, deviceA)
       push(token, deviceB)
       pull(token, deviceA)
 
-      deviceA.move(start, "e4")!!.isDeleted shouldBe false
-      deviceA.move(start, "e4")!!.ownIsGood shouldBe true
+      deviceA.move(start, "e4") shouldNotBe null
+      deviceA.database.getHold(start, afterE4)?.marking shouldBe MoveMarking.TO_REMEMBER
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
-      deviceA.move(afterE4, "e5")!!.isDeleted shouldBe true
+      deviceA.move(afterE4, "e5") shouldBe null
     }
 
   private companion object {
