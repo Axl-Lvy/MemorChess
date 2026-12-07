@@ -351,13 +351,11 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
     val gate = CompletableDeferred<Unit>()
     var loadCalls = 0
     val viewModel =
-      buildViewModel(
-        {
-          loadCalls++
-          gate.await()
-          CachedManifestResult.Fresh(manifest(london))
-        },
-      )
+      buildViewModel({
+        loadCalls++
+        gate.await()
+        CachedManifestResult.Fresh(manifest(london))
+      })
     testScheduler.advanceUntilIdle()
 
     viewModel.forceRefresh()
@@ -373,13 +371,11 @@ class TestRepertoireLibraryViewModel : TestWithKoin() {
     val gate = CompletableDeferred<Unit>()
     var loadCalls = 0
     val viewModel =
-      buildViewModel(
-        {
-          loadCalls++
-          gate.await()
-          CachedManifestResult.Fresh(manifest(london))
-        },
-      )
+      buildViewModel({
+        loadCalls++
+        gate.await()
+        CachedManifestResult.Fresh(manifest(london))
+      })
     testScheduler.advanceUntilIdle()
 
     viewModel.refresh()
