@@ -16,7 +16,6 @@ nav:
   - Database schemas: database.md
   - Training & scheduling: training.md
   - Sync: sync.md
-  - Chess engine: engine.md
   - CI: ci.md
   - Android releases: releases.md
   - In-app updates: in-app-updates.md

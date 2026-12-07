@@ -116,7 +116,7 @@ Every job restores the same `gradle-dependencies-v2-<hash>` cache entry. GitHub 
 
 The JVM tests do not resolve every artifact. The ktfmt classpath and the Android classpaths, for example, are not part of them. So `jvm-tests` runs `./gradlew resolveAllDependencies` before the tests, so that a failing test cannot leave a partial entry behind. This task resolves every resolvable configuration of every project and downloads its external artifacts. Without it, `format-check` and `android-tests` download those artifacts from Maven Central on every run. One `429 Too Many Requests` answer then fails the whole job, because Gradle disables the repository for the rest of the build.
 
-The task fails when one configuration does not resolve, so a `429` stops the job before it saves a partial entry. It does not cover the Node, Yarn and npm downloads of the wasm job. It covers the Stockfish files that the engine tests install from, because `stockfishTestFiles` is a Gradle configuration (see [Chess engine](engine.md#tests)). The task does not use the configuration cache. A pull request that changes a dependency version still needs the new artifacts from Maven Central, because the cache entry of master does not hold them yet. A red job with a `429` in its log is the signal for that case. Rerun the job.
+The task fails when one configuration does not resolve, so a `429` stops the job before it saves a partial entry. It does not cover the Node, Yarn and npm downloads of the wasm job. The task does not use the configuration cache. A pull request that changes a dependency version still needs the new artifacts from Maven Central, because the cache entry of master does not hold them yet. A red job with a `429` in its log is the signal for that case. Rerun the job.
 
 The `ios-tests` job runs on macOS and keeps its own cache. Only the nightly run writes it.
 
@@ -169,4 +169,5 @@ Renovate opens dependency pull requests before 6 am (Paris time) every Monday, a
 
 ## Known failures
 
+- A job can fail before any test runs with `Received status code 429 from server: Too Many Requests` from Maven Central. This happens when a pull request changes a dependency version that the Gradle cache does not hold yet (see [The Gradle cache](#the-gradle-cache)). Rerun the job.
 - `ios-tests` can fail when no macOS runner is free. If the log shows that no test ran, rerun the job.
