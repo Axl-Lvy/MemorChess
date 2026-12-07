@@ -30,8 +30,10 @@ import proj.memorchess.axl.server.RateLimitTiers
 import proj.memorchess.axl.server.auth.TEST_ISSUER
 import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
+import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.upstream.Upstream
 import proj.memorchess.axl.server.auth.upstream.UpstreamCode
+import proj.memorchess.axl.server.auth.upstream.UpstreamLogin
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
@@ -44,12 +46,15 @@ import proj.memorchess.axl.server.sync.SyncStore
 private class FakeUpstream(
   override val provider: UpstreamProvider,
   private val identity: UpstreamIdentity?,
+  private val sharedToken: SharedUpstreamToken? = null,
 ) : Upstream {
   override fun authorizationUrl(state: LoginId, verifier: UpstreamVerifier, callback: String) =
     "https://upstream.test/auth?state=${state.value}"
 
   override suspend fun identify(code: UpstreamCode, verifier: UpstreamVerifier, callback: String) =
-    identity
+    identity?.let {
+      UpstreamLogin(it, sharedToken)
+    }
 }
 
 class TestIssuerRoutes {
@@ -76,6 +81,7 @@ class TestIssuerRoutes {
 
   private fun withIssuer(
     upstreamIdentity: UpstreamIdentity? = identity,
+    sharedToken: SharedUpstreamToken? = null,
     oauthTier: RateLimitTier = roomy,
     block: suspend (HttpClient) -> Unit,
   ) = testApplication {
@@ -97,7 +103,8 @@ class TestIssuerRoutes {
             clock,
             upstreams =
               mapOf(
-                UpstreamProvider.GOOGLE to FakeUpstream(UpstreamProvider.GOOGLE, upstreamIdentity),
+                UpstreamProvider.GOOGLE to
+                  FakeUpstream(UpstreamProvider.GOOGLE, upstreamIdentity, sharedToken),
               ),
             keys = keys,
           ),
@@ -425,6 +432,30 @@ class TestIssuerRoutes {
 
       client.refresh("never-issued").status shouldBe HttpStatusCode.TooManyRequests
     }
+
+  @Test
+  fun `token answer hands over the shared upstream token once with its provider`() =
+    withIssuer(sharedToken = SharedUpstreamToken("upstream-secret")) { client ->
+      val code = client.signInRedirect().parameters["code"]!!
+
+      val tokens = client.exchange(code).json()
+      val refreshed = client.refresh(tokens.string("refresh_token")).json()
+
+      tokens.string("upstream_access_token") shouldBe "upstream-secret"
+      tokens.string("upstream_provider") shouldBe "google"
+      refreshed["upstream_access_token"] shouldBe null
+      refreshed["upstream_provider"] shouldBe null
+    }
+
+  @Test
+  fun `token answer has no upstream token when the upstream shares none`() = withIssuer { client ->
+    val code = client.signInRedirect().parameters["code"]!!
+
+    val tokens = client.exchange(code).json()
+
+    tokens["upstream_access_token"] shouldBe null
+    tokens["upstream_provider"] shouldBe null
+  }
 
   @Test
   fun `login page links the configured providers`() = withIssuer { client ->

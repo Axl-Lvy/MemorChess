@@ -38,7 +38,7 @@ internal class GoogleUpstream(
     code: UpstreamCode,
     verifier: UpstreamVerifier,
     callback: String,
-  ): UpstreamIdentity? = provider.attempt {
+  ): UpstreamLogin? = provider.attempt {
     val idToken =
       http
         .submitForm(
@@ -59,11 +59,13 @@ internal class GoogleUpstream(
     val claims = JWT.decode(idToken)
     val email = claims.getClaim("email").asString()?.let(Email::parse)
     val verified = claims.getClaim("email_verified").asBoolean() == true
-    UpstreamIdentity(
-      provider,
-      UpstreamUserId(claims.subject ?: return@attempt null),
-      email?.let { if (verified) UpstreamEmail.Verified(it) else UpstreamEmail.Unverified(it) },
-      claims.getClaim("name").asString(),
+    UpstreamLogin(
+      UpstreamIdentity(
+        provider,
+        UpstreamUserId(claims.subject ?: return@attempt null),
+        email?.let { if (verified) UpstreamEmail.Verified(it) else UpstreamEmail.Unverified(it) },
+        claims.getClaim("name").asString(),
+      ),
     )
   }
 }

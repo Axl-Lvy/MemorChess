@@ -57,6 +57,8 @@ CREATE TABLE oauth_authorization_code (
   code_challenge text NOT NULL,
   user_id uuid NOT NULL REFERENCES app_user(id),
   provider text NOT NULL,
+  -- An upstream access token handed to the app once, with the tokens. Deleted with the code.
+  shared_upstream_token text,
   created_at timestamptz NOT NULL
 );
 

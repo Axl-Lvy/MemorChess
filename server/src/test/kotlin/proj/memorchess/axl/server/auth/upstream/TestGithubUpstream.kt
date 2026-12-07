@@ -64,7 +64,7 @@ class TestGithubUpstream {
         """,
       )
 
-    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity shouldBe
       UpstreamIdentity(
@@ -85,7 +85,7 @@ class TestGithubUpstream {
         """,
       )
 
-    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.email shouldBe UpstreamEmail.Verified(Email.parse("other@x.org")!!)
   }
@@ -94,17 +94,21 @@ class TestGithubUpstream {
   fun `no verified email gives a null email`() = runTest {
     val http = withEmails("""[{"email":"primary@x.org","primary":true,"verified":false}]""")
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback)!!.email shouldBe null
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity!!.email shouldBe null
   }
 
   @Test
   fun `no email at all gives a null email`() = runTest {
-    upstream(withEmails("[]")).identify(UpstreamCode("c"), verifier, callback)!!.email shouldBe null
+    upstream(withEmails("[]"))
+      .identify(UpstreamCode("c"), verifier, callback)
+      ?.identity!!
+      .email shouldBe null
   }
 
   @Test
   fun `numeric id becomes the upstream id string`() = runTest {
-    val identity = upstream(withEmails("[]")).identify(UpstreamCode("c"), verifier, callback)
+    val identity =
+      upstream(withEmails("[]")).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.upstreamId shouldBe UpstreamUserId("583231")
   }
@@ -113,7 +117,7 @@ class TestGithubUpstream {
   fun `token request sends the client secret and the verifier and asks for json`() = runTest {
     val http = withEmails("[]")
 
-    upstream(http).identify(UpstreamCode("the-code"), verifier, callback)
+    upstream(http).identify(UpstreamCode("the-code"), verifier, callback)?.identity
 
     val form = http.formSentTo(tokenUrl)
     form["code"] shouldBe "the-code"
@@ -128,7 +132,7 @@ class TestGithubUpstream {
   fun `api calls send a user agent`() = runTest {
     val http = withEmails("[]")
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     http.requests.drop(1).forEach { it.headers[HttpHeaders.UserAgent] shouldBe "MemorChess" }
   }
@@ -140,7 +144,7 @@ class TestGithubUpstream {
         mapOf(tokenUrl to ok("""{"error":"bad_verification_code","error_description":"x"}""")),
       )
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback) shouldBe null
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity shouldBe null
   }
 
   @Test

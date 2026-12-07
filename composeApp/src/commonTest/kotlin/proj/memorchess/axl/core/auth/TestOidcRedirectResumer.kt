@@ -130,6 +130,7 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
@@ -142,6 +143,35 @@ class TestOidcRedirectResumer {
   }
 
   @Test
+  fun `a lichess redirect sign-in also signs in the explorer`() = runTest {
+    val idToken =
+      "eyJhbGciOiJub25lIn0." + "eyJzdWIiOiJ1c2VyLTEiLCJuYW1lIjoiTWFnbnVzRmFuIn0." + "sig"
+    val engine = MockEngine { _ ->
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok","expires_in":3600,"id_token":"$idToken","upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val explorer = OAuthTokenStore(TestSettings())
+
+    exchangeOidcRedirectCode(
+      oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
+      tokenStore = OidcTokenStore(TestSettings()),
+      explorerTokenStore = explorer,
+      clientId = "client-1",
+      redirectUri = "https://app.example/sync-oauth-callback",
+      exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
+      onSignedIn = {},
+    )
+
+    explorer.account.value shouldBe LichessAccount(LichessToken("lio_abc"), "MagnusFan")
+  }
+
+  @Test
   fun rejectedExchangeDoesNotCallOnSignedIn() = runTest {
     val engine = MockEngine { _ -> respond(content = "", status = HttpStatusCode.BadRequest) }
     val tokenStore = OidcTokenStore(TestSettings())
@@ -150,6 +180,7 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),
@@ -171,6 +202,7 @@ class TestOidcRedirectResumer {
     exchangeOidcRedirectCode(
       oidcClient = OidcClient(httpClient(engine), issuer = "https://issuer.example"),
       tokenStore = tokenStore,
+      explorerTokenStore = OAuthTokenStore(TestSettings()),
       clientId = "client-1",
       redirectUri = "https://app.example/sync-oauth-callback",
       exchange = PendingExchange(code = "abc", codeVerifier = "v1"),

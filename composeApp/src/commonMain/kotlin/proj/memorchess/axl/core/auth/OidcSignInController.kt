@@ -15,7 +15,10 @@ import memorchess.composeapp.generated.resources.sync_sign_in_failed
 import memorchess.composeapp.generated.resources.sync_state_mismatch
 import org.jetbrains.compose.resources.StringResource
 
-/** Runs the OIDC sign in and transparently refreshes the access token. */
+/**
+ * Runs the OIDC sign in and transparently refreshes the access token. A Lichess sign in also signs
+ * the opening explorer in, through [explorerTokenStore].
+ */
 class OidcSignInController(
   private val launch:
     suspend (
@@ -25,6 +28,7 @@ class OidcSignInController(
     ) -> OAuthLaunchResult,
   private val oidcClient: OidcClient,
   private val tokenStore: OidcTokenStore,
+  private val explorerTokenStore: OAuthTokenStore,
   private val redirectUri: String,
   private val clientId: String = SYNC_CLIENT_ID,
   private val now: () -> Instant = { Clock.System.now() },
@@ -37,12 +41,14 @@ class OidcSignInController(
     launcher: OAuthLauncher,
     oidcClient: OidcClient,
     tokenStore: OidcTokenStore,
+    explorerTokenStore: OAuthTokenStore,
     redirectUri: String,
     clientId: String = SYNC_CLIENT_ID,
   ) : this(
     launch = { url, redirect, state -> launcher.launch(url, redirect, state) },
     oidcClient = oidcClient,
     tokenStore = tokenStore,
+    explorerTokenStore = explorerTokenStore,
     redirectUri = redirectUri,
     clientId = clientId,
   )
@@ -73,6 +79,7 @@ class OidcSignInController(
     return when (exchange) {
       is OidcTokenExchangeResult.Ok -> {
         persist(exchange)
+        exchange.shareLichessSignIn(explorerTokenStore)
         SignInResult.Success
       }
       OidcTokenExchangeResult.Rejected ->

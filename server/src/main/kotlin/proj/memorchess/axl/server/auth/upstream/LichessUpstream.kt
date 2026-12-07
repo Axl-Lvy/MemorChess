@@ -29,7 +29,8 @@ private const val CLIENT_ID = "memorchess"
 
 /**
  * Sign-in through Lichess. Lichess makes accounts confirm their email, so the owner chose to treat
- * the email it returns as verified.
+ * the email it returns as verified. The access token is shared with the app, which uses it for the
+ * opening explorer.
  */
 internal class LichessUpstream(private val http: HttpClient) : Upstream {
 
@@ -45,7 +46,7 @@ internal class LichessUpstream(private val http: HttpClient) : Upstream {
     code: UpstreamCode,
     verifier: UpstreamVerifier,
     callback: String,
-  ): UpstreamIdentity? = provider.attempt {
+  ): UpstreamLogin? = provider.attempt {
     val token =
       http
         .submitForm(
@@ -61,11 +62,14 @@ internal class LichessUpstream(private val http: HttpClient) : Upstream {
         .decode(LichessToken.serializer())
         .accessToken
     val account = http.get(ACCOUNT_URL) { bearerAuth(token) }.decode(LichessAccount.serializer())
-    UpstreamIdentity(
-      provider,
-      UpstreamUserId(account.id),
-      email(token)?.let(UpstreamEmail::Verified),
-      account.username,
+    UpstreamLogin(
+      UpstreamIdentity(
+        provider,
+        UpstreamUserId(account.id),
+        email(token)?.let(UpstreamEmail::Verified),
+        account.username,
+      ),
+      SharedUpstreamToken(token),
     )
   }
 

@@ -12,6 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import proj.memorchess.axl.server.auth.UserId
+import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
@@ -69,6 +70,24 @@ class TestGrantStore {
 
     first shouldBe RedeemedCode(userId, UpstreamProvider.GITHUB)
     second shouldBe null
+  }
+
+  @Test
+  fun `code returns the shared upstream token it was issued with`() = runTest {
+    val userId = newUser()
+    val code =
+      store.issueCode(login, userId, UpstreamProvider.LICHESS, SharedUpstreamToken("lio_abc"))
+
+    val redeemed = store.redeemCode(code, client, redirect, verifier)
+
+    redeemed shouldBe RedeemedCode(userId, UpstreamProvider.LICHESS, SharedUpstreamToken("lio_abc"))
+  }
+
+  @Test
+  fun `code issued without a shared token redeems with none`() = runTest {
+    val code = codeFor(newUser())
+
+    store.redeemCode(code, client, redirect, verifier)?.sharedToken shouldBe null
   }
 
   @Test

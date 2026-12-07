@@ -29,6 +29,7 @@ import proj.memorchess.axl.core.auth.AccessToken
 import proj.memorchess.axl.core.auth.Account
 import proj.memorchess.axl.core.auth.AuthProvider
 import proj.memorchess.axl.core.auth.OAuthLaunchResult
+import proj.memorchess.axl.core.auth.OAuthTokenStore
 import proj.memorchess.axl.core.auth.OidcClient
 import proj.memorchess.axl.core.auth.OidcSignInController
 import proj.memorchess.axl.core.auth.OidcTokenStore
@@ -303,6 +304,7 @@ class TestAccountChangePush {
               issuer = "https://sync.example",
             ),
           tokenStore = tokenStore,
+          explorerTokenStore = OAuthTokenStore(TestSettings()),
           redirectUri = "app.memorchess://oauth",
           clientId = "memorchess-android",
           now = { now },

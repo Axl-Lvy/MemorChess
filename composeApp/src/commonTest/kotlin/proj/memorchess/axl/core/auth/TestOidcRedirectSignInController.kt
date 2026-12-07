@@ -38,6 +38,7 @@ class TestOidcRedirectSignInController {
       OidcSignInController(
         launch = { _, _, _ -> error("popup launch must never be called on wasmJs") },
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = OidcTokenStore(TestSettings()),
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",
@@ -79,6 +80,7 @@ class TestOidcRedirectSignInController {
       OidcSignInController(
         launch = { _, _, _ -> error("must not be called") },
         oidcClient = OidcClient(httpClient(), issuer = "https://issuer.example"),
+        explorerTokenStore = OAuthTokenStore(TestSettings()),
         tokenStore = tokenStore,
         redirectUri = "https://app.example/sync-oauth-callback",
         clientId = "client-1",

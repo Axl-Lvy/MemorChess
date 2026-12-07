@@ -68,6 +68,46 @@ class TestOidcClient {
   }
 
   @Test
+  fun `a lichess upstream token in the answer becomes the lichess token`() = runTest {
+    val engine = MockEngine { _ ->
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok","expires_in":3600,"upstream_access_token":"lio_abc","upstream_provider":"lichess"}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val client = OidcClient(jsonClient(engine), issuer = "https://issuer.example")
+
+    val result = client.exchangeCode("client-1", "app.memorchess://oauth", "code123", "verifier")
+
+    result.shouldBeInstanceOf<OidcTokenExchangeResult.Ok>()
+    result.lichessToken shouldBe LichessToken("lio_abc")
+  }
+
+  @Test
+  fun `an upstream token from another provider is ignored`() = runTest {
+    val engine = MockEngine { _ ->
+      respond(
+        content =
+          ByteReadChannel(
+            """{"access_token":"tok","expires_in":3600,"upstream_access_token":"other","upstream_provider":"google"}""",
+          ),
+        status = HttpStatusCode.OK,
+        headers = headersOf(HttpHeaders.ContentType, "application/json"),
+      )
+    }
+    val client = OidcClient(jsonClient(engine), issuer = "https://issuer.example")
+
+    val result = client.exchangeCode("client-1", "app.memorchess://oauth", "code123", "verifier")
+
+    result.shouldBeInstanceOf<OidcTokenExchangeResult.Ok>()
+    result.lichessToken shouldBe null
+  }
+
+  @Test
   fun successfulExchangeReturnsTokenSetAndAccount() = runTest {
     // A minimal unsigned-looking JWT: header.payload.signature, payload =
     // {"sub":"user-1","name":"Alice"}

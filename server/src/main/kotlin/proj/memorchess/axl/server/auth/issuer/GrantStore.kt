@@ -15,6 +15,7 @@ import kotlin.time.toKotlinInstant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import proj.memorchess.axl.server.auth.UserId
+import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.db.inTransaction
 
@@ -45,7 +46,11 @@ internal data class PendingLogin(
 internal data class ConsumedLogin(val login: PendingLogin, val upstreamVerifier: UpstreamVerifier)
 
 /** Whom a redeemed authorization code was issued for, and through which upstream. */
-internal data class RedeemedCode(val userId: UserId, val provider: UpstreamProvider)
+internal data class RedeemedCode(
+  val userId: UserId,
+  val provider: UpstreamProvider,
+  val sharedToken: SharedUpstreamToken? = null,
+)
 
 /** Outcome of [GrantStore.rotate]. */
 internal sealed interface RotateOutcome {
@@ -156,6 +161,7 @@ internal class GrantStore(
     login: PendingLogin,
     userId: UserId,
     provider: UpstreamProvider,
+    sharedToken: SharedUpstreamToken? = null,
   ): AuthorizationCode {
     val code = AuthorizationCode(newSecret())
     dataSource.inTransaction(ioDispatcher) { connection ->
@@ -163,8 +169,9 @@ internal class GrantStore(
         .prepareStatement(
           """
           INSERT INTO oauth_authorization_code
-            (code_hash, client_id, redirect_uri, code_challenge, user_id, provider, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+            (code_hash, client_id, redirect_uri, code_challenge, user_id, provider,
+             shared_upstream_token, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           """,
         )
         .use { statement ->
@@ -174,7 +181,8 @@ internal class GrantStore(
           statement.setString(4, login.codeChallenge.value)
           statement.setObject(5, UUID.fromString(userId.value))
           statement.setString(6, provider.wireName)
-          statement.setTimestamp(7, now())
+          statement.setString(7, sharedToken?.value)
+          statement.setTimestamp(8, now())
           statement.executeUpdate()
         }
     }
@@ -196,7 +204,8 @@ internal class GrantStore(
         .prepareStatement(
           """
           DELETE FROM oauth_authorization_code WHERE code_hash = ?
-          RETURNING client_id, redirect_uri, code_challenge, user_id, provider, created_at
+          RETURNING client_id, redirect_uri, code_challenge, user_id, provider, created_at,
+            shared_upstream_token
           """,
         )
         .use { statement ->
@@ -210,7 +219,7 @@ internal class GrantStore(
                 rows.instant(6) >= clock() - CODE_LIFETIME
             val provider = UpstreamProvider.fromWireName(rows.getString(5))
             if (!valid || provider == null) return@use null
-            RedeemedCode(rows.userId(4), provider)
+            RedeemedCode(rows.userId(4), provider, rows.getString(7)?.let(::SharedUpstreamToken))
           }
         }
     }

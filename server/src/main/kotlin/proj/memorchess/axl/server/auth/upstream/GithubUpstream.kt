@@ -47,7 +47,7 @@ internal class GithubUpstream(
     code: UpstreamCode,
     verifier: UpstreamVerifier,
     callback: String,
-  ): UpstreamIdentity? = provider.attempt {
+  ): UpstreamLogin? = provider.attempt {
     // GitHub answers a bad code with status 200 and an error body, hence the nullable token.
     val token =
       http
@@ -68,7 +68,9 @@ internal class GithubUpstream(
     val user = http.get(USER_URL) { api(token) }.decode(GithubUser.serializer())
     val emails =
       http.get(EMAILS_URL) { api(token) }.decode(ListSerializer(GithubEmail.serializer()))
-    UpstreamIdentity(provider, UpstreamUserId(user.id.toString()), emails.best(), user.login)
+    UpstreamLogin(
+      UpstreamIdentity(provider, UpstreamUserId(user.id.toString()), emails.best(), user.login),
+    )
   }
 
   private fun HttpRequestBuilder.api(token: String) {

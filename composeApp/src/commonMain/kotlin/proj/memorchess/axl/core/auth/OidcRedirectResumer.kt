@@ -44,12 +44,14 @@ internal fun decideOidcRedirectExchange(
 }
 
 /**
- * Exchanges the code for tokens, saves them, and calls [onSignedIn] on success. Logs failures; the
- * caller has already cleared the pending record either way.
+ * Exchanges the code for tokens, saves them, and calls [onSignedIn] on success. A Lichess sign in
+ * also signs the opening explorer in. Logs failures; the caller has already cleared the pending
+ * record either way.
  */
 internal suspend fun exchangeOidcRedirectCode(
   oidcClient: OidcClient,
   tokenStore: OidcTokenStore,
+  explorerTokenStore: OAuthTokenStore,
   clientId: String,
   redirectUri: String,
   exchange: PendingExchange,
@@ -67,6 +69,7 @@ internal suspend fun exchangeOidcRedirectCode(
         expiresAt = now() + result.expiresInSeconds.seconds,
         account = result.account,
       )
+      result.shareLichessSignIn(explorerTokenStore)
       onSignedIn()
     }
     OidcTokenExchangeResult.Rejected -> LOGGER.w { "Redirect code exchange rejected" }

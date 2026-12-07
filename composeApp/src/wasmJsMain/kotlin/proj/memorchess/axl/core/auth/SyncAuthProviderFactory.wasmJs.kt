@@ -9,6 +9,7 @@ import proj.memorchess.axl.core.config.getPlatformSpecificSettings
 internal actual fun getPlatformSpecificSyncAuthProvider(
   oidcClient: OidcClient,
   tokenStore: OidcTokenStore,
+  explorerTokenStore: OAuthTokenStore,
   launcher: OAuthLauncher,
   redirectUri: String,
   clientId: String,
@@ -19,6 +20,7 @@ internal actual fun getPlatformSpecificSyncAuthProvider(
         launch = { _, _, _ -> error("popup launch must never be called on wasmJs") },
         oidcClient = oidcClient,
         tokenStore = tokenStore,
+        explorerTokenStore = explorerTokenStore,
         redirectUri = redirectUri,
         clientId = clientId,
       ),

@@ -43,6 +43,22 @@ class TestLichessUpstream {
   }
 
   @Test
+  fun `identify shares the access token with the app`() = runTest {
+    val http =
+      FakeUpstreamHttp(
+        mapOf(
+          "https://lichess.org/api/token" to token,
+          "https://lichess.org/api/account" to account,
+          "https://lichess.org/api/account/email" to ok("""{"email":"magnus@example.org"}"""),
+        ),
+      )
+
+    val login = LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)
+
+    login?.sharedToken shouldBe SharedUpstreamToken("lio_abc")
+  }
+
+  @Test
   fun `identify maps id, username and a verified email`() = runTest {
     val http =
       FakeUpstreamHttp(
@@ -53,7 +69,8 @@ class TestLichessUpstream {
         ),
       )
 
-    val identity = LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)
+    val identity =
+      LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity shouldBe
       UpstreamIdentity(
@@ -74,7 +91,7 @@ class TestLichessUpstream {
         ),
       )
 
-    LichessUpstream(http.client).identify(UpstreamCode("the-code"), verifier, callback)
+    LichessUpstream(http.client).identify(UpstreamCode("the-code"), verifier, callback)?.identity
 
     val form = http.formSentTo("https://lichess.org/api/token")
     form["grant_type"] shouldBe "authorization_code"
@@ -96,7 +113,8 @@ class TestLichessUpstream {
         ),
       )
 
-    val identity = LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)
+    val identity =
+      LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.email shouldBe null
   }
@@ -112,7 +130,8 @@ class TestLichessUpstream {
         ),
       )
 
-    val identity = LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)
+    val identity =
+      LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.email shouldBe null
   }
@@ -127,13 +146,15 @@ class TestLichessUpstream {
         ),
       )
 
-    LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback) shouldBe null
+    LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)?.identity shouldBe
+      null
   }
 
   @Test
   fun `identify returns null when the account call fails`() = runTest {
     val http = FakeUpstreamHttp(mapOf("https://lichess.org/api/token" to token))
 
-    LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback) shouldBe null
+    LichessUpstream(http.client).identify(UpstreamCode("c"), verifier, callback)?.identity shouldBe
+      null
   }
 }

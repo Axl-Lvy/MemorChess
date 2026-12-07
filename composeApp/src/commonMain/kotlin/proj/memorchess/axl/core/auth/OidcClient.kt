@@ -71,6 +71,10 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
             refreshToken = payload.refreshToken?.let(::RefreshToken),
             expiresInSeconds = payload.expiresIn,
             account = payload.idToken?.let(::decodeIdToken),
+            lichessToken =
+              payload.upstreamAccessToken
+                ?.takeIf { payload.upstreamProvider == LICHESS_UPSTREAM }
+                ?.let(::LichessToken),
           )
         }
         response.status == HttpStatusCode.BadRequest -> {
@@ -93,13 +97,24 @@ class OidcClient(private val httpClient: HttpClient, private val issuer: String 
 
 /** Outcome of [OidcClient.exchangeCode] and [OidcClient.refresh]. */
 sealed class OidcTokenExchangeResult {
-  /** Exchange succeeded. [refreshToken] is `null` only if the request did not ask for one. */
+  /**
+   * Exchange succeeded. [refreshToken] is `null` only if the request did not ask for one.
+   * [lichessToken] is set only by a code exchange after a Lichess sign-in, for the opening
+   * explorer.
+   */
   data class Ok(
     val accessToken: AccessToken,
     val refreshToken: RefreshToken?,
     val expiresInSeconds: Long,
     val account: Account?,
-  ) : OidcTokenExchangeResult()
+    val lichessToken: LichessToken? = null,
+  ) : OidcTokenExchangeResult() {
+
+    /** Signs the opening explorer in with [lichessToken], when the issuer shared one. */
+    fun shareLichessSignIn(explorerTokenStore: OAuthTokenStore) {
+      lichessToken?.let { explorerTokenStore.save(it, username = account?.name) }
+    }
+  }
 
   /** The issuer rejected the request itself (HTTP 400, e.g. an invalid or expired grant). */
   data object Rejected : OidcTokenExchangeResult()
@@ -114,7 +129,12 @@ private data class OidcTokenResponse(
   @SerialName("refresh_token") val refreshToken: String? = null,
   @SerialName("expires_in") val expiresIn: Long,
   @SerialName("id_token") val idToken: String? = null,
+  @SerialName("upstream_access_token") val upstreamAccessToken: String? = null,
+  @SerialName("upstream_provider") val upstreamProvider: String? = null,
 )
+
+/** The issuer's name for Lichess in `upstream_provider`. */
+private const val LICHESS_UPSTREAM = "lichess"
 
 @Serializable private data class IdTokenPayload(val sub: String, val name: String? = null)
 

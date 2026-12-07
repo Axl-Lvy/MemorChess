@@ -60,7 +60,7 @@ class TestGoogleUpstream {
   fun `identify maps sub, name and email_verified true to Verified`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to tokenAnswer(idToken(emailVerified = true))))
 
-    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity shouldBe
       UpstreamIdentity(
@@ -75,7 +75,7 @@ class TestGoogleUpstream {
   fun `email_verified false maps to Unverified`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to tokenAnswer(idToken(emailVerified = false))))
 
-    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.email shouldBe UpstreamEmail.Unverified(Email.parse("ann@gmail.com")!!)
   }
@@ -84,7 +84,7 @@ class TestGoogleUpstream {
   fun `missing email_verified maps to Unverified`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to tokenAnswer(idToken(emailVerified = null))))
 
-    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)
+    val identity = upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity
 
     identity!!.email shouldBe UpstreamEmail.Unverified(Email.parse("ann@gmail.com")!!)
   }
@@ -94,14 +94,14 @@ class TestGoogleUpstream {
     val http =
       FakeUpstreamHttp(mapOf(tokenUrl to tokenAnswer(idToken(emailVerified = true, email = null))))
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback)!!.email shouldBe null
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity!!.email shouldBe null
   }
 
   @Test
   fun `token request sends the client secret and the verifier`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to tokenAnswer(idToken(emailVerified = true))))
 
-    upstream(http).identify(UpstreamCode("the-code"), verifier, callback)
+    upstream(http).identify(UpstreamCode("the-code"), verifier, callback)?.identity
 
     val form = http.formSentTo(tokenUrl)
     form["grant_type"] shouldBe "authorization_code"
@@ -116,13 +116,13 @@ class TestGoogleUpstream {
   fun `identify returns null when the token call fails`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to FakeResponse(HttpStatusCode.BadRequest, "{}")))
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback) shouldBe null
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity shouldBe null
   }
 
   @Test
   fun `identify returns null when the answer has no id token`() = runTest {
     val http = FakeUpstreamHttp(mapOf(tokenUrl to ok("""{"access_token":"ya29"}""")))
 
-    upstream(http).identify(UpstreamCode("c"), verifier, callback) shouldBe null
+    upstream(http).identify(UpstreamCode("c"), verifier, callback)?.identity shouldBe null
   }
 }

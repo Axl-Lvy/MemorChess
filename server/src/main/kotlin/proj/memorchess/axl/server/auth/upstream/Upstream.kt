@@ -36,6 +36,21 @@ internal data class UpstreamCredentials(
 )
 
 /** An identity provider the issuer sends users to, with PKCE on its own leg. */
+/**
+ * An upstream access token that the issuer hands to the app once, so the app can call that upstream
+ * itself. [toString] is redacted.
+ */
+@JvmInline
+internal value class SharedUpstreamToken(val value: String) {
+  override fun toString(): String = "SharedUpstreamToken(redacted)"
+}
+
+/** Who signed in at an upstream, and the token it shares with the app, if any. */
+internal data class UpstreamLogin(
+  val identity: UpstreamIdentity,
+  val sharedToken: SharedUpstreamToken? = null,
+)
+
 internal interface Upstream {
 
   /** Which provider this is. */
@@ -49,7 +64,7 @@ internal interface Upstream {
     code: UpstreamCode,
     verifier: UpstreamVerifier,
     callback: String,
-  ): UpstreamIdentity?
+  ): UpstreamLogin?
 }
 
 /** The three upstreams of a production server. */

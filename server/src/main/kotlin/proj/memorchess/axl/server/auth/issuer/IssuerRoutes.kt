@@ -17,6 +17,8 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -28,6 +30,7 @@ import org.slf4j.LoggerFactory
 import proj.memorchess.axl.server.RATE_LIMIT_OAUTH
 import proj.memorchess.axl.server.ServerConfig
 import proj.memorchess.axl.server.auth.UserId
+import proj.memorchess.axl.server.auth.upstream.SharedUpstreamToken
 import proj.memorchess.axl.server.auth.upstream.Upstream
 import proj.memorchess.axl.server.auth.upstream.UpstreamCode
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
@@ -130,12 +133,12 @@ private suspend fun ApplicationCall.callback(deps: IssuerDependencies, base: Str
     logger.info("{} sign-in declined at the upstream", upstream.provider.wireName)
     return respondRedirect(back("error" to "access_denied"))
   }
-  val identity =
+  val upstreamLogin =
     params["code"]?.let {
       upstream.identify(UpstreamCode(it), consumed.upstreamVerifier, callbackOf(base, upstream))
     } ?: return respondRedirect(back("error" to "server_error"))
-  val userId = deps.users.resolve(identity)
-  val code = deps.grants.issueCode(login, userId, upstream.provider)
+  val userId = deps.users.resolve(upstreamLogin.identity)
+  val code = deps.grants.issueCode(login, userId, upstream.provider, upstreamLogin.sharedToken)
   logger.info("{} sign-in completed", upstream.provider.wireName)
   respondRedirect(back("code" to code.value))
 }
@@ -161,7 +164,14 @@ private suspend fun ApplicationCall.token(deps: IssuerDependencies) {
           CodeVerifier(verifier),
         ) ?: return tokenError("invalid_grant")
       val refresh = deps.grants.issueRefreshToken(redeemed.userId, clientId, redeemed.provider)
-      respondTokens(deps, redeemed.userId, redeemed.provider, clientId, refresh)
+      respondTokens(
+        deps,
+        redeemed.userId,
+        redeemed.provider,
+        clientId,
+        refresh,
+        redeemed.sharedToken,
+      )
     }
     "refresh_token" -> {
       val refreshToken = form["refresh_token"]
@@ -183,6 +193,7 @@ private suspend fun ApplicationCall.respondTokens(
   provider: UpstreamProvider,
   clientId: ClientId,
   refresh: IssuedRefreshToken,
+  sharedToken: SharedUpstreamToken? = null,
 ) {
   noStore()
   respond(
@@ -193,6 +204,8 @@ private suspend fun ApplicationCall.respondTokens(
       refreshToken = refresh.value,
       idToken =
         deps.signer.idToken(userId, clientId, deps.users.displayName(userId, provider)).value,
+      upstreamAccessToken = sharedToken?.value,
+      upstreamProvider = sharedToken?.let { provider.wireName },
     ),
   )
 }
@@ -240,6 +253,7 @@ private suspend fun ApplicationCall.respondJson(json: JsonObject) {
   respondText(json.toString(), ContentType.Application.Json)
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 private data class TokenResponse(
   @SerialName("access_token") val accessToken: String,
@@ -247,6 +261,13 @@ private data class TokenResponse(
   @SerialName("expires_in") val expiresIn: Long,
   @SerialName("refresh_token") val refreshToken: String,
   @SerialName("id_token") val idToken: String,
+  // Left out of the answer when absent, so only a sign-in that shares a token carries the fields.
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  @SerialName("upstream_access_token")
+  val upstreamAccessToken: String? = null,
+  @EncodeDefault(EncodeDefault.Mode.NEVER)
+  @SerialName("upstream_provider")
+  val upstreamProvider: String? = null,
 )
 
 @Serializable private data class TokenError(val error: String)
