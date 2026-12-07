@@ -117,6 +117,11 @@
   <string name="sync_oauth_failed">OAuth flow failed</string>
   <string name="sync_sign_in_failed">Sign in failed: %1$s</string>
   <string name="sync_link_unavailable">Could not start linking. Check your connection and try again.</string>
+  <string name="sync_linked_sign_ins">Linked sign-ins</string>
+  <string name="sync_link_another">Link another sign-in</string>
+  <string name="sync_linking">Linking…</string>
+  <string name="sync_link_failed">Linking failed: %1$s</string>
+  <string name="sync_provider_other">Other</string>
 
   <!-- Sync account section (Settings) -->
   <string name="sync_not_signed_in">Not signed in</string>

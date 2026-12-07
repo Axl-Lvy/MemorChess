@@ -117,6 +117,11 @@
   <string name="sync_oauth_failed">Échec du flux OAuth</string>
   <string name="sync_sign_in_failed">Échec de la connexion : %1$s</string>
   <string name="sync_link_unavailable">Impossible de lancer la liaison. Vérifiez votre connexion et réessayez.</string>
+  <string name="sync_linked_sign_ins">Connexions liées</string>
+  <string name="sync_link_another">Lier une autre connexion</string>
+  <string name="sync_linking">Liaison…</string>
+  <string name="sync_link_failed">Échec de la liaison : %1$s</string>
+  <string name="sync_provider_other">Autre</string>
 
   <!-- Sync account section (Settings) -->
   <string name="sync_not_signed_in">Non connecté</string>

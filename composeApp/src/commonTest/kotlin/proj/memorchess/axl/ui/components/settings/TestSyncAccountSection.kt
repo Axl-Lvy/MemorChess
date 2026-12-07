@@ -4,10 +4,24 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import io.kotest.matchers.shouldBe
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import kotlin.test.Test
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import memorchess.composeapp.generated.resources.Res
+import memorchess.composeapp.generated.resources.sync_link_failed
 import proj.memorchess.axl.core.auth.Account
+import proj.memorchess.axl.core.auth.AccountLinkClient
+import proj.memorchess.axl.core.auth.AuthProvider
+import proj.memorchess.axl.core.auth.LinkedSignIn
+import proj.memorchess.axl.core.auth.SignInProvider
+import proj.memorchess.axl.core.auth.SignInResult
+import proj.memorchess.axl.core.auth.TokenResult
 import proj.memorchess.axl.core.sync.SyncJobStatus
 import proj.memorchess.axl.test_util.TestWithKoin
 import proj.memorchess.axl.ui.setTestContent
@@ -189,4 +203,118 @@ class TestSyncAccountSection : TestWithKoin() {
   @Test
   fun pausedQuotaExceededStatusRendersLine() =
     statusRendersLine(SyncJobStatus.PAUSED_QUOTA_EXCEEDED)
+
+  private val signIns =
+    listOf(
+      LinkedSignIn(SignInProvider.GOOGLE, "Ann"),
+      LinkedSignIn(SignInProvider.LICHESS, "magnus"),
+    )
+
+  @Test
+  fun `the section lists each linked sign-in with its provider and name`() = runTestFromSetup {
+    setTestContent {
+      InitializeApp {
+        SyncAccountSectionContent(
+          account = Account(sub = "user-1", name = "Ann"),
+          pending = false,
+          lastError = null,
+          status = SyncJobStatus.IDLE,
+          onSignIn = {},
+          onSignOut = {},
+          signIns = signIns,
+        )
+      }
+    }
+
+    onNodeWithText("Linked sign-ins").assertIsDisplayed()
+    onNodeWithText("Google").assertIsDisplayed()
+    onNodeWithText("Lichess").assertIsDisplayed()
+    onNodeWithText("magnus").assertIsDisplayed()
+  }
+
+  @Test
+  fun `the link button calls linkSignIn`() = runTestFromSetup {
+    var links = 0
+    setTestContent {
+      InitializeApp {
+        SyncAccountSectionContent(
+          account = Account(sub = "user-1", name = "Ann"),
+          pending = false,
+          lastError = null,
+          status = SyncJobStatus.IDLE,
+          onSignIn = {},
+          onSignOut = {},
+          signIns = signIns,
+          onLinkSignIn = { links++ },
+        )
+      }
+    }
+
+    onNodeWithTag("sync_link_button").performClick()
+
+    links shouldBe 1
+  }
+
+  @Test
+  fun `the list and the button are hidden when signed out`() = runTestFromSetup {
+    setTestContent {
+      InitializeApp {
+        SyncAccountSectionContent(
+          account = null,
+          pending = false,
+          lastError = null,
+          status = SyncJobStatus.IDLE,
+          onSignIn = {},
+          onSignOut = {},
+          signIns = signIns,
+        )
+      }
+    }
+
+    onNodeWithTag("sync_link_button").assertDoesNotExist()
+    onNodeWithText("magnus").assertDoesNotExist()
+  }
+
+  @Test
+  fun `a failed link shows the error message`() = runTestFromSetup {
+    val authProvider = LinkFailingAuthProvider()
+    setTestContent {
+      InitializeApp {
+        SyncAccountSection(
+          authProvider = authProvider,
+          linkClient =
+            AccountLinkClient(
+              HttpClient(MockEngine { error("not used") }),
+              "https://issuer.example",
+            ),
+        )
+      }
+    }
+
+    onNodeWithTag("sync_link_button").performClick()
+    waitUntil { authProvider.links == 1 }
+    awaitIdle()
+
+    onNodeWithText("Linking failed: rejected").assertIsDisplayed()
+  }
+}
+
+/** Signed in, with no usable token, and every link failing as the issuer refused it. */
+private class LinkFailingAuthProvider : AuthProvider {
+  var links = 0
+
+  override val currentAccount: StateFlow<Account?> = MutableStateFlow(Account("user-1", "Ann"))
+
+  override suspend fun signIn(): SignInResult = error("not used")
+
+  override suspend fun linkSignIn(): SignInResult {
+    links++
+    return SignInResult.Failed(Res.string.sync_link_failed, "rejected")
+  }
+
+  override fun signOut() = error("not used")
+
+  override suspend fun accessToken(): TokenResult = TokenResult.SignedOut
+
+  override fun markAccessTokenRejected() = Unit
 }
