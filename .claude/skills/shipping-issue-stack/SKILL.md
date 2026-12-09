@@ -18,11 +18,9 @@ does not itself authorize orchestration.
 superpowers:test-driven-development (the implement step), workflow-authoring
 (script mechanics).
 
-**Token discipline matters here as much as correctness.** A full TDD
-implementer redo costs hundreds of thousands of tokens; the failure modes
-below are not theoretical — every one of them has actually happened and
-wasted a redo. Read "Resume-safety rules" before writing or editing a
-workflow script for this skill, not after something breaks.
+A full TDD implementer redo costs hundreds of thousands of tokens. Read
+"Resume-safety rules" before you write or edit a workflow script for this
+skill.
 
 ## When to use
 
@@ -52,11 +50,9 @@ user has said to run this process specifically.
 For **each** issue in scope, invoke superpowers:brainstorming to pin down the
 concrete plan: exact files, exact token/API/naming decisions, anything the
 issue text leaves open. Do this even when the issue already lists acceptance
-criteria — issues in this repo deliberately leave some judgment calls for the
-implementer (precedent: #277/#278 left the mono-font fate, the unknown-state
-palette token, and a corner-radius choice all open despite having acceptance
-criteria). The decided plan per issue becomes the spec-writer's brief in
-Phase 1.
+criteria: issues in this repo deliberately leave some judgment calls (such as
+a design token or a naming choice) open for the implementer. The decided plan
+per issue becomes the spec-writer's brief in Phase 1.
 
 Also confirm with the user, explicitly:
 
@@ -79,8 +75,7 @@ Also confirm with the user, explicitly:
     automatically as the branch below it merges. Give every issue its exact
     `baseRef` (the previous issue's branch name) **from the start** — never
     retrofit a chain by rebasing an already-implemented, already-pushed
-    branch onto another one after the fact (see "Never rebase a pushed
-    branch" below for why that specific move broke a real PR mid-session).
+    branch onto another one after the fact (see "Never force-push" in Phase 2).
   Chaining costs wall-clock: issues in a chain implement and review
   sequentially, not in parallel, because each one's spec/implementation can
   only start once the branch it bases on is actually pushed. That is the
@@ -139,7 +134,8 @@ directory. Per issue, the pipeline is:
    implementation spec (files touched, exact changes, edge cases, test
    plan). Returns spec text.
 2. **Spec review, once** (`opus`): checks the spec against the issue's
-   acceptance criteria and repo conventions (CLAUDE.md, layer-map CLAUDE.mds).
+   acceptance criteria and repo conventions (CLAUDE.md and the path-scoped
+   rules in `.claude/rules/`).
    Findings → one fix pass on the spec text (not code). No loop, no
    re-review after the fix — write, review, fix, move on.
 3. **Implement** (`isolation: 'worktree'`): TDD from the approved spec. First
@@ -148,10 +144,8 @@ directory. Per issue, the pipeline is:
    stale ambient branch. **Before ever running `git add -A` or committing,
    run `git status --short` and read it** — a reused worktree can carry
    stray staged or modified files left uncommitted by an earlier agent in an
-   earlier run of this same workflow; blindly staging them has twice caused
-   real damage in production runs of this skill (once silently deleting 150
-   lines of regression tests for a bug that was later found to still be
-   broken; once nearly reintroducing an already-fixed bug). If `git status`
+   earlier run of this same workflow, and staging them blindly can delete
+   tests or reintroduce a fixed bug. If `git status`
    shows anything you didn't just edit yourself, diff it, decide whether it's
    safe on its own merits, and only then include or discard it — never fold
    it in by default. Commit, **push immediately** (`git push -u origin
@@ -169,9 +163,7 @@ mechanism for this whole pipeline: a workflow interruption (spend limit,
 container reclaim, a bad edit forcing a stop) can happen at any point, and
 with this rule the worst case is losing the one in-flight agent's uncommitted
 work — never a fully-implemented-but-unpushed branch sitting only in an
-ephemeral worktree. That happened three times before this rule existed; each
-time, recovering meant manually finding and pushing local branches by hand
-before doing anything else.
+ephemeral worktree.
 
 For an Independent batch, run all issues' pipelines concurrently
 (`parallel()`) — the main cost driver there is wall-clock, not machine
@@ -187,11 +179,10 @@ one afterward.
 
 ### Resume-safety rules
 
-These come from confirmed failures, not caution in the abstract — a resumed
-Workflow run's cache does **not** key purely on an agent() call's resolved
-(prompt, opts) *value*; it behaves like a positional replay across the
-recorded call sequence. Two concrete consequences, both observed to cost a
-full implementer redo:
+A resumed Workflow run's cache does not key purely on an agent() call's
+resolved (prompt, opts) value. It behaves like a positional replay across the
+recorded call sequence. Two consequences, each of which can cost a full
+implementer redo:
 
 - **Never edit a shared prompt-building function, or the code at its call
   site, once any of its `agent()` calls has completed in this run — even a
@@ -232,8 +223,8 @@ This phase does no git operations at all — it only opens PRs.
 One agent, per issue (or one agent for the whole batch — either is fine,
 there's no shared mutable git state left to serialize on):
 
-- Open the PR via the GitHub MCP `create_pull_request` tool (load via
-  `ToolSearch` first): `base` is `master` for the first issue in a chain (or
+- Open the PR via the GitHub MCP `create_pull_request` tool, or `gh pr
+  create` if the MCP tools do not resolve (see "GitHub access"): `base` is `master` for the first issue in a chain (or
   for any genuinely independent issue), or the previous issue's branch for
   every other issue in the chain.
 - `title`: the issue's Conventional Commits title. A `validate-pr-title` CI
@@ -261,18 +252,18 @@ decisions, so don't default to the cheapest model without thinking about
 it):
 
 - Poll the PR's check runs via the GitHub MCP `pull_request_read`
-  (`get_check_runs`) tool (sleep ~45s between polls, cap ~15 min) until
+  (`get_check_runs`) tool, or `gh pr checks` without MCP (sleep ~45s between polls, cap ~15 min) until
   every non-skipped check is pass/fail. Read the *latest* run for each check
   name — a check that failed on an old run and has since been superseded by
   a newer pass on the same PR is not live.
 - **Check SonarQube by reading the SonarCloud bot's own PR comment**
-  (`pull_request_read` → `get_comments`, filter for the
+  (`pull_request_read` → `get_comments`, or `gh pr view --json comments`
+  without MCP, filter for the
   `sonarqubecloud[bot]` author), not by querying the raw SonarQube/SonarCloud
   REST API directly. A direct API fetch (e.g. via a generic web-fetch tool)
   can be served from a cache keyed by URL for several minutes — querying it
-  right after pushing a fix has returned a stale pre-fix issue list at least
-  once in production use of this skill. The bot's PR comment is reposted
-  fresh on every analysis and is the reliable source. If a finding needs
+  right after pushing a fix can return a stale pre-fix issue list. The bot's
+  PR comment is reposted fresh on every analysis and is the reliable source. If a finding needs
   detail beyond the comment's summary/count, that's the point to fall back
   to the API — not as the first check.
 - **Every PR above the bottom of a chain must re-sync whenever the branch
@@ -291,7 +282,7 @@ it):
   stop at the first one that re-syncs cleanly if branches above it haven't
   caught up yet.
 - On any real CI failure, spawn a fixer with the concrete failure detail
-  (the actual check-run output or log, fetched via the MCP tools — never a
+  (the actual check-run output or log, fetched via the MCP tools or `gh` — never a
   vague "fix CI"). On a real Sonar finding, spawn a fixer with the actual
   rule/file/line/message from the bot's comment (or the API if more detail
   was needed). Loop back to monitoring after each fix, cap 3 rounds.
@@ -317,8 +308,7 @@ it):
   this repo's issues deliberately leave some calls open; brainstorm anyway.
 - Deciding the dependency shape (independent vs. chain) *after*
   implementation instead of before — retrofitting it means rebasing
-  already-pushed branches, which both forbids force-pushing and
-  (separately) has actually broken a PR mid-session.
+  already-pushed branches, which the no-force-push rule forbids.
 - Defaulting to a one-level fan-out (every dependent based on the same
   foundation branch) when the batch is not genuinely Independent — that
   produces PRs a human then has to manually rebase into a real stack after
@@ -326,13 +316,12 @@ it):
 - Editing a shared pipeline function (or restructuring the pipeline's control
   flow) after any issue in the batch has already completed a step — see
   "Resume-safety rules". This is the single most expensive mistake this
-  skill can make; it has cost a full implementer redo twice.
+  skill can make: it can cost a full implementer redo.
 - Hard-coding one GitHub access path into a prompt instead of detecting —
   `gh` doesn't work remotely, MCP GitHub tools may not be attached locally.
   Always try the MCP tools first, fall back to `gh` if they don't resolve.
-- `git add -A` in a reused worktree without reading `git status` first — has
-  silently swept in and committed a stray, unrelated, uncommitted change
-  from an earlier run twice, once masking a real unfixed bug.
+- `git add -A` in a reused worktree without reading `git status` first — it
+  can sweep in a stray, unrelated change left by an earlier run.
 - Checking Sonar via a raw API fetch instead of the bot's PR comment — the
   API response can be stale-cached right when you need a fresh answer most
   (immediately after pushing a fix).

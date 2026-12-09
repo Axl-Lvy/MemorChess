@@ -30,8 +30,7 @@ the web UI, so when creating via CLI you must fill the same fields by hand.
 <description of the bug and expected behavior — required>
 
 ### Steps to reproduce
-1. ...
-2. ...
+<numbered steps that reproduce the bug — required>
 
 ### Platform
 <Android | iOS | JVM desktop | WebAssembly (web) — required>

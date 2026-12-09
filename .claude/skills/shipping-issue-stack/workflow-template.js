@@ -139,19 +139,18 @@ push) works normally either way — only the GitHub API surface differs.
 `
 
 const REPO_RULES = `
-Repo conventions (read CLAUDE.md and any layer-map CLAUDE.md under the touched directory if unsure):
+Repo conventions (read CLAUDE.md and the .claude/rules/ files whose paths match the touched files if unsure):
 - ktfmt (Google style); run "./gradlew ktfmtFormat" before you're done.
 - KDoc on every public declaration and non-trivial @Composable, one or two lines, symmetric with neighbours, never restating the signature.
 - Kotlin style: prefer val, avoid !! and lateinit, sealed classes for state.
 - ui/** has no coverage safety net — think through every branch/state yourself.
 - Never force-push, never rebase/amend already-pushed commits.
 
-BEFORE EVER RUNNING "git add -A" OR COMMITTING: run "git status --short" and read it.
+Before you run "git add -A" or commit, run "git status --short" and read it.
 A reused worktree can carry stray staged or modified files an earlier agent left
-uncommitted in an earlier run of this same workflow. Blindly staging them has
-twice caused real damage in production use of this skill — once silently
-deleting real regression tests, once nearly reintroducing an already-fixed
-bug. If status shows anything you did not just edit yourself, diff it
+uncommitted in an earlier run of this same workflow. Staging them blindly can
+delete tests or reintroduce a fixed bug. If status shows anything you did not
+just edit yourself, diff it
 ("git diff" / "git diff --cached") and judge it on its own merits before
 including or discarding it. Never assume a reused worktree starts clean.
 `
@@ -228,7 +227,7 @@ Return the structured schema: worktreePath, branch, a summary, buildPassed, and 
 }
 
 function reviewerPrompt(issue, branch, worktreePath, baseRef, roundLabel) {
-  return `Review the ${roundLabel} draft of issue #${issue.number}'s implementation, as a skeptical senior reviewer who expects to find real problems.
+  return `Review the ${roundLabel} draft of issue #${issue.number}'s implementation. Report every real problem you find, with its severity. An empty list is a valid result.
 
 Work lives at ${worktreePath} on branch ${branch} (HEAD is detached there — expected, don't check it out).
 
@@ -347,7 +346,8 @@ ${sync}${GH_RULES}
    same PR, is not live. Cap at ~15 minutes; if still not final, return
    status "pending".
 2. For any real CI failure, get the actual failing output (job logs via the
-   MCP tools). Record {source: check name, detail: root cause}.
+   MCP tools, or gh run view --log-failed without MCP). Record {source: check
+   name, detail: root cause}.
 3. Once CI is pass/skip, check SonarQube by reading the SonarCloud bot's own
    PR comment (pull_request_read, method get_comments, author
    sonarqubecloud[bot]) — NOT a raw SonarQube/SonarCloud API fetch, which can
