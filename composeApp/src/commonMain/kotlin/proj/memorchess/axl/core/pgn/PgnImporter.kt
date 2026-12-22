@@ -1,10 +1,6 @@
 package proj.memorchess.axl.core.pgn
 
-import proj.memorchess.axl.core.data.MoveMarking
-import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
-import proj.memorchess.axl.core.engine.GameEngine
-import proj.memorchess.axl.core.engine.IllegalMoveException
 import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.graph.MoveInsertion
 import proj.memorchess.axl.core.graph.RepertoireTagStore
@@ -92,7 +88,7 @@ class PgnImporter(
   }
 
   /**
-   * Replays every variation of [games] and returns the distinct moves in discovery order.
+   * The moves of [games] as insertions. The last slice of [onProgress] is left to the caller.
    *
    * @throws PgnImportException on the first illegal move.
    */
@@ -100,79 +96,19 @@ class PgnImporter(
     games: List<PgnGame>,
     perspective: Player?,
     onProgress: (Float) -> Unit = {},
-  ): List<MoveInsertion> {
-    val plannedMoves = mutableListOf<MoveInsertion>()
-    val seenMoves = mutableSetOf<Pair<PositionKey, String>>()
-    val rootKey = GameEngine().toPositionKey()
-    if (games.isEmpty()) {
-      return plannedMoves
-    }
-    for ((gameIndex, game) in games.withIndex()) {
-      for (firstMove in game.moves) {
-        walk(rootKey, firstMove, gameIndex, emptyList(), perspective, plannedMoves, seenMoves)
+  ): List<MoveInsertion> =
+    PgnMovePlanner.plan(games, perspective) { replayed ->
+        onProgress(replayed.toFloat() / (games.size + 1))
       }
-      onProgress((gameIndex + 1).toFloat() / (games.size + 1))
-    }
-    return plannedMoves
-  }
-
-  /**
-   * Validates [moveNode] from [fromKey], records it, and recurses into its continuations. [path]
-   * holds the moves played before [moveNode], so its size is the depth of [moveNode].
-   */
-  private fun walk(
-    fromKey: PositionKey,
-    moveNode: PgnMoveNode,
-    gameIndex: Int,
-    path: List<String>,
-    perspective: Player?,
-    plannedMoves: MutableList<MoveInsertion>,
-    seenMoves: MutableSet<Pair<PositionKey, String>>,
-  ) {
-    val depth = path.size
-    val engine = GameEngine(fromKey)
-    val mover = engine.playerTurn
-    // The board's own spelling, so an over-disambiguated PGN move matches the stored one.
-    val san =
-      try {
-        engine.playSanMove(moveNode.san)
-      } catch (e: IllegalMoveException) {
-        throw illegalMove(path + moveNode.san, gameIndex, e)
-      } catch (e: IllegalArgumentException) {
-        // The chess library reports some illegal SAN moves this way.
-        throw illegalMove(path + moveNode.san, gameIndex, e)
-      }
-    val toKey = engine.toPositionKey()
-    if (seenMoves.add(fromKey to san)) {
-      plannedMoves +=
+      .map { (move, line) ->
         MoveInsertion(
-          from = fromKey,
-          move = san,
-          to = toKey,
-          marking =
-            if (perspective == null || mover == perspective) MoveMarking.TO_REMEMBER
-            else MoveMarking.TO_COUNTER,
-          fromDepth = depth,
+          from = move.from,
+          move = move.move,
+          to = move.to,
+          marking = move.marking,
+          fromDepth = line.size - 1,
         )
-    }
-    for (child in moveNode.children) {
-      walk(toKey, child, gameIndex, path + san, perspective, plannedMoves, seenMoves)
-    }
-  }
-
-  /** Builds the exception reported for an illegal move found during validation. */
-  private fun illegalMove(
-    line: List<String>,
-    gameIndex: Int,
-    cause: Throwable,
-  ): IllegalPgnMoveException =
-    IllegalPgnMoveException(
-      san = line.last(),
-      ply = line.size,
-      game = gameIndex + 1,
-      line = line,
-      cause = cause,
-    )
+      }
 }
 
 private fun Player.toRepertoireColor(): RepertoireColor =

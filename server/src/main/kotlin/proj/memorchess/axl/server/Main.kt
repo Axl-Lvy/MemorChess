@@ -17,6 +17,7 @@ import proj.memorchess.axl.server.auth.issuer.TokenSigner
 import proj.memorchess.axl.server.auth.link.AccountLinker
 import proj.memorchess.axl.server.auth.upstream.productionUpstreams
 import proj.memorchess.axl.server.auth.users.UserStore
+import proj.memorchess.axl.server.coach.CoachKeyStore
 import proj.memorchess.axl.server.db.migrateSchema
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.routes.staticFrontendModule
@@ -57,7 +58,7 @@ fun main() {
       serverModules(
         config = config,
         jwkProvider = issuerKeys.jwkProvider(),
-        stores = ServerStores(syncStore, repertoireStore),
+        stores = ServerStores(syncStore, repertoireStore, CoachKeyStore(dataSource, clock = clock)),
         readiness = { dataSource.isReachable() },
         clock = clock,
         rateLimits = PRODUCTION_RATE_LIMITS,

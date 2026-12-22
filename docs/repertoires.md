@@ -23,7 +23,7 @@ A move exists while something holds it. A holder is one of these:
 - The player's manual hold: their own marking of the move, stored as its own row. Saving a line in the explorer creates it. `TreeStore` reads and writes it through `ManualHoldStore`.
 - An install tag, with the author's marking.
 
-The effective marking comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The manual hold's marking always wins. Without it, the move is to remember when at least one installed repertoire marks it to remember, and to counter otherwise.
+The effective marking comes from the holders, through [`effectiveMarking`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/graph/MoveHolders.kt). The manual hold's marking always wins. Without it, the move is to remember when at least one installed repertoire marks it to remember, and to counter otherwise.
 
 | Manual hold | Install tags | Effective marking |
 |---|---|---|

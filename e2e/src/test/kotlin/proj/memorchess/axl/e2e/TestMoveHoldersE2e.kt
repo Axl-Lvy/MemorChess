@@ -5,21 +5,35 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.test.Test
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
+import proj.memorchess.axl.core.coach.CoachAddLinesRequest
+import proj.memorchess.axl.core.coach.CoachAddLinesResponse
+import proj.memorchess.axl.core.coach.CoachAddMode
+import proj.memorchess.axl.core.coach.CoachAddOutcome
+import proj.memorchess.axl.core.coach.CoachKeyCreatedResponse
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.core.graph.NodeCache
@@ -278,6 +292,59 @@ class TestMoveHoldersE2e {
       deviceA.database.getHold(start, afterE4)?.marking shouldBe MoveMarking.TO_REMEMBER
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
       deviceA.move(afterE4, "e5") shouldBe null
+    }
+
+  /** Adds [pgn] to the account of [token] as an external coach does, with a fresh coach key. */
+  private suspend fun addAsCoach(token: AccessToken, pgn: String): CoachAddLinesResponse {
+    val key =
+      httpClient
+        .post("${server.baseUrl}/v1/me/coach-key") { bearerAuth(token.value) }
+        .body<CoachKeyCreatedResponse>()
+        .key
+    return httpClient
+      .post("${server.baseUrl}/v1/coach/lines") {
+        bearerAuth(key.value)
+        contentType(ContentType.Application.Json)
+        setBody(CoachAddLinesRequest("Coach", RepertoireColor.WHITE, pgn, CoachAddMode.SAVE))
+      }
+      .body()
+  }
+
+  @Test
+  fun `a line added by a coach reaches a device as cards to train`() =
+    runBlocking<Unit> {
+      val token = AccessToken(server.tokenFor(server.newUserId()))
+      val device = Device()
+      register(token, device)
+      pull(token, device)
+
+      addAsCoach(token, "1. e4 e5 2. Nc3").outcome shouldBe CoachAddOutcome.SAVED
+      pull(token, device, limit = 1)
+
+      device.move(PositionKey.START_POSITION, "e4")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      device.move(afterE4, "e5")!!.marking shouldBe MoveMarking.TO_COUNTER
+      device.move(afterE5, "Nc3")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      val dayEnd = Clock.System.now() + 1.days
+      device.database.nextDueNewCard(dayEnd, "coach") shouldNotBe null
+      device.database.getSchedulingCounts(dayEnd - 1.days, dayEnd).dueNew shouldBe 2
+    }
+
+  @Test
+  fun `a line added by a coach keeps the reviews of a device that was offline`() =
+    runBlocking<Unit> {
+      val token = AccessToken(server.tokenFor(server.newUserId()))
+      val device = Device()
+      register(token, device)
+      installLondon(device, PositionKey.START_POSITION)
+      val start = device.treeStore.node(PositionKey.START_POSITION)!!.cardState
+      device.treeStore.updateCardState(PositionKey.START_POSITION, start.copy(reps = 4))
+
+      addAsCoach(token, "1. e4 e5 2. Nc3")
+      push(token, device)
+      pull(token, device)
+
+      device.database.getPosition(PositionKey.START_POSITION)!!.cardState.reps shouldBe 4
+      device.move(afterE5, "Nc3")!!.marking shouldBe MoveMarking.TO_REMEMBER
     }
 
   private companion object {
