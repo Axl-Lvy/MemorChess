@@ -23,17 +23,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import proj.memorchess.axl.core.auth.AccessToken
-import proj.memorchess.axl.core.coach.CoachAddLinesRequest
-import proj.memorchess.axl.core.coach.CoachAddLinesResponse
-import proj.memorchess.axl.core.coach.CoachAddMode
-import proj.memorchess.axl.core.coach.CoachAddOutcome
-import proj.memorchess.axl.core.coach.CoachKeyCreatedResponse
 import proj.memorchess.axl.core.data.DataMove
 import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.core.dataapi.AddLinesMode
+import proj.memorchess.axl.core.dataapi.AddLinesOutcome
+import proj.memorchess.axl.core.dataapi.AddLinesRequest
+import proj.memorchess.axl.core.dataapi.AddLinesResponse
+import proj.memorchess.axl.core.dataapi.ApiKeyCreatedResponse
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.core.graph.NodeCache
@@ -294,43 +294,43 @@ class TestMoveHoldersE2e {
       deviceA.move(afterE4, "e5") shouldBe null
     }
 
-  /** Adds [pgn] to the account of [token] as an external coach does, with a fresh coach key. */
-  private suspend fun addAsCoach(token: AccessToken, pgn: String): CoachAddLinesResponse {
+  /** Adds [pgn] to the account of [token] through the data API, with a fresh API key. */
+  private suspend fun addThroughApi(token: AccessToken, pgn: String): AddLinesResponse {
     val key =
       httpClient
-        .post("${server.baseUrl}/v1/me/coach-key") { bearerAuth(token.value) }
-        .body<CoachKeyCreatedResponse>()
+        .post("${server.baseUrl}/v1/me/api-key") { bearerAuth(token.value) }
+        .body<ApiKeyCreatedResponse>()
         .key
     return httpClient
-      .post("${server.baseUrl}/v1/coach/lines") {
+      .post("${server.baseUrl}/v1/data/lines") {
         bearerAuth(key.value)
         contentType(ContentType.Application.Json)
-        setBody(CoachAddLinesRequest("Coach", RepertoireColor.WHITE, pgn, CoachAddMode.SAVE))
+        setBody(AddLinesRequest("Vienna", RepertoireColor.WHITE, pgn, AddLinesMode.SAVE))
       }
       .body()
   }
 
   @Test
-  fun `a line added by a coach reaches a device as cards to train`() =
+  fun `a line added through the data API reaches a device as cards to train`() =
     runBlocking<Unit> {
       val token = AccessToken(server.tokenFor(server.newUserId()))
       val device = Device()
       register(token, device)
       pull(token, device)
 
-      addAsCoach(token, "1. e4 e5 2. Nc3").outcome shouldBe CoachAddOutcome.SAVED
+      addThroughApi(token, "1. e4 e5 2. Nc3").outcome shouldBe AddLinesOutcome.SAVED
       pull(token, device, limit = 1)
 
       device.move(PositionKey.START_POSITION, "e4")!!.marking shouldBe MoveMarking.TO_REMEMBER
       device.move(afterE4, "e5")!!.marking shouldBe MoveMarking.TO_COUNTER
       device.move(afterE5, "Nc3")!!.marking shouldBe MoveMarking.TO_REMEMBER
       val dayEnd = Clock.System.now() + 1.days
-      device.database.nextDueNewCard(dayEnd, "coach") shouldNotBe null
+      device.database.nextDueNewCard(dayEnd, "vienna") shouldNotBe null
       device.database.getSchedulingCounts(dayEnd - 1.days, dayEnd).dueNew shouldBe 2
     }
 
   @Test
-  fun `a line added by a coach keeps the reviews of a device that was offline`() =
+  fun `a line added through the data API keeps the reviews of a device that was offline`() =
     runBlocking<Unit> {
       val token = AccessToken(server.tokenFor(server.newUserId()))
       val device = Device()
@@ -339,7 +339,7 @@ class TestMoveHoldersE2e {
       val start = device.treeStore.node(PositionKey.START_POSITION)!!.cardState
       device.treeStore.updateCardState(PositionKey.START_POSITION, start.copy(reps = 4))
 
-      addAsCoach(token, "1. e4 e5 2. Nc3")
+      addThroughApi(token, "1. e4 e5 2. Nc3")
       push(token, device)
       pull(token, device)
 

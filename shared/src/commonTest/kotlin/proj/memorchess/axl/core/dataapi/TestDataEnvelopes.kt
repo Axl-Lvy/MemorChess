@@ -1,4 +1,4 @@
-package proj.memorchess.axl.core.coach
+package proj.memorchess.axl.core.dataapi
 
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
@@ -7,34 +7,34 @@ import kotlinx.serialization.json.jsonPrimitive
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.sync.SYNC_JSON
 
-class TestCoachEnvelopes {
+class TestDataEnvelopes {
 
   @Test
   fun aRequestThatDoesNotSayOtherwiseOnlyPreviewsAndRefusesConflicts() {
     val request =
-      SYNC_JSON.decodeFromString<CoachAddLinesRequest>(
+      SYNC_JSON.decodeFromString<AddLinesRequest>(
         """{"repertoire":"Vienna","side":"white","pgn":"1. e4"}""",
       )
 
     request shouldBe
-      CoachAddLinesRequest(
+      AddLinesRequest(
         "Vienna",
         RepertoireColor.WHITE,
         "1. e4",
-        CoachAddMode.PREVIEW,
-        CoachConflictPolicy.REFUSE,
+        AddLinesMode.PREVIEW,
+        LineConflictPolicy.REFUSE,
       )
   }
 
   @Test
   fun modesAndPoliciesTravelInLowerCase() {
     val request =
-      CoachAddLinesRequest(
+      AddLinesRequest(
         "Vienna",
         RepertoireColor.BLACK,
         "1. e4",
-        CoachAddMode.SAVE,
-        CoachConflictPolicy.KEEP_BOTH,
+        AddLinesMode.SAVE,
+        LineConflictPolicy.KEEP_BOTH,
       )
 
     val json = SYNC_JSON.parseToJsonElement(SYNC_JSON.encodeToString(request)).jsonObject
@@ -45,7 +45,7 @@ class TestCoachEnvelopes {
 
   @Test
   fun outcomesTravelInLowerCase() {
-    CoachAddOutcome.entries.map { SYNC_JSON.encodeToString(it) } shouldBe
+    AddLinesOutcome.entries.map { SYNC_JSON.encodeToString(it) } shouldBe
       listOf("\"preview\"", "\"saved\"", "\"refused\"")
   }
 }

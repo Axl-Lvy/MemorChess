@@ -1,4 +1,4 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -10,16 +10,16 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.coach.CoachAddLinesRequest
-import proj.memorchess.axl.core.coach.CoachAddLinesResponse
-import proj.memorchess.axl.core.coach.CoachAddMode
-import proj.memorchess.axl.core.coach.CoachAddOutcome
-import proj.memorchess.axl.core.coach.CoachConflict
-import proj.memorchess.axl.core.coach.CoachConflictPolicy
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
+import proj.memorchess.axl.core.dataapi.AddLinesMode
+import proj.memorchess.axl.core.dataapi.AddLinesOutcome
+import proj.memorchess.axl.core.dataapi.AddLinesRequest
+import proj.memorchess.axl.core.dataapi.AddLinesResponse
+import proj.memorchess.axl.core.dataapi.LineConflict
+import proj.memorchess.axl.core.dataapi.LineConflictPolicy
 import proj.memorchess.axl.core.sync.DevicePlatform
 import proj.memorchess.axl.core.sync.DeviceSeq
 import proj.memorchess.axl.core.sync.SyncPullResponse
@@ -38,7 +38,7 @@ class TestLineAddition {
 
   private suspend fun accountWith(rows: UserRows = rows()): UserId {
     val user = PostgresTestDb.newUserId()
-    store.registerDevice(user, PHONE, DevicePlatform.ANDROID, afterReset = false, COACH_NOW)
+    store.registerDevice(user, PHONE, DevicePlatform.ANDROID, afterReset = false, SAMPLE_NOW)
     push(user, rows)
     return user
   }
@@ -55,24 +55,24 @@ class TestLineAddition {
         rows.tags,
         device = PHONE,
       ),
-      COACH_NOW,
+      SAMPLE_NOW,
     )
   }
 
   private suspend fun pull(user: UserId, ack: String? = null): SyncPullResponse =
-    store.pull(user, PHONE, ack, 500, COACH_NOW)
+    store.pull(user, PHONE, ack, 500, SAMPLE_NOW)
 
   private suspend fun add(
     user: UserId,
     pgn: String,
     repertoire: String = "Vienna",
     side: RepertoireColor = RepertoireColor.WHITE,
-    mode: CoachAddMode = CoachAddMode.SAVE,
-    onConflict: CoachConflictPolicy = CoachConflictPolicy.REFUSE,
-    now: Instant = COACH_NOW,
+    mode: AddLinesMode = AddLinesMode.SAVE,
+    onConflict: LineConflictPolicy = LineConflictPolicy.REFUSE,
+    now: Instant = SAMPLE_NOW,
     into: SyncStore = store,
-  ): CoachAddLinesResponse {
-    val request = CoachAddLinesRequest(repertoire, side, pgn, mode, onConflict)
+  ): AddLinesResponse {
+    val request = AddLinesRequest(repertoire, side, pgn, mode, onConflict)
     return into.amend(user, LineAddition(request, now)::plan)
   }
 
@@ -89,8 +89,8 @@ class TestLineAddition {
     val response = add(user, "1. e4 e5 2. Nc3", repertoire = " My Vienna ")
 
     response shouldBe
-      CoachAddLinesResponse(
-        outcome = CoachAddOutcome.SAVED,
+      AddLinesResponse(
+        outcome = AddLinesOutcome.SAVED,
         repertoireId = "my-vienna",
         added = listOf("1. e4", "1. e4 e5", "1. e4 e5 2. Nc3"),
         promoted = emptyList(),
@@ -128,9 +128,9 @@ class TestLineAddition {
   fun `a preview reports the same and writes nothing`() = runTest {
     val user = accountWith()
 
-    val response = add(user, "1. e4 e5", mode = CoachAddMode.PREVIEW)
+    val response = add(user, "1. e4 e5", mode = AddLinesMode.PREVIEW)
 
-    response.outcome shouldBe CoachAddOutcome.PREVIEW
+    response.outcome shouldBe AddLinesOutcome.PREVIEW
     response.added shouldBe listOf("1. e4", "1. e4 e5")
     val stored = store.rowsOf(user)
     stored.nodes.shouldBeEmpty()
@@ -141,10 +141,10 @@ class TestLineAddition {
 
   @Test
   fun `the review state of a known position is untouched`() = runTest {
-    val reviewed = node(after("e4", "e5"), lastReview = COACH_NOW - 2.days, lapses = 3)
+    val reviewed = node(after("e4", "e5"), lastReview = SAMPLE_NOW - 2.days, lapses = 3)
     val user = accountWith(rows(nodes = listOf(reviewed)))
 
-    add(user, "1. e4 e5 2. Nc3", now = COACH_NOW + 1.days)
+    add(user, "1. e4 e5 2. Nc3", now = SAMPLE_NOW + 1.days)
 
     nodeAt(user, after("e4", "e5")) shouldBe reviewed
   }
@@ -152,7 +152,7 @@ class TestLineAddition {
   @Test
   fun `a review a device had not pushed yet replaces the new card`() = runTest {
     val user = accountWith()
-    val longAgo = COACH_NOW - 300.days
+    val longAgo = SAMPLE_NOW - 300.days
     val reviewed = node(after("e4", "e5"), lastReview = longAgo, updatedAt = longAgo)
 
     add(user, "1. e4 e5 2. Nc3")
@@ -167,7 +167,7 @@ class TestLineAddition {
     add(user, "1. e4 e5 2. Nc3")
     val before = store.rowsOf(user)
 
-    val response = add(user, "1. e4 e5 2. Nc3", now = COACH_NOW + 1.days)
+    val response = add(user, "1. e4 e5 2. Nc3", now = SAMPLE_NOW + 1.days)
 
     response.added.shouldBeEmpty()
     response.alreadyKnown shouldBe 3
@@ -180,7 +180,7 @@ class TestLineAddition {
 
   @Test
   fun `a deleted line comes back even when a fast clock stamped the deletion`() = runTest {
-    val fast = COACH_NOW + 4.minutes
+    val fast = SAMPLE_NOW + 4.minutes
     val user =
       accountWith(
         rows(
@@ -244,8 +244,8 @@ class TestLineAddition {
 
     val response = add(user, "1. e4 e5 2. Nc3")
 
-    response.outcome shouldBe CoachAddOutcome.REFUSED
-    response.conflicts shouldBe listOf(CoachConflict("1. e4", listOf("d4")))
+    response.outcome shouldBe AddLinesOutcome.REFUSED
+    response.conflicts shouldBe listOf(LineConflict("1. e4", listOf("d4")))
     val stored = store.rowsOf(user)
     stored.edges.map { it.move } shouldBe listOf("d4")
     stored.nodes.shouldBeEmpty()
@@ -256,10 +256,10 @@ class TestLineAddition {
   fun `another answer is stored beside the first one when both are wanted`() = runTest {
     val user = accountWith(rows(edges = listOf(hold("d4"))))
 
-    val response = add(user, "1. e4", onConflict = CoachConflictPolicy.KEEP_BOTH)
+    val response = add(user, "1. e4", onConflict = LineConflictPolicy.KEEP_BOTH)
 
-    response.outcome shouldBe CoachAddOutcome.SAVED
-    response.conflicts shouldBe listOf(CoachConflict("1. e4", listOf("d4")))
+    response.outcome shouldBe AddLinesOutcome.SAVED
+    response.conflicts shouldBe listOf(LineConflict("1. e4", listOf("d4")))
     store.rowsOf(user).edges.map { it.move to it.marking } shouldContainExactlyInAnyOrder
       listOf("d4" to MoveMarking.TO_REMEMBER, "e4" to MoveMarking.TO_REMEMBER)
   }
@@ -268,10 +268,10 @@ class TestLineAddition {
   fun `a preview reports conflicts without refusing`() = runTest {
     val user = accountWith(rows(edges = listOf(hold("d4"))))
 
-    val response = add(user, "1. e4", mode = CoachAddMode.PREVIEW)
+    val response = add(user, "1. e4", mode = AddLinesMode.PREVIEW)
 
-    response.outcome shouldBe CoachAddOutcome.PREVIEW
-    response.conflicts shouldBe listOf(CoachConflict("1. e4", listOf("d4")))
+    response.outcome shouldBe AddLinesOutcome.PREVIEW
+    response.conflicts shouldBe listOf(LineConflict("1. e4", listOf("d4")))
   }
 
   @Test
@@ -280,9 +280,9 @@ class TestLineAddition {
 
     val response = add(user, "1. e4 (1. d4)")
 
-    response.outcome shouldBe CoachAddOutcome.REFUSED
+    response.outcome shouldBe AddLinesOutcome.REFUSED
     response.conflicts shouldContainExactlyInAnyOrder
-      listOf(CoachConflict("1. e4", listOf("d4")), CoachConflict("1. d4", listOf("e4")))
+      listOf(LineConflict("1. e4", listOf("d4")), LineConflict("1. d4", listOf("e4")))
   }
 
   @Test
@@ -291,7 +291,7 @@ class TestLineAddition {
 
     val response = add(user, "1. e4 e5 (1... c5) 2. Nc3")
 
-    response.outcome shouldBe CoachAddOutcome.SAVED
+    response.outcome shouldBe AddLinesOutcome.SAVED
     response.conflicts.shouldBeEmpty()
   }
 
@@ -300,7 +300,7 @@ class TestLineAddition {
     val mixed = repertoire("vienna", color = null)
     val user = accountWith(rows(repertoires = listOf(mixed)))
 
-    add(user, "1. e4", now = COACH_NOW + 1.days)
+    add(user, "1. e4", now = SAMPLE_NOW + 1.days)
 
     store.rowsOf(user).repertoires shouldBe listOf(mixed)
     store.rowsOf(user).tags.single().repertoireId shouldBe "vienna"
@@ -340,9 +340,9 @@ class TestLineAddition {
   @Test
   fun `the PGN length is capped`() = runTest {
     val user = accountWith()
-    val longest = "1. e4".padEnd(MAX_COACH_PGN_LENGTH)
+    val longest = "1. e4".padEnd(MAX_ADDED_PGN_LENGTH)
 
-    add(user, longest).outcome shouldBe CoachAddOutcome.SAVED
+    add(user, longest).outcome shouldBe AddLinesOutcome.SAVED
     shouldThrow<InvalidLinesException> { add(user, "$longest ") }
   }
 
@@ -351,7 +351,7 @@ class TestLineAddition {
     val user = accountWith()
     val longest = "a".repeat(RepertoirePublishLimits.MAX_TITLE_LENGTH)
 
-    add(user, "1. e4", repertoire = longest).outcome shouldBe CoachAddOutcome.SAVED
+    add(user, "1. e4", repertoire = longest).outcome shouldBe AddLinesOutcome.SAVED
     shouldThrow<InvalidLinesException> { add(user, "1. e4", repertoire = "${longest}a") }
     shouldThrow<InvalidLinesException> { add(user, "1. e4", repertoire = "") }
     shouldThrow<InvalidLinesException> { add(user, "1. e4", repertoire = " ?! ") }
@@ -367,7 +367,7 @@ class TestLineAddition {
 
     store.rowsOf(user).nodes.shouldBeEmpty()
     store.rowsOf(user).edges.shouldBeEmpty()
-    add(user, "1. e4 e5", into = fits).outcome shouldBe CoachAddOutcome.SAVED
+    add(user, "1. e4 e5", into = fits).outcome shouldBe AddLinesOutcome.SAVED
   }
 
   @Test
@@ -400,9 +400,9 @@ class TestLineAddition {
   fun `a line can be added after an erase`() = runTest {
     val user = accountWith()
     add(user, "1. e4 e5")
-    store.erase(user, PHONE, DeviceSeq(2), COACH_NOW + 1.seconds)
+    store.erase(user, PHONE, DeviceSeq(2), SAMPLE_NOW + 1.seconds)
 
-    val response = add(user, "1. e4 e5", now = COACH_NOW + 2.seconds)
+    val response = add(user, "1. e4 e5", now = SAMPLE_NOW + 2.seconds)
 
     response.added shouldBe listOf("1. e4", "1. e4 e5")
     store.rowsOf(user).nodes.all { !it.isDeleted } shouldBe true

@@ -9,32 +9,32 @@ import io.ktor.server.auth.AuthenticationFailedCause
 import io.ktor.server.auth.authentication
 import io.ktor.server.auth.parseAuthorizationHeader
 import io.ktor.server.response.respond
-import proj.memorchess.axl.core.coach.CoachKey
+import proj.memorchess.axl.core.dataapi.ApiKey
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
-import proj.memorchess.axl.server.coach.CoachKeyStore
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 
-/** Name of the provider that accepts a coach key, and nothing else, as the bearer token. */
-internal const val COACH_AUTH: String = "coach-key"
+/** Name of the provider that accepts an API key, and nothing else, as the bearer token. */
+internal const val API_KEY_AUTH: String = "api-key"
 
-/** Installs authentication by coach key under [COACH_AUTH]. */
-internal fun Application.installCoachKeyAuth(
-  keys: CoachKeyStore,
+/** Installs authentication by API key under [API_KEY_AUTH]. */
+internal fun Application.installApiKeyAuth(
+  keys: ApiKeyStore,
   accountActive: suspend (UserId) -> Boolean,
 ) {
   authentication {
-    provider(COACH_AUTH) {
+    provider(API_KEY_AUTH) {
       authenticate { context ->
-        val owner = context.call.coachKey()?.let { keys.ownerOf(it) }?.takeIf { accountActive(it) }
+        val owner = context.call.apiKey()?.let { keys.ownerOf(it) }?.takeIf { accountActive(it) }
         if (owner != null) {
-          context.principal(COACH_AUTH, Caller(owner))
+          context.principal(API_KEY_AUTH, Caller(owner))
         } else {
-          context.challenge(COACH_AUTH, AuthenticationFailedCause.InvalidCredentials) {
+          context.challenge(API_KEY_AUTH, AuthenticationFailedCause.InvalidCredentials) {
             challenge,
             call ->
             call.respond(
               HttpStatusCode.Unauthorized,
-              ApiError(ApiErrorCode.UNAUTHORIZED, "a valid coach key is required"),
+              ApiError(ApiErrorCode.UNAUTHORIZED, "a valid API key is required"),
             )
             challenge.complete()
           }
@@ -44,8 +44,8 @@ internal fun Application.installCoachKeyAuth(
   }
 }
 
-private fun ApplicationCall.coachKey(): CoachKey? {
+private fun ApplicationCall.apiKey(): ApiKey? {
   val header = request.parseAuthorizationHeader() as? HttpAuthHeader.Single ?: return null
   if (!header.authScheme.equals(AuthScheme.Bearer, ignoreCase = true)) return null
-  return CoachKey.parseOrNull(header.blob)
+  return ApiKey.parseOrNull(header.blob)
 }

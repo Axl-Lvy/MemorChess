@@ -37,10 +37,10 @@ import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.auth.installJwtAuth
 import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
 import proj.memorchess.axl.server.auth.issuer.issuerModule
-import proj.memorchess.axl.server.coach.CoachKeyStore
-import proj.memorchess.axl.server.coach.InvalidLinesException
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
+import proj.memorchess.axl.server.dataapi.InvalidLinesException
 import proj.memorchess.axl.server.repertoire.RepertoireStore
-import proj.memorchess.axl.server.routes.coachModule
+import proj.memorchess.axl.server.routes.dataModule
 import proj.memorchess.axl.server.routes.repertoireModule
 import proj.memorchess.axl.server.routes.syncRoutes
 import proj.memorchess.axl.server.routes.versionRoute
@@ -136,7 +136,7 @@ internal fun Application.syncModule(
 
 /**
  * Mounts every module a deployment answers requests with: sync, the sign-in issuer, the repertoire
- * catalog, then the coach API.
+ * catalog, then the data API.
  *
  * @param clock Source of server time, substituted in tests that pin the skew boundary.
  * @param rateLimits The request budgets to enforce, substituted in tests that need to exhaust one.
@@ -153,14 +153,14 @@ internal fun Application.serverModules(
   syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits, issuer.users::isActive)
   issuerModule(config, issuer)
   repertoireModule(stores.repertoires, clock, rateLimits)
-  coachModule(stores.sync, stores.coachKeys, clock, rateLimits, issuer.users::isActive)
+  dataModule(stores.sync, stores.apiKeys, clock, rateLimits, issuer.users::isActive)
 }
 
-/** The stores behind the sync API, the repertoire catalog and the coach API. */
+/** The stores behind the sync API, the repertoire catalog and the data API. */
 internal class ServerStores(
   val sync: SyncStore,
   val repertoires: RepertoireStore,
-  val coachKeys: CoachKeyStore,
+  val apiKeys: ApiKeyStore,
 )
 
 /**

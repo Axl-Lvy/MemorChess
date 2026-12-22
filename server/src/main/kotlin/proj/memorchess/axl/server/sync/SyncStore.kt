@@ -1570,7 +1570,7 @@ private val PER_USER_TABLES =
 
 /** The other tables keyed by a user, deleted with the account. */
 private val USER_STATE_TABLES =
-  listOf("sync_device", "sync_gc_floor", "sync_erase_cutoff", "coach_key")
+  listOf("sync_device", "sync_gc_floor", "sync_erase_cutoff", "api_key")
 
 /** The per user tables an erase tombstones: everything but settings, which survive it. */
 private val ERASABLE_TABLES =

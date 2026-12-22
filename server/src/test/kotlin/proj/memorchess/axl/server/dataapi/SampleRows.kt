@@ -1,4 +1,4 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import kotlin.time.Instant
 import proj.memorchess.axl.core.data.MoveMarking
@@ -14,7 +14,7 @@ import proj.memorchess.axl.core.sync.RepertoireSyncRow
 import proj.memorchess.axl.server.sync.UserRows
 import proj.memorchess.axl.testpositions.TestPositions.after
 
-internal val COACH_NOW = Instant.fromEpochSeconds(1_700_000_000)
+internal val SAMPLE_NOW = Instant.fromEpochSeconds(1_700_000_000)
 
 internal val PHONE = DeviceId("11111111-1111-4111-8111-111111111111")
 
@@ -29,12 +29,12 @@ internal fun rows(
 internal fun node(
   position: PositionKey,
   lastReview: Instant? = null,
-  dueDate: Instant = COACH_NOW,
+  dueDate: Instant = SAMPLE_NOW,
   phase: String = if (lastReview == null) "NEW" else "REVIEW",
   lapses: Int = 0,
   difficulty: Double = 0.0,
   isDeleted: Boolean = false,
-  updatedAt: Instant = COACH_NOW,
+  updatedAt: Instant = SAMPLE_NOW,
 ) =
   NodeSyncRow(
     positionKey = position,
@@ -58,7 +58,7 @@ internal fun hold(
   vararg line: String,
   marking: MoveMarking = MoveMarking.TO_REMEMBER,
   isDeleted: Boolean = false,
-  updatedAt: Instant = COACH_NOW,
+  updatedAt: Instant = SAMPLE_NOW,
 ) =
   EdgeSyncRow(
     origin = after(*line.copyOf(line.size - 1).requireNoNulls()),
@@ -77,7 +77,7 @@ internal fun tag(
   vararg line: String,
   marking: TagMarking = TagMarking.MembershipOnly,
   isDeleted: Boolean = false,
-  updatedAt: Instant = COACH_NOW,
+  updatedAt: Instant = SAMPLE_NOW,
 ) =
   EdgeRepertoireTagSyncRow(
     origin = after(*line.copyOf(line.size - 1).requireNoNulls()),
@@ -96,7 +96,7 @@ internal fun repertoire(
   color: RepertoireColor? = RepertoireColor.WHITE,
   installedVersion: Int? = null,
   isDeleted: Boolean = false,
-  updatedAt: Instant = COACH_NOW,
+  updatedAt: Instant = SAMPLE_NOW,
 ) =
   RepertoireSyncRow(
     id = id,

@@ -241,7 +241,7 @@ Five tables hold sign-in state. `app_user` holds one row per account. Its `id` i
 
 Migration `V4__account_linking.sql` adds account linking. `app_user.merged_into` names the account that an account was merged into. A merged account owns no login, no synced row and no refresh token, and its tokens get 401. `oauth_link_ticket` holds single-use link tickets. `oauth_pending_login.link_user_id` names the account a sign-in links to. `oauth_pending_link` holds a link between the callback and the code redemption: the login, the receiving account, the account to merge if the login had one, and whether the player confirmed the merge. `oauth_authorization_code.pending_link_id` names the link that redeeming the code completes. [Sync](sync.md#account-linking) explains the flow.
 
-Migration `V5__coach_key.sql` adds `coach_key`, the personal key that opens the coach API for one account. It holds at most one row per account: the SHA-256 of the key and its creation time. [Sync](sync.md#coach-access) explains the API.
+Migration `V5__api_key.sql` adds `api_key`, the personal key that opens the data API for one account. It holds at most one row per account: the SHA-256 of the key and its creation time. [Sync](sync.md#data-api) explains the API.
 
 ## How the stores line up
 

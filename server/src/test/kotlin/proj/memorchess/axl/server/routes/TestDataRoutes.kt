@@ -17,16 +17,16 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.minutes
-import proj.memorchess.axl.core.coach.CoachAddLinesRequest
-import proj.memorchess.axl.core.coach.CoachAddLinesResponse
-import proj.memorchess.axl.core.coach.CoachAddMode
-import proj.memorchess.axl.core.coach.CoachAddOutcome
-import proj.memorchess.axl.core.coach.CoachKeyCreatedResponse
-import proj.memorchess.axl.core.coach.CoachKeyStatusResponse
-import proj.memorchess.axl.core.coach.CoachLinesResponse
-import proj.memorchess.axl.core.coach.CoachProgressResponse
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.core.dataapi.AddLinesMode
+import proj.memorchess.axl.core.dataapi.AddLinesOutcome
+import proj.memorchess.axl.core.dataapi.AddLinesRequest
+import proj.memorchess.axl.core.dataapi.AddLinesResponse
+import proj.memorchess.axl.core.dataapi.ApiKeyCreatedResponse
+import proj.memorchess.axl.core.dataapi.ApiKeyStatusResponse
+import proj.memorchess.axl.core.dataapi.LinesResponse
+import proj.memorchess.axl.core.dataapi.ProgressResponse
 import proj.memorchess.axl.core.sync.ApiError
 import proj.memorchess.axl.core.sync.ApiErrorCode
 import proj.memorchess.axl.core.sync.SYNC_JSON
@@ -37,11 +37,11 @@ import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
-import proj.memorchess.axl.server.coach.COACH_NOW
-import proj.memorchess.axl.server.coach.CoachKeyStore
-import proj.memorchess.axl.server.coach.hold
-import proj.memorchess.axl.server.coach.node
-import proj.memorchess.axl.server.coach.rows
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
+import proj.memorchess.axl.server.dataapi.SAMPLE_NOW
+import proj.memorchess.axl.server.dataapi.hold
+import proj.memorchess.axl.server.dataapi.node
+import proj.memorchess.axl.server.dataapi.rows
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.serverModules
@@ -49,8 +49,8 @@ import proj.memorchess.axl.server.sync.SyncStore
 import proj.memorchess.axl.testpositions.TestPositions.distinct
 import proj.memorchess.axl.testpositions.TestPositions.unused
 
-/** Drives the coach API through every module a deployment mounts. */
-class TestCoachRoutes {
+/** Drives the data API through every module a deployment mounts. */
+class TestDataRoutes {
 
   private val signingKey = TestSigningKey("kid-1")
   private val roomy = RateLimitTier(limit = 1_000, refillPeriod = 1.minutes)
@@ -69,12 +69,12 @@ class TestCoachRoutes {
           ServerStores(
             store,
             RepertoireStore(dataSource),
-            CoachKeyStore(dataSource, clock = { COACH_NOW }),
+            ApiKeyStore(dataSource, clock = { SAMPLE_NOW }),
           ),
         readiness = { true },
-        clock = { COACH_NOW },
+        clock = { SAMPLE_NOW },
         rateLimits = RateLimitTiers(roomy, roomy, roomy, roomy, roomy),
-        issuer = testIssuerDependencies(dataSource, config, { COACH_NOW }),
+        issuer = testIssuerDependencies(dataSource, config, { SAMPLE_NOW }),
       )
     }
     block(createClient {})
@@ -84,7 +84,7 @@ class TestCoachRoutes {
     SYNC_JSON.decodeFromString(bodyAsText())
 
   private suspend fun HttpClient.createKey(): String =
-    post(KEY_ROUTE) { bearerAuth(session) }.decoded<CoachKeyCreatedResponse>().key.value
+    post(KEY_ROUTE) { bearerAuth(session) }.decoded<ApiKeyCreatedResponse>().key.value
 
   private suspend fun HttpClient.read(route: String, bearer: String): HttpResponse =
     get(route) { bearerAuth(bearer) }
@@ -103,26 +103,26 @@ class TestCoachRoutes {
 
   @Test
   fun `the user creates and sees and revokes the key`() = withServer { client ->
-    client.read(KEY_ROUTE, session).decoded<CoachKeyStatusResponse>().createdAt shouldBe null
+    client.read(KEY_ROUTE, session).decoded<ApiKeyStatusResponse>().createdAt shouldBe null
 
     val created = client.post(KEY_ROUTE) { bearerAuth(session) }
 
     created.status shouldBe HttpStatusCode.Created
     created.headers[HttpHeaders.CacheControl] shouldBe "no-store"
-    client.read(KEY_ROUTE, session).decoded<CoachKeyStatusResponse>().createdAt shouldBe COACH_NOW
-    val key = created.decoded<CoachKeyCreatedResponse>().key.value
+    client.read(KEY_ROUTE, session).decoded<ApiKeyStatusResponse>().createdAt shouldBe SAMPLE_NOW
+    val key = created.decoded<ApiKeyCreatedResponse>().key.value
     client.read(PROGRESS_ROUTE, key).status shouldBe HttpStatusCode.OK
 
     client.delete(KEY_ROUTE) { bearerAuth(session) }.status shouldBe HttpStatusCode.NoContent
 
-    client.read(KEY_ROUTE, session).decoded<CoachKeyStatusResponse>().createdAt shouldBe null
+    client.read(KEY_ROUTE, session).decoded<ApiKeyStatusResponse>().createdAt shouldBe null
     client
       .read(PROGRESS_ROUTE, key)
       .shouldBeRefusedWith(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHORIZED)
   }
 
   @Test
-  fun `the coach routes refuse anything but a current key`() = withServer { client ->
+  fun `the data routes refuse anything but a current key`() = withServer { client ->
     val replaced = client.createKey()
     val current = client.createKey()
 
@@ -141,7 +141,7 @@ class TestCoachRoutes {
   }
 
   @Test
-  fun `a coach key opens no other route`() = withServer { client ->
+  fun `an API key opens no other route`() = withServer { client ->
     val key = client.createKey()
 
     client.read(KEY_ROUTE, key).status shouldBe HttpStatusCode.Unauthorized
@@ -163,7 +163,7 @@ class TestCoachRoutes {
 
     client.postLines(key, SAVE_E4).status shouldBe HttpStatusCode.OK
 
-    client.read(LINES_ROUTE, key).decoded<CoachLinesResponse>().untagged shouldBe emptyList()
+    client.read(LINES_ROUTE, key).decoded<LinesResponse>().untagged shouldBe emptyList()
     store.rowsOf(other).edges.map { it.move } shouldBe listOf("d4")
   }
 
@@ -174,11 +174,11 @@ class TestCoachRoutes {
     val answer = client.postLines(key, SAVE_E4)
 
     answer.status shouldBe HttpStatusCode.OK
-    answer.decoded<CoachAddLinesResponse>().outcome shouldBe CoachAddOutcome.SAVED
-    client.read(LINES_ROUTE, key).decoded<CoachLinesResponse>().repertoires.single().lines shouldBe
+    answer.decoded<AddLinesResponse>().outcome shouldBe AddLinesOutcome.SAVED
+    client.read(LINES_ROUTE, key).decoded<LinesResponse>().repertoires.single().lines shouldBe
       listOf("1. e4")
-    val progress = client.read(PROGRESS_ROUTE, key).decoded<CoachProgressResponse>()
-    progress.serverTime shouldBe COACH_NOW
+    val progress = client.read(PROGRESS_ROUTE, key).decoded<ProgressResponse>()
+    progress.serverTime shouldBe SAMPLE_NOW
     progress.cards.new shouldBe 1
   }
 
@@ -188,7 +188,7 @@ class TestCoachRoutes {
 
     val answer = client.postLines(key, """{"repertoire":"Vienna","side":"white","pgn":"1. e4"}""")
 
-    answer.decoded<CoachAddLinesResponse>().outcome shouldBe CoachAddOutcome.PREVIEW
+    answer.decoded<AddLinesResponse>().outcome shouldBe AddLinesOutcome.PREVIEW
     store.rowsOf(user).edges.isEmpty() shouldBe true
   }
 
@@ -214,36 +214,36 @@ class TestCoachRoutes {
     }
 
   @Test
-  fun `the weakest cards are limited`() = withServer { client ->
-    val positions = distinct(MAX_WEAKEST + 1)
+  fun `the hardest cards are limited`() = withServer { client ->
+    val positions = distinct(MAX_HARDEST + 1)
     store.amend(user) {
-      val nodes = positions.map { node(it, lastReview = COACH_NOW) }
+      val nodes = positions.map { node(it, lastReview = SAMPLE_NOW) }
       rows(nodes = nodes, edges = answersTo(positions)) to Unit
     }
     val key = client.createKey()
 
-    suspend fun weakest(query: String) =
-      client.read(PROGRESS_ROUTE + query, key).decoded<CoachProgressResponse>().weakest.size
+    suspend fun hardest(query: String) =
+      client.read(PROGRESS_ROUTE + query, key).decoded<ProgressResponse>().hardest.size
 
-    weakest("") shouldBe 20
-    weakest("?limit=1") shouldBe 1
-    weakest("?limit=$MAX_WEAKEST") shouldBe MAX_WEAKEST
-    weakest("?limit=${MAX_WEAKEST + 1}") shouldBe MAX_WEAKEST
+    hardest("") shouldBe 20
+    hardest("?limit=1") shouldBe 1
+    hardest("?limit=$MAX_HARDEST") shouldBe MAX_HARDEST
+    hardest("?limit=${MAX_HARDEST + 1}") shouldBe MAX_HARDEST
     client.read("$PROGRESS_ROUTE?limit=0", key).status shouldBe HttpStatusCode.BadRequest
   }
 
   private companion object {
-    const val KEY_ROUTE = "/v1/me/coach-key"
-    const val PROGRESS_ROUTE = "/v1/coach/progress"
-    const val LINES_ROUTE = "/v1/coach/lines"
+    const val KEY_ROUTE = "/v1/me/api-key"
+    const val PROGRESS_ROUTE = "/v1/data/progress"
+    const val LINES_ROUTE = "/v1/data/lines"
 
     val SAVE_E4 =
       SYNC_JSON.encodeToString(
-        CoachAddLinesRequest(
+        AddLinesRequest(
           "Vienna",
           RepertoireColor.WHITE,
           "1. e4",
-          CoachAddMode.SAVE,
+          AddLinesMode.SAVE,
         ),
       )
   }

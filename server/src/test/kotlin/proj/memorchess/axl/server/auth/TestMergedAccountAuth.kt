@@ -25,7 +25,7 @@ import proj.memorchess.axl.server.auth.issuer.IssuerKeys
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
-import proj.memorchess.axl.server.coach.CoachKeyStore
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.repertoire.RepertoireStore
@@ -69,7 +69,7 @@ class TestMergedAccountAuth {
           ServerStores(
             SyncStore(PostgresTestDb.dataSource()),
             RepertoireStore(PostgresTestDb.dataSource()),
-            CoachKeyStore(PostgresTestDb.dataSource(), clock = clock),
+            ApiKeyStore(PostgresTestDb.dataSource(), clock = clock),
           ),
         readiness = { true },
         clock = clock,
@@ -102,13 +102,13 @@ class TestMergedAccountAuth {
   }
 
   @Test
-  fun `the coach key of a merged account gets 401`() = withServer { client ->
+  fun `the API key of a merged account gets 401`() = withServer { client ->
     val target = newUser()
     val source = newUser()
-    val key = CoachKeyStore(PostgresTestDb.dataSource(), clock = clock).create(source).key
+    val key = ApiKeyStore(PostgresTestDb.dataSource(), clock = clock).create(source).key
     suspend fun progress() =
       client
-        .get("/v1/coach/progress") {
+        .get("/v1/data/progress") {
           header(HttpHeaders.Authorization, "Bearer ${key.value}")
         }
         .status

@@ -27,7 +27,7 @@ internal class TestSchema {
         "oauth_pending_login",
         "oauth_authorization_code",
         "oauth_refresh_token",
-        "coach_key",
+        "api_key",
       )
   }
 

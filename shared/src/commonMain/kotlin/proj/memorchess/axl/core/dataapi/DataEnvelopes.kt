@@ -1,4 +1,4 @@
-package proj.memorchess.axl.core.coach
+package proj.memorchess.axl.core.dataapi
 
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
@@ -9,7 +9,7 @@ import proj.memorchess.axl.core.scheduling.CardPhase
 
 /** How many cards are in each phase, and how many reviewed ones are due. */
 @Serializable
-data class CoachCardCounts(
+data class CardCounts(
   val new: Int,
   val learning: Int,
   val review: Int,
@@ -19,11 +19,11 @@ data class CoachCardCounts(
 
 /** The cards of one repertoire. A card shared by two repertoires counts in both. */
 @Serializable
-data class CoachRepertoireProgress(
+data class RepertoireProgress(
   val id: String,
   val name: String,
   val color: RepertoireColor?,
-  val cards: CoachCardCounts,
+  val cards: CardCounts,
 )
 
 /**
@@ -34,7 +34,7 @@ data class CoachRepertoireProgress(
  * @property answers The moves to remember, any of which is a correct answer.
  */
 @Serializable
-data class CoachCard(
+data class ReviewedCard(
   val position: Fen,
   val line: String?,
   val answers: List<String>,
@@ -49,16 +49,16 @@ data class CoachCard(
 )
 
 /**
- * Body of `GET /v1/coach/progress`.
+ * Body of `GET /v1/data/progress`.
  *
- * @property weakest The reviewed cards with the most lapses, then the highest difficulty, first.
+ * @property hardest The reviewed cards with the most lapses, then the highest difficulty, first.
  */
 @Serializable
-data class CoachProgressResponse(
+data class ProgressResponse(
   val serverTime: Instant,
-  val cards: CoachCardCounts,
-  val repertoires: List<CoachRepertoireProgress>,
-  val weakest: List<CoachCard>,
+  val cards: CardCounts,
+  val repertoires: List<RepertoireProgress>,
+  val hardest: List<ReviewedCard>,
 )
 
 /**
@@ -68,7 +68,7 @@ data class CoachProgressResponse(
  * @property lines Numbered moves from the start. Together they cover every move of the repertoire.
  */
 @Serializable
-data class CoachRepertoireLines(
+data class RepertoireLines(
   val id: String,
   val name: String,
   val color: RepertoireColor?,
@@ -77,19 +77,19 @@ data class CoachRepertoireLines(
 )
 
 /**
- * Body of `GET /v1/coach/lines`.
+ * Body of `GET /v1/data/lines`.
  *
  * @property untagged Lines covering the moves that belong to no repertoire.
  */
 @Serializable
-data class CoachLinesResponse(
-  val repertoires: List<CoachRepertoireLines>,
+data class LinesResponse(
+  val repertoires: List<RepertoireLines>,
   val untagged: List<String>,
 )
 
 /** Whether a request to add lines writes them. */
 @Serializable
-enum class CoachAddMode {
+enum class AddLinesMode {
   /** Only report what [SAVE] would do. */
   @SerialName("preview") PREVIEW,
 
@@ -99,7 +99,7 @@ enum class CoachAddMode {
 
 /** What to do with a new move to remember where the user already answers with another one. */
 @Serializable
-enum class CoachConflictPolicy {
+enum class LineConflictPolicy {
   /** Report the conflict and store nothing. */
   @SerialName("refuse") REFUSE,
 
@@ -108,7 +108,7 @@ enum class CoachConflictPolicy {
 }
 
 /**
- * Body of `POST /v1/coach/lines`.
+ * Body of `POST /v1/data/lines`.
  *
  * @property repertoire Name of the repertoire the moves go to. It is created when it does not
  *   exist.
@@ -116,17 +116,17 @@ enum class CoachConflictPolicy {
  * @property pgn One or more games from the start position, variations included.
  */
 @Serializable
-data class CoachAddLinesRequest(
+data class AddLinesRequest(
   val repertoire: String,
   val side: RepertoireColor,
   val pgn: String,
-  val mode: CoachAddMode = CoachAddMode.PREVIEW,
-  val onConflict: CoachConflictPolicy = CoachConflictPolicy.REFUSE,
+  val mode: AddLinesMode = AddLinesMode.PREVIEW,
+  val onConflict: LineConflictPolicy = LineConflictPolicy.REFUSE,
 )
 
 /** What a request to add lines did. */
 @Serializable
-enum class CoachAddOutcome {
+enum class AddLinesOutcome {
   /** Nothing was written, because the request asked for a preview. */
   @SerialName("preview") PREVIEW,
 
@@ -143,21 +143,21 @@ enum class CoachAddOutcome {
  * @property line The numbered moves up to and including the new move.
  * @property otherAnswers The other moves to remember in the same position.
  */
-@Serializable data class CoachConflict(val line: String, val otherAnswers: List<String>)
+@Serializable data class LineConflict(val line: String, val otherAnswers: List<String>)
 
 /**
- * Body of the answer to `POST /v1/coach/lines`. Each line ends with the move it stands for.
+ * Body of the answer to `POST /v1/data/lines`. Each line ends with the move it stands for.
  *
  * @property added Moves the user did not hold.
  * @property promoted Moves the user held as moves to counter, now moves to remember.
  * @property alreadyKnown How many moves were already held and keep their marking.
  */
 @Serializable
-data class CoachAddLinesResponse(
-  val outcome: CoachAddOutcome,
+data class AddLinesResponse(
+  val outcome: AddLinesOutcome,
   val repertoireId: String,
   val added: List<String>,
   val promoted: List<String>,
   val alreadyKnown: Int,
-  val conflicts: List<CoachConflict>,
+  val conflicts: List<LineConflict>,
 )

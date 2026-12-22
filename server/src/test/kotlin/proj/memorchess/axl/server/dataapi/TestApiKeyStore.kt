@@ -1,4 +1,4 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -6,15 +6,15 @@ import kotlin.test.Test
 import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
-import proj.memorchess.axl.core.coach.CoachKey
+import proj.memorchess.axl.core.dataapi.ApiKey
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.sync.SyncStore
 
-class TestCoachKeyStore {
+class TestApiKeyStore {
 
-  private var now = COACH_NOW
-  private val keys = CoachKeyStore(PostgresTestDb.dataSource(), clock = { now })
+  private var now = SAMPLE_NOW
+  private val keys = ApiKeyStore(PostgresTestDb.dataSource(), clock = { now })
   private val sync = SyncStore(PostgresTestDb.dataSource())
 
   @Test
@@ -24,23 +24,23 @@ class TestCoachKeyStore {
 
     val created = keys.create(user)
 
-    CoachKey.parseOrNull(created.key.value) shouldBe created.key
+    ApiKey.parseOrNull(created.key.value) shouldBe created.key
     keys.ownerOf(created.key) shouldBe user
-    keys.createdAt(user) shouldBe COACH_NOW
+    keys.createdAt(user) shouldBe SAMPLE_NOW
   }
 
   @Test
   fun `a new key replaces the previous one`() = runTest {
     val user = PostgresTestDb.newUserId()
     val first = keys.create(user)
-    now = COACH_NOW + 1.days
+    now = SAMPLE_NOW + 1.days
 
     val second = keys.create(user)
 
     second.key shouldNotBe first.key
     keys.ownerOf(first.key) shouldBe null
     keys.ownerOf(second.key) shouldBe user
-    keys.createdAt(user) shouldBe COACH_NOW + 1.days
+    keys.createdAt(user) shouldBe SAMPLE_NOW + 1.days
   }
 
   @Test
@@ -65,7 +65,7 @@ class TestCoachKeyStore {
 
     val stored =
       PostgresTestDb.dataSource().inTransaction(Dispatchers.IO) { connection ->
-        connection.prepareStatement("SELECT key_hash FROM coach_key WHERE user_id = ?").use {
+        connection.prepareStatement("SELECT key_hash FROM api_key WHERE user_id = ?").use {
           it.setString(1, user.value)
           it.executeQuery().use { rows ->
             rows.next()

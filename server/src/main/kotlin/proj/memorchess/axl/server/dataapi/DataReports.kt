@@ -1,13 +1,13 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import kotlin.time.Instant
-import proj.memorchess.axl.core.coach.CoachCard
-import proj.memorchess.axl.core.coach.CoachCardCounts
-import proj.memorchess.axl.core.coach.CoachLinesResponse
-import proj.memorchess.axl.core.coach.CoachProgressResponse
-import proj.memorchess.axl.core.coach.CoachRepertoireLines
-import proj.memorchess.axl.core.coach.CoachRepertoireProgress
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.dataapi.CardCounts
+import proj.memorchess.axl.core.dataapi.LinesResponse
+import proj.memorchess.axl.core.dataapi.ProgressResponse
+import proj.memorchess.axl.core.dataapi.RepertoireLines
+import proj.memorchess.axl.core.dataapi.RepertoireProgress
+import proj.memorchess.axl.core.dataapi.ReviewedCard
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.pgn.formatMoveText
 import proj.memorchess.axl.core.scheduling.CardPhase
@@ -24,28 +24,28 @@ private class Card(
   val phase: CardPhase = CardPhase.entries.firstOrNull { it.name == node.phase } ?: CardPhase.NEW
 }
 
-/** How the training of these rows stands at [now], with the [weakestLimit] weakest cards. */
-internal fun UserRows.progress(now: Instant, weakestLimit: Int): CoachProgressResponse {
+/** How the training of these rows stands at [now], with the [hardestLimit] hardest cards. */
+internal fun UserRows.progress(now: Instant, hardestLimit: Int): ProgressResponse {
   val graph = StoredGraph(this)
   val cards = nodes.filter { !it.isDeleted }.mapNotNull { graph.cardOf(it) }
-  return CoachProgressResponse(
+  return ProgressResponse(
     serverTime = now,
     cards = cards.counts(now),
     repertoires =
       liveRepertoires().map { repertoire ->
-        CoachRepertoireProgress(
+        RepertoireProgress(
           id = repertoire.id,
           name = repertoire.name,
           color = repertoire.color,
           cards = cards.filter { repertoire.id in it.inRepertoires }.counts(now),
         )
       },
-    weakest = weakest(cards, weakestLimit).mapNotNull { it.toCoachCard(graph) },
+    hardest = hardest(cards, hardestLimit).mapNotNull { it.toReviewedCard(graph) },
   )
 }
 
 /** The lines these rows store, repertoire by repertoire. */
-internal fun UserRows.lines(): CoachLinesResponse {
+internal fun UserRows.lines(): LinesResponse {
   val graph = StoredGraph(this)
   val repertoires = liveRepertoires()
   val ids = repertoires.mapTo(HashSet()) { it.id }
@@ -55,10 +55,10 @@ internal fun UserRows.lines(): CoachLinesResponse {
     }
   fun linesOf(moves: Collection<StoredMove>) =
     graph.linesCovering(moves).map { it.toMoveText() }.sorted()
-  return CoachLinesResponse(
+  return LinesResponse(
     repertoires =
       repertoires.map { repertoire ->
-        CoachRepertoireLines(
+        RepertoireLines(
           id = repertoire.id,
           name = repertoire.name,
           color = repertoire.color,
@@ -84,9 +84,9 @@ private fun StoredGraph.cardOf(node: NodeSyncRow): Card? {
   return Card(node, answers, repertoires)
 }
 
-private fun List<Card>.counts(now: Instant): CoachCardCounts {
+private fun List<Card>.counts(now: Instant): CardCounts {
   val byPhase = groupingBy { it.phase }.eachCount()
-  return CoachCardCounts(
+  return CardCounts(
     new = byPhase[CardPhase.NEW] ?: 0,
     learning = byPhase[CardPhase.LEARNING] ?: 0,
     review = byPhase[CardPhase.REVIEW] ?: 0,
@@ -95,7 +95,7 @@ private fun List<Card>.counts(now: Instant): CoachCardCounts {
   )
 }
 
-private fun weakest(cards: List<Card>, limit: Int): List<Card> =
+private fun hardest(cards: List<Card>, limit: Int): List<Card> =
   cards
     .filter { it.node.lastReview != null }
     .sortedWith(
@@ -105,9 +105,9 @@ private fun weakest(cards: List<Card>, limit: Int): List<Card> =
     )
     .take(limit)
 
-private fun Card.toCoachCard(graph: StoredGraph): CoachCard? =
+private fun Card.toReviewedCard(graph: StoredGraph): ReviewedCard? =
   node.lastReview?.let { lastReview ->
-    CoachCard(
+    ReviewedCard(
       position = GameEngine(node.positionKey).toFen(),
       line = graph.lineTo(node.positionKey)?.toMoveText(),
       answers = answers.map { it.san }.sorted(),

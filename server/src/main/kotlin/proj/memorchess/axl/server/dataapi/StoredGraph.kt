@@ -1,4 +1,4 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey

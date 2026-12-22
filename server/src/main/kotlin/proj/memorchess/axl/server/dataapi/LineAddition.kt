@@ -1,18 +1,18 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
-import proj.memorchess.axl.core.coach.CoachAddLinesRequest
-import proj.memorchess.axl.core.coach.CoachAddLinesResponse
-import proj.memorchess.axl.core.coach.CoachAddMode
-import proj.memorchess.axl.core.coach.CoachAddOutcome
-import proj.memorchess.axl.core.coach.CoachConflict
-import proj.memorchess.axl.core.coach.CoachConflictPolicy
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
 import proj.memorchess.axl.core.data.repertoire.RepertoireColor
 import proj.memorchess.axl.core.data.repertoire.RepertoirePublishLimits
 import proj.memorchess.axl.core.data.repertoire.slugify
+import proj.memorchess.axl.core.dataapi.AddLinesMode
+import proj.memorchess.axl.core.dataapi.AddLinesOutcome
+import proj.memorchess.axl.core.dataapi.AddLinesRequest
+import proj.memorchess.axl.core.dataapi.AddLinesResponse
+import proj.memorchess.axl.core.dataapi.LineConflict
+import proj.memorchess.axl.core.dataapi.LineConflictPolicy
 import proj.memorchess.axl.core.engine.Player
 import proj.memorchess.axl.core.pgn.PgnImportException
 import proj.memorchess.axl.core.pgn.PgnMovePlanner
@@ -31,7 +31,7 @@ import proj.memorchess.axl.core.sync.SyncRow
 import proj.memorchess.axl.server.sync.UserRows
 
 /** Largest PGN accepted, which also bounds how deep its parse can recurse. */
-internal const val MAX_COACH_PGN_LENGTH: Int = 20_000
+internal const val MAX_ADDED_PGN_LENGTH: Int = 20_000
 
 /** The requested lines cannot be added to any state of the account. */
 internal class InvalidLinesException(message: String) : Exception(message)
@@ -49,7 +49,7 @@ private val LOSES_TO_ANY_DEVICE = Instant.fromEpochSeconds(0)
  *
  * @throws InvalidLinesException the name, the PGN or one of its moves is not valid.
  */
-internal class LineAddition(private val request: CoachAddLinesRequest, private val now: Instant) {
+internal class LineAddition(private val request: AddLinesRequest, private val now: Instant) {
 
   private val repertoireId: String = slugify(request.repertoire)
 
@@ -71,7 +71,7 @@ internal class LineAddition(private val request: CoachAddLinesRequest, private v
   }
 
   /** The rows to write for an account that holds [rows], and the answer to the request. */
-  fun plan(rows: UserRows): Pair<UserRows, CoachAddLinesResponse> {
+  fun plan(rows: UserRows): Pair<UserRows, AddLinesResponse> {
     val live = rows.repertoires.firstOrNull { it.id == repertoireId && !it.isDeleted }
     live?.let(::checkAccepts)
     val graph = StoredGraph(rows)
@@ -83,13 +83,13 @@ internal class LineAddition(private val request: CoachAddLinesRequest, private v
     val conflicts = (added + promoted).mapNotNull { conflictOf(it, graph) }
     val outcome =
       when {
-        request.mode == CoachAddMode.PREVIEW -> CoachAddOutcome.PREVIEW
-        conflicts.isNotEmpty() && request.onConflict == CoachConflictPolicy.REFUSE ->
-          CoachAddOutcome.REFUSED
-        else -> CoachAddOutcome.SAVED
+        request.mode == AddLinesMode.PREVIEW -> AddLinesOutcome.PREVIEW
+        conflicts.isNotEmpty() && request.onConflict == LineConflictPolicy.REFUSE ->
+          AddLinesOutcome.REFUSED
+        else -> AddLinesOutcome.SAVED
       }
     val response =
-      CoachAddLinesResponse(
+      AddLinesResponse(
         outcome = outcome,
         repertoireId = repertoireId,
         added = added.map { formatMoveText(it.line) },
@@ -98,7 +98,7 @@ internal class LineAddition(private val request: CoachAddLinesRequest, private v
         conflicts = conflicts,
       )
     val written =
-      if (outcome == CoachAddOutcome.SAVED) rowsToWrite(rows, graph, promoted.toSet())
+      if (outcome == AddLinesOutcome.SAVED) rowsToWrite(rows, graph, promoted.toSet())
       else UserRows(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     return written to response
   }
@@ -115,13 +115,13 @@ internal class LineAddition(private val request: CoachAddLinesRequest, private v
     }
   }
 
-  private fun conflictOf(planned: PlannedMove, graph: StoredGraph): CoachConflict? {
+  private fun conflictOf(planned: PlannedMove, graph: StoredGraph): LineConflict? {
     if (planned.move.marking != MoveMarking.TO_REMEMBER) return null
     val stored = graph.answersAt(planned.move.from).map { it.san }
     val requested =
       this.planned.map { it.move }.filter { it.from == planned.move.from }.map { it.move }
     val others = (stored + requested).distinct() - planned.move.move
-    return if (others.isEmpty()) null else CoachConflict(formatMoveText(planned.line), others)
+    return if (others.isEmpty()) null else LineConflict(formatMoveText(planned.line), others)
   }
 
   private fun rowsToWrite(
@@ -222,9 +222,9 @@ private val FIRST_SEQ = DeviceSeq(1)
 private val PlannedMove.ends: MoveEnds
   get() = MoveEnds(move.from, move.to)
 
-private fun CoachAddLinesRequest.plannedMoves(): List<PlannedMove> {
-  if (pgn.length > MAX_COACH_PGN_LENGTH) {
-    throw InvalidLinesException("the PGN exceeds $MAX_COACH_PGN_LENGTH characters")
+private fun AddLinesRequest.plannedMoves(): List<PlannedMove> {
+  if (pgn.length > MAX_ADDED_PGN_LENGTH) {
+    throw InvalidLinesException("the PGN exceeds $MAX_ADDED_PGN_LENGTH characters")
   }
   val planned =
     try {

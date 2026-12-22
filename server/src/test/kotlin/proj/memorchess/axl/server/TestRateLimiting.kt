@@ -24,7 +24,7 @@ import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
-import proj.memorchess.axl.server.coach.CoachKeyStore
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.sync.SyncStore
@@ -54,7 +54,7 @@ class TestRateLimiting {
           ServerStores(
             SyncStore(PostgresTestDb.dataSource()),
             RepertoireStore(PostgresTestDb.dataSource()),
-            CoachKeyStore(
+            ApiKeyStore(
               PostgresTestDb.dataSource(),
               clock = { Instant.fromEpochSeconds(1_700_000_000) },
             ),

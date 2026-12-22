@@ -1,28 +1,28 @@
-package proj.memorchess.axl.server.coach
+package proj.memorchess.axl.server.dataapi
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
-import proj.memorchess.axl.core.coach.CoachCardCounts
 import proj.memorchess.axl.core.data.MoveMarking
+import proj.memorchess.axl.core.dataapi.CardCounts
 import proj.memorchess.axl.core.scheduling.CardPhase
 import proj.memorchess.axl.testpositions.TestPositions.after
 
-class TestCoachReports {
+class TestDataReports {
 
-  private val reviewed = COACH_NOW - 3.days
-  private val noCard = CoachCardCounts(new = 0, learning = 0, review = 0, relearning = 0, due = 0)
+  private val reviewed = SAMPLE_NOW - 3.days
+  private val noCard = CardCounts(new = 0, learning = 0, review = 0, relearning = 0, due = 0)
 
   @Test
   fun `an account with no row has no card and no line`() {
-    val progress = rows().progress(COACH_NOW, 20)
+    val progress = rows().progress(SAMPLE_NOW, 20)
     val lines = rows().lines()
 
     progress.cards shouldBe noCard
     progress.repertoires.shouldBeEmpty()
-    progress.weakest.shouldBeEmpty()
+    progress.hardest.shouldBeEmpty()
     lines.repertoires.shouldBeEmpty()
     lines.untagged.shouldBeEmpty()
   }
@@ -47,7 +47,7 @@ class TestCoachReports {
           ),
       )
 
-    rows.progress(COACH_NOW, 20).cards shouldBe noCard.copy(new = 1)
+    rows.progress(SAMPLE_NOW, 20).cards shouldBe noCard.copy(new = 1)
   }
 
   @Test
@@ -62,15 +62,15 @@ class TestCoachReports {
         tags = listOf(installed),
       )
 
-    byInstall.progress(COACH_NOW, 20).cards.new shouldBe 1
-    overridden.progress(COACH_NOW, 20).cards.new shouldBe 0
+    byInstall.progress(SAMPLE_NOW, 20).cards.new shouldBe 1
+    overridden.progress(SAMPLE_NOW, 20).cards.new shouldBe 0
   }
 
   @Test
   fun `cards are counted by phase and an unknown phase counts as new`() {
     val phases = listOf("NEW", "LEARNING", "REVIEW", "RELEARNING", "FROM_THE_FUTURE")
     val firstMoves = listOf("a3", "b3", "c3", "d3", "e3")
-    val later = COACH_NOW + 1.days
+    val later = SAMPLE_NOW + 1.days
     val rows =
       rows(
         nodes =
@@ -80,8 +80,8 @@ class TestCoachReports {
         edges = firstMoves.map { hold(it, "e5") },
       )
 
-    rows.progress(COACH_NOW, 20).cards shouldBe
-      CoachCardCounts(new = 2, learning = 1, review = 1, relearning = 1, due = 0)
+    rows.progress(SAMPLE_NOW, 20).cards shouldBe
+      CardCounts(new = 2, learning = 1, review = 1, relearning = 1, due = 0)
   }
 
   @Test
@@ -90,15 +90,15 @@ class TestCoachReports {
       rows(
         nodes =
           listOf(
-            node(after(), dueDate = COACH_NOW - 1.days),
-            node(after("a3"), lastReview = reviewed, dueDate = COACH_NOW - 1.milliseconds),
-            node(after("b3"), lastReview = reviewed, dueDate = COACH_NOW),
-            node(after("c3"), lastReview = reviewed, dueDate = COACH_NOW + 1.milliseconds),
+            node(after(), dueDate = SAMPLE_NOW - 1.days),
+            node(after("a3"), lastReview = reviewed, dueDate = SAMPLE_NOW - 1.milliseconds),
+            node(after("b3"), lastReview = reviewed, dueDate = SAMPLE_NOW),
+            node(after("c3"), lastReview = reviewed, dueDate = SAMPLE_NOW + 1.milliseconds),
           ),
         edges = listOf(hold("e4"), hold("a3", "e5"), hold("b3", "e5"), hold("c3", "e5")),
       )
 
-    rows.progress(COACH_NOW, 20).cards.due shouldBe 2
+    rows.progress(SAMPLE_NOW, 20).cards.due shouldBe 2
   }
 
   @Test
@@ -119,12 +119,12 @@ class TestCoachReports {
           ),
       )
 
-    rows.progress(COACH_NOW, 20).repertoires.map { it.id to it.cards.new } shouldBe
+    rows.progress(SAMPLE_NOW, 20).repertoires.map { it.id to it.cards.new } shouldBe
       listOf("gambits" to 2, "vienna" to 1)
   }
 
   @Test
-  fun `the weakest cards have the most lapses then the highest difficulty`() {
+  fun `the hardest cards have the most lapses then the highest difficulty`() {
     val rows =
       rows(
         nodes =
@@ -139,15 +139,15 @@ class TestCoachReports {
             listOf("a3", "b3", "c3").map { hold(it, marking = MoveMarking.TO_COUNTER) },
       )
 
-    fun weakest(limit: Int) = rows.progress(COACH_NOW, limit).weakest.map { it.line }
+    fun hardest(limit: Int) = rows.progress(SAMPLE_NOW, limit).hardest.map { it.line }
 
-    weakest(20) shouldBe listOf("1. c3", "1. b3", "1. a3")
-    weakest(2) shouldBe listOf("1. c3", "1. b3")
-    weakest(1) shouldBe listOf("1. c3")
+    hardest(20) shouldBe listOf("1. c3", "1. b3", "1. a3")
+    hardest(2) shouldBe listOf("1. c3", "1. b3")
+    hardest(1) shouldBe listOf("1. c3")
   }
 
   @Test
-  fun `a weak card names its position and its line and its answers`() {
+  fun `a hard card names its position and its line and its answers`() {
     val rows =
       rows(
         nodes = listOf(node(after("e4", "e5"), lastReview = reviewed, phase = "RELEARNING")),
@@ -161,7 +161,7 @@ class TestCoachReports {
         tags = listOf(tag("kings-gambit", "e4", "e5", "f4")),
       )
 
-    val card = rows.progress(COACH_NOW, 20).weakest.single()
+    val card = rows.progress(SAMPLE_NOW, 20).hardest.single()
 
     card.position.value.substringBefore(' ') shouldBe
       "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR"
@@ -184,7 +184,7 @@ class TestCoachReports {
         edges = listOf(hold("e4"), hold("d4", "d5", "c4")),
       )
 
-    rows.progress(COACH_NOW, 20).weakest.map { it.line } shouldBe listOf("", null)
+    rows.progress(SAMPLE_NOW, 20).hardest.map { it.line } shouldBe listOf("", null)
   }
 
   @Test
