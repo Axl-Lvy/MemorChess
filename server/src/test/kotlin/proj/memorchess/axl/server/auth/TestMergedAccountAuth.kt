@@ -25,6 +25,7 @@ import proj.memorchess.axl.server.auth.issuer.IssuerKeys
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.db.inTransaction
 import proj.memorchess.axl.server.repertoire.RepertoireStore
@@ -68,6 +69,7 @@ class TestMergedAccountAuth {
           ServerStores(
             SyncStore(PostgresTestDb.dataSource()),
             RepertoireStore(PostgresTestDb.dataSource()),
+            ApiKeyStore(PostgresTestDb.dataSource(), clock = clock),
           ),
         readiness = { true },
         clock = clock,
@@ -97,6 +99,27 @@ class TestMergedAccountAuth {
         header(HttpHeaders.Authorization, bearer)
       }
       .status shouldBe HttpStatusCode.Unauthorized
+  }
+
+  @Test
+  fun `the API key of a merged account gets 401`() = withServer { client ->
+    val target = newUser()
+    val source = newUser()
+    val key = ApiKeyStore(PostgresTestDb.dataSource(), clock = clock).create(source).key
+    suspend fun progress() =
+      client
+        .get("/v1/data/progress") {
+          header(HttpHeaders.Authorization, "Bearer ${key.value}")
+        }
+        .status
+    val before = progress()
+
+    PostgresTestDb.dataSource().inTransaction(Dispatchers.IO) {
+      issuer.users.retireInto(it, source, target)
+    }
+
+    before shouldBe HttpStatusCode.OK
+    progress() shouldBe HttpStatusCode.Unauthorized
   }
 
   @Test

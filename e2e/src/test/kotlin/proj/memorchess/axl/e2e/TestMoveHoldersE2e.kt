@@ -5,10 +5,18 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlin.test.Test
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +28,12 @@ import proj.memorchess.axl.core.data.DirtyKey
 import proj.memorchess.axl.core.data.InMemoryDatabaseQueryManager
 import proj.memorchess.axl.core.data.MoveMarking
 import proj.memorchess.axl.core.data.PositionKey
+import proj.memorchess.axl.core.data.repertoire.RepertoireColor
+import proj.memorchess.axl.core.dataapi.AddLinesMode
+import proj.memorchess.axl.core.dataapi.AddLinesOutcome
+import proj.memorchess.axl.core.dataapi.AddLinesRequest
+import proj.memorchess.axl.core.dataapi.AddLinesResponse
+import proj.memorchess.axl.core.dataapi.ApiKeyCreatedResponse
 import proj.memorchess.axl.core.engine.GameEngine
 import proj.memorchess.axl.core.graph.InstalledMove
 import proj.memorchess.axl.core.graph.NodeCache
@@ -278,6 +292,59 @@ class TestMoveHoldersE2e {
       deviceA.database.getHold(start, afterE4)?.marking shouldBe MoveMarking.TO_REMEMBER
       deviceA.database.getPosition(afterE4)!!.cardState.reps shouldBe 0
       deviceA.move(afterE4, "e5") shouldBe null
+    }
+
+  /** Adds [pgn] to the account of [token] through the data API, with a fresh API key. */
+  private suspend fun addThroughApi(token: AccessToken, pgn: String): AddLinesResponse {
+    val key =
+      httpClient
+        .post("${server.baseUrl}/v1/me/api-key") { bearerAuth(token.value) }
+        .body<ApiKeyCreatedResponse>()
+        .key
+    return httpClient
+      .post("${server.baseUrl}/v1/data/lines") {
+        bearerAuth(key.value)
+        contentType(ContentType.Application.Json)
+        setBody(AddLinesRequest("Vienna", RepertoireColor.WHITE, pgn, AddLinesMode.SAVE))
+      }
+      .body()
+  }
+
+  @Test
+  fun `a line added through the data API reaches a device as cards to train`() =
+    runBlocking<Unit> {
+      val token = AccessToken(server.tokenFor(server.newUserId()))
+      val device = Device()
+      register(token, device)
+      pull(token, device)
+
+      addThroughApi(token, "1. e4 e5 2. Nc3").outcome shouldBe AddLinesOutcome.SAVED
+      pull(token, device, limit = 1)
+
+      device.move(PositionKey.START_POSITION, "e4")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      device.move(afterE4, "e5")!!.marking shouldBe MoveMarking.TO_COUNTER
+      device.move(afterE5, "Nc3")!!.marking shouldBe MoveMarking.TO_REMEMBER
+      val dayEnd = Clock.System.now() + 1.days
+      device.database.nextDueNewCard(dayEnd, "vienna") shouldNotBe null
+      device.database.getSchedulingCounts(dayEnd - 1.days, dayEnd).dueNew shouldBe 2
+    }
+
+  @Test
+  fun `a line added through the data API keeps the reviews of a device that was offline`() =
+    runBlocking<Unit> {
+      val token = AccessToken(server.tokenFor(server.newUserId()))
+      val device = Device()
+      register(token, device)
+      installLondon(device, PositionKey.START_POSITION)
+      val start = device.treeStore.node(PositionKey.START_POSITION)!!.cardState
+      device.treeStore.updateCardState(PositionKey.START_POSITION, start.copy(reps = 4))
+
+      addThroughApi(token, "1. e4 e5 2. Nc3")
+      push(token, device)
+      pull(token, device)
+
+      device.database.getPosition(PositionKey.START_POSITION)!!.cardState.reps shouldBe 4
+      device.move(afterE5, "Nc3")!!.marking shouldBe MoveMarking.TO_REMEMBER
     }
 
   private companion object {

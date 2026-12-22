@@ -213,7 +213,7 @@ internal class SyncStore(
   internal suspend fun mergeFits(source: UserId, target: UserId): Boolean =
     inTransaction { connection ->
       try {
-        connection.checkMergeQuota(target, connection.allRowsOf(source))
+        connection.checkRowsQuota(target, connection.allRowsOf(source))
         true
       } catch (_: QuotaExceededException) {
         false
@@ -234,7 +234,7 @@ internal class SyncStore(
     // Ascending order, so two merges of the same pair cannot deadlock.
     listOf(source, target).sortedBy { it.value }.forEach { connection.acquireUserLock(it) }
     val rows = connection.allRowsOf(source)
-    connection.checkMergeQuota(target, rows)
+    connection.checkRowsQuota(target, rows)
     connection.applyRows(target, rows)
     connection.deleteUserRows(source)
     connection.prepareStatement("DELETE FROM sync_erase_cutoff WHERE user_id = ?").use {
@@ -242,6 +242,30 @@ internal class SyncStore(
       it.executeUpdate()
     }
   }
+
+  /** Every synced row of [userId], tombstones included. */
+  internal suspend fun rowsOf(userId: UserId): UserRows = inTransaction { connection ->
+    connection.acquireUserLock(userId)
+    connection.allRowsOf(userId)
+  }
+
+  /**
+   * Writes the rows [plan] derives from every synced row of [userId], tombstones included, and
+   * returns what [plan] reports with them. No push runs between the read and the write.
+   *
+   * The rows are written on behalf of no registered device, since one that never pulls would hold
+   * tombstone collection back.
+   *
+   * @throws QuotaExceededException the planned rows would push [userId] past a cap.
+   */
+  internal suspend fun <T> amend(userId: UserId, plan: (UserRows) -> Pair<UserRows, T>): T =
+    inTransaction { connection ->
+      connection.acquireUserLock(userId)
+      val (rows, report) = plan(connection.allRowsOf(userId))
+      connection.checkRowsQuota(userId, rows)
+      connection.applyRows(userId, rows)
+      report
+    }
 
   private fun Connection.allRowsOf(userId: UserId): UserRows =
     UserRows(
@@ -253,7 +277,7 @@ internal class SyncStore(
     )
 
   /** @throws QuotaExceededException [rows] would push [userId] past some cap. */
-  private fun Connection.checkMergeQuota(userId: UserId, rows: UserRows) {
+  private fun Connection.checkRowsQuota(userId: UserId, rows: UserRows) {
     checkQuota(userId, NODE_QUOTA, rows.nodes, maxNodesPerUser)
     checkQuota(userId, EDGE_QUOTA, rows.edges, maxEdgesPerUser)
     checkQuota(userId, REPERTOIRE_QUOTA, rows.repertoires, maxRepertoiresPerUser)
@@ -839,7 +863,7 @@ internal class SyncStore(
   }
 
   private fun Connection.deleteUserRows(userId: UserId) {
-    for (table in PER_USER_TABLES + "sync_device" + "sync_gc_floor" + "sync_erase_cutoff") {
+    for (table in PER_USER_TABLES + USER_STATE_TABLES) {
       prepareStatement("DELETE FROM $table WHERE user_id = ?").use { statement ->
         statement.setString(1, userId.value)
         statement.executeUpdate()
@@ -1176,7 +1200,7 @@ internal class SyncStore(
 internal data class LiveCounts(val positions: Int, val moves: Int, val repertoires: Int)
 
 /** One account's rows of every synced resource. */
-private class UserRows(
+internal class UserRows(
   val nodes: List<NodeSyncRow>,
   val edges: List<EdgeSyncRow>,
   val settings: List<SettingSyncRow>,
@@ -1543,6 +1567,10 @@ private fun Connection.sqlArray(type: String, values: List<Any>): java.sql.Array
 /** The tables holding per user rows. The shared `position` and `move_edge` are not among them. */
 private val PER_USER_TABLES =
   listOf("user_node", "user_edge", "user_setting", "user_repertoire", "user_edge_repertoire_tag")
+
+/** The other tables keyed by a user, deleted with the account. */
+private val USER_STATE_TABLES =
+  listOf("sync_device", "sync_gc_floor", "sync_erase_cutoff", "api_key")
 
 /** The per user tables an erase tombstones: everything but settings, which survive it. */
 private val ERASABLE_TABLES =

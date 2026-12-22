@@ -27,6 +27,7 @@ internal class TestSchema {
         "oauth_pending_login",
         "oauth_authorization_code",
         "oauth_refresh_token",
+        "api_key",
       )
   }
 
@@ -49,7 +50,7 @@ internal class TestSchema {
     migrateSchema(PostgresTestDb.dataSource())
 
     PostgresTestDb.dataSource().history() shouldBe
-      listOf("1" to "SQL", "2" to "SQL", "3" to "SQL", "4" to "SQL")
+      listOf("1" to "SQL", "2" to "SQL", "3" to "SQL", "4" to "SQL", "5" to "SQL")
   }
 
   @Test
@@ -59,7 +60,8 @@ internal class TestSchema {
 
       migrateSchema(legacy)
 
-      legacy.history() shouldBe listOf("1" to "BASELINE", "2" to "SQL", "3" to "SQL", "4" to "SQL")
+      legacy.history() shouldBe
+        listOf("1" to "BASELINE", "2" to "SQL", "3" to "SQL", "4" to "SQL", "5" to "SQL")
       legacy.tables() shouldContainAll listOf("position", "user_node", "sync_erase_cutoff")
     }
   }
@@ -77,7 +79,14 @@ internal class TestSchema {
         .migrate()
 
       legacy.history() shouldBe
-        listOf("1" to "BASELINE", "2" to "SQL", "3" to "SQL", "4" to "SQL", "999" to "SQL")
+        listOf(
+          "1" to "BASELINE",
+          "2" to "SQL",
+          "3" to "SQL",
+          "4" to "SQL",
+          "5" to "SQL",
+          "999" to "SQL",
+        )
     }
   }
 

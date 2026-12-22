@@ -37,7 +37,10 @@ import proj.memorchess.axl.server.auth.UserId
 import proj.memorchess.axl.server.auth.installJwtAuth
 import proj.memorchess.axl.server.auth.issuer.IssuerDependencies
 import proj.memorchess.axl.server.auth.issuer.issuerModule
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
+import proj.memorchess.axl.server.dataapi.InvalidLinesException
 import proj.memorchess.axl.server.repertoire.RepertoireStore
+import proj.memorchess.axl.server.routes.dataModule
 import proj.memorchess.axl.server.routes.repertoireModule
 import proj.memorchess.axl.server.routes.syncRoutes
 import proj.memorchess.axl.server.routes.versionRoute
@@ -132,8 +135,8 @@ internal fun Application.syncModule(
 }
 
 /**
- * Mounts every module a deployment answers requests with: sync, the sign-in issuer, then the
- * repertoire catalog.
+ * Mounts every module a deployment answers requests with: sync, the sign-in issuer, the repertoire
+ * catalog, then the data API.
  *
  * @param clock Source of server time, substituted in tests that pin the skew boundary.
  * @param rateLimits The request budgets to enforce, substituted in tests that need to exhaust one.
@@ -150,10 +153,15 @@ internal fun Application.serverModules(
   syncModule(config, jwkProvider, stores.sync, readiness, clock, rateLimits, issuer.users::isActive)
   issuerModule(config, issuer)
   repertoireModule(stores.repertoires, clock, rateLimits)
+  dataModule(stores.sync, stores.apiKeys, clock, rateLimits, issuer.users::isActive)
 }
 
-/** The stores behind the sync API and the repertoire catalog. */
-internal class ServerStores(val sync: SyncStore, val repertoires: RepertoireStore)
+/** The stores behind the sync API, the repertoire catalog and the data API. */
+internal class ServerStores(
+  val sync: SyncStore,
+  val repertoires: RepertoireStore,
+  val apiKeys: ApiKeyStore,
+)
 
 /**
  * Installs the named rate limit tiers if not already installed.
@@ -227,6 +235,12 @@ private fun Application.installErrorMapping() {
       call.respond(
         HttpStatusCode.NotFound,
         ApiError(ApiErrorCode.NOT_FOUND, cause.message ?: "no such resource"),
+      )
+    }
+    exception<InvalidLinesException> { call, cause ->
+      call.respond(
+        HttpStatusCode.BadRequest,
+        ApiError(ApiErrorCode.BAD_REQUEST, cause.message ?: "the lines cannot be added"),
       )
     }
     exception<UnknownDeviceException> { call, cause ->

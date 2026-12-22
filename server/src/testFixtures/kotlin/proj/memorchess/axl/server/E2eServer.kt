@@ -13,6 +13,7 @@ import proj.memorchess.axl.server.auth.TestJwkProvider
 import proj.memorchess.axl.server.auth.TestSigningKey
 import proj.memorchess.axl.server.auth.testIssuerDependencies
 import proj.memorchess.axl.server.auth.testServerConfig
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.sync.SyncStore
@@ -60,7 +61,12 @@ fun startE2eServer(port: Int = 0): E2eServer {
         serverModules(
           config = E2E_CONFIG,
           jwkProvider = TestJwkProvider(key),
-          stores = ServerStores(SyncStore(dataSource), RepertoireStore(dataSource)),
+          stores =
+            ServerStores(
+              SyncStore(dataSource),
+              RepertoireStore(dataSource),
+              ApiKeyStore(dataSource, clock = Clock.System::now),
+            ),
           readiness = { true },
           clock = Clock.System::now,
           rateLimits = RateLimitTiers(UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED, UNLIMITED),

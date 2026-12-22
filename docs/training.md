@@ -15,7 +15,7 @@ The card's review state lives on the node itself, in [`CardState`](https://githu
 
 ## Card phases
 
-[`CardPhase`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/scheduling/CardPhase.kt) follows the FSRS state machine.
+[`CardPhase`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/scheduling/CardPhase.kt) follows the FSRS state machine.
 
 ```mermaid
 stateDiagram-v2

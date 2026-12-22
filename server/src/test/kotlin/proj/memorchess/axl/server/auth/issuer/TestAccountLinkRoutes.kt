@@ -47,6 +47,7 @@ import proj.memorchess.axl.server.auth.upstream.UpstreamLogin
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.serverModules
@@ -101,7 +102,12 @@ class TestAccountLinkRoutes {
       serverModules(
         config = config,
         jwkProvider = keys.jwkProvider(),
-        stores = ServerStores(sync, RepertoireStore(PostgresTestDb.dataSource())),
+        stores =
+          ServerStores(
+            sync,
+            RepertoireStore(PostgresTestDb.dataSource()),
+            ApiKeyStore(PostgresTestDb.dataSource(), clock = { now }),
+          ),
         readiness = { true },
         clock = { now },
         rateLimits = RateLimitTiers(roomy, roomy, roomy, roomy, roomy),

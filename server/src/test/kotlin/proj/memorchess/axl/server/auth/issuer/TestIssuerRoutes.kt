@@ -38,6 +38,7 @@ import proj.memorchess.axl.server.auth.upstream.UpstreamLogin
 import proj.memorchess.axl.server.auth.users.UpstreamIdentity
 import proj.memorchess.axl.server.auth.users.UpstreamProvider
 import proj.memorchess.axl.server.auth.users.UpstreamUserId
+import proj.memorchess.axl.server.dataapi.ApiKeyStore
 import proj.memorchess.axl.server.db.PostgresTestDb
 import proj.memorchess.axl.server.repertoire.RepertoireStore
 import proj.memorchess.axl.server.serverModules
@@ -96,6 +97,7 @@ class TestIssuerRoutes {
           ServerStores(
             SyncStore(PostgresTestDb.dataSource()),
             RepertoireStore(PostgresTestDb.dataSource()),
+            ApiKeyStore(PostgresTestDb.dataSource(), clock = clock),
           ),
         readiness = { true },
         clock = clock,

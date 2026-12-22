@@ -190,3 +190,31 @@ sequenceDiagram
 - The token answer of a link has no refresh token. The app keeps the session it linked from and takes only the Lichess token, when the new login is a Lichess login.
 - In the app, Settings lists the logins of the account and has a "Link another sign-in" button. [`AccountLinkClient`](https://github.com/Axl-Lvy/MemorChess/blob/master/composeApp/src/commonMain/kotlin/proj/memorchess/axl/core/auth/AccountLinkClient.kt) gets the ticket and the list. `AuthProvider.linkSignIn` runs the sign-in with the ticket and never saves the tokens of the answer. On the web, the pending redirect record keeps the purpose `LINK`, so the exchange after the reload keeps the stored session too. A successful link starts a sync, which downloads the merged rows.
 - When the server refuses an access token, the sync cycle marks it rejected. The next cycle refreshes it first. A merged account's refresh tokens are revoked, so that refresh fails and the device signs out.
+
+## Data API
+
+The data API gives a player programmatic access to their own synced data over plain HTTPS: a script or a tool can read the training state and the stored lines, and add lines. It uses a personal API key instead of a sign-in, and its caller is not a sync device. [`DataRoutes.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/routes/DataRoutes.kt) holds the routes, and [`DataEnvelopes.kt`](https://github.com/Axl-Lvy/MemorChess/blob/master/shared/src/commonMain/kotlin/proj/memorchess/axl/core/dataapi/DataEnvelopes.kt) the bodies.
+
+| Route | Bearer token | What it does |
+|---|---|---|
+| `GET /v1/me/api-key` | access token | Says when the current key was created. |
+| `POST /v1/me/api-key` | access token | Creates a key and returns it once. The previous key stops working. |
+| `DELETE /v1/me/api-key` | access token | Revokes the key. |
+| `GET /v1/data/progress` | API key | Counts the cards by phase and by repertoire, and lists the hardest cards (`limit`, 20 by default, 100 at most). |
+| `GET /v1/data/lines` | API key | Lists the stored lines of each repertoire. |
+| `POST /v1/data/lines` | API key | Adds the moves of a PGN to one of the player's own repertoires. |
+
+- A key starts with `mck_`. The server stores only its SHA-256, and an account has at most one. The key opens the data routes and nothing else, and an access token does not open them. Deleting or merging the account deletes its key.
+- The server only knows what the devices pushed. A review that a device still holds in its outbox is not in the progress.
+
+### Adding lines
+
+A request names the repertoire, the side the player plays and a PGN from the start position. Without `"mode": "save"`, it only reports what it would do. [`LineAddition`](https://github.com/Axl-Lvy/MemorChess/blob/master/server/src/main/kotlin/proj/memorchess/axl/server/dataapi/LineAddition.kt) turns the PGN into sync rows, which the devices then pull like any other change. The rows follow these rules, so an addition never costs the player a review:
+
+- **A live position is never written.** A node row carries the whole card state, so a new row would replace the player's reviews.
+- **A position the server has never seen is stamped at the epoch.** A device may have reviewed it without pushing it yet. The [conflict rule](#who-wins-a-conflict) then keeps the device's row.
+- **A deleted row comes back** with a stamp just after its tombstone. The position starts again as a new card.
+- **A move to remember stays one.** A move the player already holds keeps its marking, with one exception: a move to counter becomes a move to remember when it is the player's own move in the added line.
+- **A second answer is a conflict.** When the player already has another move to remember in a position, the whole request is refused and the response lists the conflicts. `"onConflict": "keep_both"` stores the new move beside the other one.
+- **An installed repertoire takes no line**, and neither does a repertoire of the other side. The moves get a manual hold and a membership tag, like a [PGN import](repertoires.md#own-repertoires).
+- Everything happens in one transaction, under the same caps as a push. The rows name a fresh `originDevice` that is not registered in `sync_device`, because a device that never pulls would hold [tombstone collection](#forgetting-deletions) back.
